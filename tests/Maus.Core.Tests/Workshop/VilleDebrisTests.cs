@@ -37,7 +37,7 @@ public class VilleDebrisTests
         Assert.True(light.Vertices(0) * 4 < normal.Vertices(0), $"{light.Vertices(0)} sommets en mode léger, {normal.Vertices(0)} sinon");
 
         // Ce qui est posé à la main reste, même si un trou ou un meuble a pris sa place : il va juste à côté.
-        foreach (var shape in new[] { "sac-poubelle", "carton aplati", "carton éventré", "cartons adossés", "palette", "planche", "parapluie", "journal", "feuille", "bouteille cassée", "éclats de verre" })
+        foreach (var shape in new[] { "sac-poubelle", "carton aplati", "carton éventré", "cartons adossés", "palette", "planche", "parapluie", "journal", "journal froissé", "sac noué", "feuille", "bouteille cassée", "éclats de verre" })
         {
             Assert.Contains(light.Pieces, piece => piece.Shape == shape);
             Assert.Contains(normal.Pieces, piece => piece.Shape == shape);
@@ -138,6 +138,77 @@ public class VilleDebrisTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void No_edge_of_a_piece_hangs_over_a_hole(bool light)
+    {
+        // Pas seulement son milieu : chacun de ses sommets. Le gravier et les morceaux arrachés mordent sur le bord, d'où ils viennent.
+        var holes = VilleGroundDamage.Holes.Where(hole => !VilleDebrisGround.IsChip(hole)).ToArray();
+        var litter = Of(light);
+        foreach (var piece in litter.Pieces.Where(piece => piece.Shape is not ("motte" or "éclat de béton" or "gravier" or "gravillons")))
+        {
+            var near = holes.Where(hole => Vector2.Distance(hole.Center, piece.Center) < 3f).ToArray();
+            Assert.False(near.Length > 0 && litter.World(piece, 0).Any(p => near.Any(hole => VilleDebrisGround.HoleDistance(hole, new Vector2(p.X, p.Z)) < 1f)), $"{Name(piece)} : un bord au-dessus d'un trou");
+        }
+    }
+
+    [Fact]
+    public void There_is_always_some_litter_to_see()
+    {
+        // Le trajet entier, seconde par seconde, dans une image de 2560 pixels de large : à moins de seize mètres, trois pièces au moins de plus de
+        // soixante pixels, dont une de plus de cent. Un trottoir filmé sans rien dessus se voit avant tout le reste.
+        var litter = Of(false);
+        for (var second = 0; second <= 96; second++)
+        {
+            var pose = VilleCamera.At(second);
+            var ahead = Vector3.Normalize(pose.Target - pose.Position);
+            var right = Vector3.Normalize(Vector3.Cross(ahead, Vector3.UnitY));
+            var up = Vector3.Cross(right, ahead);
+            var zoom = 720f / MathF.Tan(pose.FovYDegrees * MathF.PI / 360f);
+            var sizes = new List<float>();
+            foreach (var piece in litter.Pieces)
+            {
+                var middle = (piece.Min + piece.Max) / 2f;
+                var depth = Vector3.Dot(middle - pose.Position, ahead);
+                if (depth is < 1f or > 16f || !IsInSight(pose.Position, middle))
+                {
+                    continue;
+                }
+
+                var min = new Vector2(float.MaxValue);
+                var max = new Vector2(float.MinValue);
+                for (var corner = 0; corner < 8; corner++)
+                {
+                    var d = new Vector3((corner & 1) == 0 ? piece.Min.X : piece.Max.X, (corner & 2) == 0 ? piece.Min.Y : piece.Max.Y, (corner & 4) == 0 ? piece.Min.Z : piece.Max.Z) - pose.Position;
+                    var at = new Vector2(1280f + (Vector3.Dot(d, right) * zoom / Vector3.Dot(d, ahead)), 720f - (Vector3.Dot(d, up) * zoom / Vector3.Dot(d, ahead)));
+                    min = Vector2.Min(min, at);
+                    max = Vector2.Max(max, at);
+                }
+
+                var center = (min + max) / 2f;
+                if (center.X is > 0f and < 2560f && center.Y is > 0f and < 1440f)
+                {
+                    sizes.Add(MathF.Max(max.X - min.X, max.Y - min.Y));
+                }
+            }
+
+            Assert.True(sizes.Count(size => size > 60f) >= 3 && sizes.Any(size => size > 100f), $"à {second} s : {sizes.Count(size => size > 60f)} pièces de plus de 60 pixels, la plus grande de {sizes.DefaultIfEmpty().Max():0}");
+        }
+
+        // De la rue, la ruelle ne se voit que par son ouverture ; de la ruelle, la rue aussi.
+        static bool IsInSight(Vector3 eye, Vector3 p)
+        {
+            if ((p.X > VilleLayout.FacadeX) == (eye.X > VilleLayout.FacadeX))
+            {
+                return true;
+            }
+
+            var z = float.Lerp(eye.Z, p.Z, (VilleLayout.FacadeX - eye.X) / (p.X - eye.X));
+            return z > VilleAlley.ZMin && z < VilleAlley.ZMax;
+        }
+    }
+
     [Fact]
     public void A_missing_slab_is_square_and_a_pothole_round()
     {
@@ -176,6 +247,47 @@ public class VilleDebrisTests
             var side = MathF.Sign(piece.Center.X);
             Assert.False(litter.Open.Any(s => s.Side == side && piece.Max.Z > s.A && piece.Min.Z < s.B), $"{Name(piece)} : {tall:0.00} m de haut devant une vitrine ouverte");
             Assert.False(ground.Doors.Any(d => d.Side == side && MathF.Abs(d.Z - piece.Center.Y) < 0.6f), $"{Name(piece)} : devant une porte");
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void No_piece_is_pierced_by_a_downpipe(bool light)
+    {
+        // Lues des pièces de VilleBuildings : ce qui est mince, haut, et descend jusqu'au trottoir devant une façade.
+        var litter = Of(light);
+        using var kit = VilleBuildings.Build(litter.Layout, light, out _, out _);
+        var known = new Dictionary<int, Vector3[]>();
+        var pipes = new List<(Vector3 Min, Vector3 Max)>();
+        foreach (var (kind, _, i) in kit.Pending())
+        {
+            if (!known.TryGetValue(kind, out var points))
+            {
+                points = [.. kit.Positions(kind, 0)];
+                known[kind] = points;
+            }
+
+            var (min, max) = (new Vector3(float.MaxValue), new Vector3(float.MinValue));
+            foreach (var p in points)
+            {
+                var at = new Vector3(i.AxisX.W, i.AxisY.W, i.AxisZ.W) + (new Vector3(i.AxisX.X, i.AxisX.Y, i.AxisX.Z) * p.X)
+                    + (new Vector3(i.AxisY.X, i.AxisY.Y, i.AxisY.Z) * p.Y) + (new Vector3(i.AxisZ.X, i.AxisZ.Y, i.AxisZ.Z) * p.Z);
+                min = Vector3.Min(min, at);
+                max = Vector3.Max(max, at);
+            }
+
+            var size = max - min;
+            if (size.Y > 2.5f && min.Y < 0.5f && size.X < 0.3f && size.Z < 0.3f && MathF.Abs(min.X + max.X) is > 15.4f and < 16.1f)
+            {
+                pipes.Add((min, max));
+            }
+        }
+
+        Assert.True(pipes.Count > 10, $"{pipes.Count} descentes d'eau");
+        foreach (var piece in litter.Pieces)
+        {
+            Assert.False(pipes.Any(p => piece.Max.X > p.Min.X && piece.Min.X < p.Max.X && piece.Max.Z > p.Min.Z && piece.Min.Z < p.Max.Z && piece.Max.Y > p.Min.Y), $"{Name(piece)} : une descente d'eau au travers");
         }
     }
 
@@ -304,6 +416,76 @@ public class VilleDebrisTests
     }
 
     [WarpFact]
+    public void Paper_and_bags_are_lighter_than_the_wet_pavement_and_broken_asphalt_is_no_black_hole()
+    {
+        // Le journal, la feuille et le sac de caisse sont ce qu'il y a de plus clair sur un trottoir mouillé, même détrempés et sales : au moins une
+        // fois et demie une dalle moyenne, mouillée comme MatConcrete la mouille. Un morceau de bitume, lui, garde au moins les six dixièmes de la
+        // clarté de la chaussée. Seize tirages par matière (x), quatre degrés d'eau bue (y) ; le papier se juge sur toute sa page, encre comprise ;
+        // sans texture, la photo du bitume vaut sa moyenne.
+        const string Check = """
+
+            float4 CheckPS(FullscreenOut input) : SV_Target
+            {
+                int look = (int)input.Position.x / 16;
+                DebrisPoint s = (DebrisPoint)0;
+                s.World = float3(6.0, 0.145, 90.0);
+                s.Normal = float3(0.0, 1.0, 0.0);
+                s.Turn = float4(0.0, 0.0, 0.0, 1.0);
+                s.Seed = floor(input.Position.x) * 7.0;
+                s.Random = Hash33(float3(s.Seed, 3.0, 57.0));
+                s.Local = s.Random * 0.2;
+                s.Style = look == 0 ? 0.0 : 3.0;
+                s.Pixel = 0.004;
+                s.Low = 1.0;
+                s.Cloud = floor(input.Position.y) / 3.0;
+                DebrisRelief r = (DebrisRelief)0;
+                VilleMaterial ground = DebrisMake(0.26, 0.86, s.Normal, 0.0);
+                MatDampen(ground, 1.0, 0.9, 0.29);
+                VilleMaterial m;
+                if (look < 2)
+                {
+                    float3 page = 0.0;
+                    [loop]
+                    for (int i = 0; i < 100; i++)
+                    {
+                        s.UV = float2(i % 10, i / 10) * 0.0407 + 0.003;
+                        m = DebrisPaper(s, r);
+                        DebrisGrime(m, s, DebrisWear[DEBRIS_PAPER - DEBRIS_FIRST].x);
+                        page += m.Albedo / 100.0;
+                    }
+
+                    m.Albedo = page;
+                }
+                else if (look < 3)
+                {
+                    m = DebrisBag(s, r);
+                    DebrisGrime(m, s, DebrisWear[DEBRIS_BAG - DEBRIS_FIRST].x);
+                }
+                else
+                {
+                    m = DebrisMake(DebrisTar(0.06, 0.06, s), 0.62, s.Normal, 0.0);
+                    MatDampen(m, 1.0, DebrisTarPores, 0.2);
+                    DebrisGrime(m, s, DebrisWear[DEBRIS_ASPHALT - DEBRIS_FIRST].x);
+
+                    // Chaussée moyenne : un liant gris et un tiers de cailloux.
+                    ground.Albedo = lerp(0.045, 0.16, 0.33) * 0.71;
+                }
+
+                return float4(Luminance(m.Albedo) / Luminance(ground.Albedo) / 8.0, 0.0, 0.0, 1.0);
+            }
+            """;
+        var pixels = Warp.Draw(ShaderLibrary.Resolve("ville_debris.hlsl", 0) + Check, 64, 4);
+        string[] names = ["journal", "feuille", "sac de caisse", "bitume cassé"];
+        float[] least = [1.5f, 1.8f, 1.8f, 0.6f];
+        for (var i = 0; i < 64 * 4; i++)
+        {
+            var look = i % 64 / 16;
+            var ratio = pixels[i * 4] * 8f / 255f;
+            Assert.True(ratio > least[look], $"{names[look]}, tirage {i % 16}, eau {i / 64} sur 3 : {ratio:0.00} fois la clarté du sol");
+        }
+    }
+
+    [WarpFact]
     public void A_smooth_normal_survives_its_trip_through_the_coordinates()
     {
         // Rangée par le C# dans les coordonnées du sommet, relue par le shader ; la facette n'en est jamais à plus d'un angle droit.
@@ -355,14 +537,17 @@ public class VilleDebrisTests
         ("canette aplatie", true, (b, d) => VilleDebrisMeshes.CrushedCan(b, d, 65, 2)),
         ("gobelet couvert", true, (b, d) => VilleDebrisMeshes.Cup(b, d, true)),
         ("gobelet", true, (b, d) => VilleDebrisMeshes.Cup(b, d, false)),
+        ("couvercle", true, (b, d) => VilleDebrisMeshes.FallenLid(b, d)),
         ("gobelet écrasé", true, (b, d) => VilleDebrisMeshes.CrushedCup(b, d, 71)),
         ("bouteille", true, (b, d) => VilleDebrisMeshes.PlasticBottle(b, d, 0)),
         ("bouteille écrasée", true, (b, d) => VilleDebrisMeshes.PlasticBottle(b, d, 81)),
         ("bouteille de verre", true, (b, d) => VilleDebrisMeshes.GlassBottle(b, d, false)),
         ("bouteille cassée", true, (b, d) => VilleDebrisMeshes.GlassBottle(b, d, true)),
         ("sac de caisse", false, (b, d) => VilleDebrisMeshes.CarrierBag(b, d, 91)),
+        ("sac noué", false, (b, d) => VilleDebrisMeshes.TrashBag(b, d, 311, mat: VilleDebrisMat.Bag)),
         ("barquette", false, (b, d) => VilleDebrisMeshes.Tray(b, d, 101)),
         ("boule de papier", true, (b, d) => VilleDebrisMeshes.PaperBall(b, d, 111)),
+        ("journal froissé", false, (b, d) => VilleDebrisMeshes.Wad(b, d, 115)),
         ("paquet", false, (b, d) => VilleDebrisMeshes.Pack(b, d, 121)),
         ("motte", true, (b, d) => VilleDebrisMeshes.Chunk(b, d, 131, 0.1f, VilleDebrisMat.Asphalt)),
         ("planche", false, (b, d) => VilleDebrisMeshes.Plank(b, d, 151, new Vector3(0.62f, 0.019f, 0.095f), true)),

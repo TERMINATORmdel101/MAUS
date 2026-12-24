@@ -45,10 +45,10 @@ static const float3 DebrisFoldForce[16] =
 };
 static const float3 DebrisWear[16] =
 {
-    { 0.45, 0.01, 0.0 }, { 0.35, 0.01, 0.0 }, { 0.3, 0.01, 0.0 }, { 0.55, 0.0085, 0.8 },
-    { 0.6, 0.008, 0.6 }, { 0.55, 0.0085, 0.8 }, { 0.3, 0.011, 1.0 }, { 0.5, 0.009, 0.9 },
-    { 0.3, 0.009, 0.7 }, { 0.2, 0.008, 0.5 }, { 0.35, 0.01, 0.0 }, { 0.4, 0.01, 0.0 },
-    { 0.15, 0.01, 0.0 }, { 0.35, 0.01, 0.0 }, { 0.45, 0.01, 0.0 }, { 0.35, 0.0095, 1.0 },
+    { 0.2, 0.01, 0.0 }, { 0.25, 0.01, 0.0 }, { 0.2, 0.01, 0.0 }, { 0.5, 0.0085, 0.8 },
+    { 0.4, 0.008, 0.6 }, { 0.4, 0.0085, 0.8 }, { 0.3, 0.011, 1.0 }, { 0.2, 0.009, 0.9 },
+    { 0.12, 0.009, 0.7 }, { 0.2, 0.008, 0.5 }, { 0.3, 0.01, 0.0 }, { 0.3, 0.01, 0.0 },
+    { 0.05, 0.01, 0.0 }, { 0.3, 0.01, 0.0 }, { 0.45, 0.01, 0.0 }, { 0.35, 0.0095, 1.0 },
 };
 
 struct DebrisPoint
@@ -147,6 +147,14 @@ float3 DebrisBump(DebrisPoint s, float3 slope)
     return normalize(s.Normal - (g - s.Normal * dot(g, s.Normal)));
 }
 
+// Papier et sac de caisse sont si minces que la lumière venue d'en haut les traverse : vue de côté, leur face n'est jamais noire. Leur normale se
+// redresse d'une part. Jusqu'à 0,3, une face verticale reste sous la pente où le module des reflets la prendrait pour du sol ; au-delà, c'est à
+// sa rugosité de l'en écarter.
+float3 DebrisThin(float3 n, float share)
+{
+    return normalize(lerp(n, float3(0.0, 1.0, 0.0), share));
+}
+
 VilleMaterial DebrisMake(float3 albedo, float roughness, float3 normal, float wet)
 {
     VilleMaterial m;
@@ -183,7 +191,7 @@ void DebrisBeads(inout VilleMaterial m, DebrisPoint s, float cell, float amount)
 // Ce que la rue a mis dessus : un voile de saleté par taches, et l'eau grise du pavé sur les premiers centimètres.
 void DebrisGrime(inout VilleMaterial m, DebrisPoint s, float amount)
 {
-    float dirt = saturate(amount * smoothstep(0.35, 0.95, s.Cloud + 0.35 * s.Low) + 0.55 * s.Low * amount);
+    float dirt = saturate(amount * smoothstep(0.35, 0.95, s.Cloud + 0.35 * s.Low) + 0.3 * s.Low * amount);
     m.Albedo = lerp(m.Albedo, float3(0.036, 0.032, 0.027), dirt);
     m.Roughness = lerp(m.Roughness, max(m.Roughness, 0.36), dirt * 0.6);
     m.Metallic *= 1.0 - dirt;
@@ -229,8 +237,8 @@ float DebrisPhoto(float2 p, float seed)
     return smoothstep(0.25, 0.78, ValueNoise(q * 31.0) * 0.62 + ValueNoise(q.yzx * 83.0) * 0.38);
 }
 
-// Une page : colonnes, titres, images et lignes de faux mots. Rien ne s'y lit : des tirets de longueurs au hasard. Rend la part d'encre ;
-// au loin, sa moyenne.
+// Une page : colonnes, titres gras, images et lignes de faux mots, un blanc sous chaque article. Rien ne s'y lit : des tirets de longueurs au
+// hasard, des signes inventés. Rend la part d'encre ; au loin, sa moyenne : les lignes font un gris, les titres et les images restent.
 float DebrisInk(float2 p, float seed, float pixel)
 {
     const float column = 0.047;
@@ -242,23 +250,28 @@ float DebrisInk(float2 p, float seed, float pixel)
     float3 r = Hash33(float3(story, tale, seed));
     float inside = smoothstep(0.001, 0.003, fx) * (1.0 - smoothstep(column - 0.003, column - 0.001, fx));
     float ink;
-    if (r.x > 0.86)
+    [branch]
+    if (r.x > 0.8)
     {
         // Une image : des masses grises.
-        ink = (0.3 + 0.6 * DebrisPhoto(p * 1.8, seed)) * smoothstep(0.002, 0.004, fy) * (1.0 - smoothstep(block - 0.006, block - 0.004, fy));
+        ink = (0.28 + 0.55 * DebrisPhoto(p * 1.8, seed)) * smoothstep(0.002, 0.004, fy) * (1.0 - smoothstep(block - 0.006, block - 0.004, fy));
+    }
+    else if (r.y > 0.5 && fy < 0.026)
+    {
+        // Un titre : deux rangées de signes, la seconde plus courte.
+        float row = floor(fy / 0.013);
+        ink = 0.95 * DebrisWord(float2(fx - 0.004, fy - row * 0.013 - 0.0015) / 0.0105, row < 0.5 ? 5.0 : 2.0 + floor(r.z * 3.0), seed + story * 7.0 + tale * 3.0 + row, pixel / 0.0105);
     }
     else
     {
-        float title = r.y > 0.55 ? 0.018 : 0.0;
-        bool large = fy < title;
-        float pitch = large ? 0.009 : 0.0032;
+        const float pitch = 0.0032;
         float row = floor(fy / pitch);
         float y = fy / pitch - row;
         float letters = floor(p.x / (pitch * 0.55));
-        float word = step(0.24, Hash31(float3(letters * 0.34, row + tale * 40.0 + (large ? 500.0 : 0.0), seed)));
+        float word = step(0.24, Hash31(float3(letters * 0.34, row + tale * 40.0, seed)));
         float stroke = lerp(0.55, 1.0, Hash31(float3(letters, row, seed + 3.0)));
         float drawn = smoothstep(0.2, 0.3, y) * (1.0 - smoothstep(0.72, 0.82, y)) * word * stroke;
-        ink = lerp(large ? 0.4 : 0.27, drawn * (large ? 0.95 : 0.75), MatFineSeen(pixel, pitch * 0.45));
+        ink = lerp(0.23, drawn * 0.75, MatFineSeen(pixel, pitch * 0.45)) * step(fy, block - 0.007);
     }
 
     return ink * inside;
@@ -284,14 +297,26 @@ float3 DebrisFlyer(float2 p, DebrisPoint s, float3 paper)
     return lerp(c, paper * 0.75, 0.45 * smoothstep(0.35, 0.8, ValueNoise(float3(p * 19.0, s.Seed + 8.0))));
 }
 
+// Une semelle sur une feuille : des barres de caoutchouc dans un pied. Une feuille sur deux ; au loin, un voile.
+float DebrisSole(float2 p, DebrisPoint s)
+{
+    float2 turn;
+    sincos(s.Random.x * TAU, turn.x, turn.y);
+    float2 q = p - 0.11 - 0.1 * s.Random.yz;
+    q = float2(q.x * turn.y + q.y * turn.x, q.y * turn.y - q.x * turn.x);
+    float foot = smoothstep(0.004, -0.004, length(float2(q.x, max(abs(q.y) - 0.085, 0.0))) - 0.04) * step(0.016, abs(q.y - 0.03));
+    float bars = lerp(0.55, smoothstep(0.2, 0.34, abs(frac((q.y + abs(q.x) * 0.5) / 0.012) - 0.5)), MatFineSeen(s.Pixel, 0.005));
+    return foot * bars * smoothstep(0.3, 0.6, DebrisNoise(float3(p * 45.0, s.Seed)).w) * step(0.5, s.Random.y);
+}
+
 VilleMaterial DebrisPaper(DebrisPoint s, DebrisRelief r)
 {
-    // Détrempé, le papier devient gris et laisse voir le sol ; ses plis gardent un peu de blanc, ses creux un film d'eau.
-    float3 paper = lerp(float3(0.31, 0.3, 0.27), float3(0.24, 0.215, 0.17), s.Random.z);
+    // Même détrempé, le papier reste ce qu'il y a de plus clair sur un pavé mouillé : gris où l'eau l'a pris, presque blanc sur ses plis.
+    float3 paper = lerp(float3(0.6, 0.585, 0.545), float3(0.5, 0.465, 0.39), s.Random.z);
     float3 color = paper;
     if (s.Style < 0.5)
     {
-        color = lerp(paper * 0.86, float3(0.025, 0.025, 0.028), DebrisInk(s.UV, s.Seed, s.Pixel));
+        color = lerp(paper, float3(0.03, 0.03, 0.033), DebrisInk(s.UV, s.Seed, s.Pixel));
     }
     else if (s.Style < 1.5)
     {
@@ -300,58 +325,78 @@ VilleMaterial DebrisPaper(DebrisPoint s, DebrisRelief r)
     else if (s.Style < 2.5)
     {
         // Kraft d'un sac en papier, ou serviette brune.
-        color = float3(0.2, 0.135, 0.078) * lerp(0.8, 1.15, s.Random.x);
+        color = float3(0.31, 0.215, 0.13) * lerp(0.85, 1.15, s.Random.x);
     }
 
-    float under = smoothstep(0.35, 0.75, s.Cloud + 0.25 * s.Low);
-    color *= lerp(0.92, 0.42, under);
-    color = lerp(color, float3(0.05, 0.046, 0.04), 0.35 * under);
+    float under = smoothstep(0.35, 0.8, s.Cloud + 0.2 * s.Low);
+    color *= lerp(1.0, 0.7, under) * (1.0 - 0.45 * DebrisSole(s.UV, s));
     color *= 1.0 + 0.25 * smoothstep(0.75, 1.0, r.Ridge);
 
-    // À plat, la feuille colle au sol : ses facettes et ses plis se fondent ; un coin relevé ou une boule gardent les leurs.
+    // À plat, la feuille colle au sol : ses facettes se fondent à demi ; un pli, un coin relevé ou une boule gardent les leurs.
     float3 up = DebrisTurn(s.Turn, float3(0.0, 1.0, 0.0));
-    float flat = smoothstep(0.82, 0.97, dot(s.Normal, up));
-    s.Normal = normalize(lerp(s.Normal, up, 0.8 * flat));
-    float3 slope = r.Slope * lerp(1.0, 0.45, under) * lerp(1.0, 0.5, flat);
-    VilleMaterial m = DebrisMake(color, saturate(lerp(0.36, 0.23, under) + 0.4 * r.Lost), DebrisBump(s, slope), lerp(0.36, 0.55, under));
-    return m;
+    float flat = smoothstep(0.86, 0.985, dot(s.Normal, up));
+    float3 n = normalize(lerp(s.Normal, up, 0.5 * flat));
+
+    // Creux d'un paquet froissé, dessous d'une page : du papier blanc s'y éclaire de ses propres plis. Une face qui penche vers le bas compte
+    // comme verticale, un peu plus sombre ; toute face raide est trop froissée pour refléter la rue.
+    float below = 1.0 - smoothstep(-0.2, 0.0, n.y);
+    float steep = 1.0 - smoothstep(0.5, 0.85, n.y);
+    color *= lerp(1.0, 0.6, below);
+    s.Normal = DebrisThin(normalize(lerp(n, float3(n.x, 0.1, n.z), below)), lerp(0.3, 0.5, steep));
+    float3 slope = r.Slope * lerp(1.0, 0.6, under) * lerp(1.0, 0.75, flat);
+    float rough = saturate(lerp(0.4, 0.27, under) + 0.4 * r.Lost);
+    return DebrisMake(color, max(rough, 0.66 * steep), DebrisBump(s, slope), lerp(0.3, 0.5, under));
+}
+
+// Étiquette d'expédition : blanche, des lignes et un code à barres que personne ne peut lire, un coin arraché. x : sa couleur, y : sa part.
+float2 DebrisTicket(float2 q, DebrisPoint s)
+{
+    float edge = max(abs(q.x) - 0.07, abs(q.y) - 0.05);
+    float torn = q.x + q.y - 0.088 + 0.012 * DebrisNoise(float3(q * 160.0, s.Seed)).w;
+    float share = 1.0 - DebrisStep(0.0, max(edge, torn), s.Pixel, 1.0);
+    float bars = step(0.46, Hash31(float3(floor(q.x / 0.0013), 2.0, s.Seed)));
+    float code = step(abs(q.y + 0.022), 0.015) * step(abs(q.x), 0.052) * lerp(0.54, bars, MatFineSeen(s.Pixel, 0.0013));
+    float rows = step(0.004, q.y) * step(q.y, 0.04) * step(abs(q.x + 0.012), 0.046 - 0.02 * Hash31(float3(floor(q.y / 0.008), 4.0, s.Seed)));
+    float lines = rows * lerp(0.3, step(0.62, frac(q.y / 0.008)), MatFineSeen(s.Pixel, 0.003));
+    return float2(lerp(0.46, 0.03, max(code, lines * 0.8)), share);
 }
 
 VilleMaterial DebrisCard(DebrisPoint s, DebrisRelief r)
 {
-    // Kraft mouillé : brun sombre par nappes au bord net, cannelures devinées, traces de ruban et d'impressions.
+    // Kraft : brun clair où il tient encore, plus sombre et plus lisse par nappes où l'eau l'a pris ; des fibres courtes, sans direction.
     float2 p = s.UV;
     float outside = step(p.x, 5.0);
     p.x -= p.x > 5.0 ? 10.0 : 0.0;
-    float fibre = DebrisNoise(float3(p.x * 260.0, p.y * 40.0, s.Seed)).w;
-    float soaked = smoothstep(0.42, 0.52, s.Cloud + 0.45 * s.Low + 0.12 * (fibre - 0.5));
-    float3 kraft = lerp(float3(0.26, 0.17, 0.098), float3(0.2, 0.142, 0.092), s.Random.x) * lerp(0.86, 1.1, fibre);
-    float3 color = kraft * lerp(0.82, 0.4, soaked);
+    float fibre = lerp(0.5, 0.55 * DebrisNoise(float3(p * 230.0, s.Seed)).w + 0.45 * DebrisNoise(float3(p.yx * 74.0, s.Seed + 5.0)).w, MatFineSeen(s.Pixel, 0.004));
+    float water = s.Cloud + 0.3 * s.Low + 0.14 * (DebrisNoise(float3(p * 26.0, s.Seed + 9.0)).w - 0.5);
+    float soaked = smoothstep(0.56, 0.92, water);
+    float3 color = lerp(float3(0.31, 0.212, 0.128), float3(0.25, 0.178, 0.112), s.Random.x) * lerp(0.86, 1.12, fibre) * lerp(1.0, 0.52, soaked);
 
-    // Au bord d'une nappe d'eau, un liseré plus sombre.
-    color *= 1.0 - 0.3 * smoothstep(0.1, 0.0, abs(s.Cloud + 0.45 * s.Low - 0.47)) * (1.0 - soaked);
+    // Ce que la boîte avait d'imprimé : deux pictogrammes simples, passés.
+    float2 q = float2(abs(p.x - 0.1) - 0.31, p.y - 0.26);
+    float box = max(abs(q.x), abs(q.y)) - 0.03;
+    float print = 1.0 - DebrisStep(0.0025, abs(box), s.Pixel, 1.0);
+    print = max(print, (1.0 - DebrisStep(0.004, abs(q.x), s.Pixel, 1.0)) * (1.0 - DebrisStep(0.018, abs(q.y), s.Pixel, 1.0)));
+    color = lerp(color, s.Tint * 0.3 + 0.02, print * outside * 0.7 * smoothstep(0.2, 0.6, fibre + 0.15) * step(0.35, s.Random.z));
 
-    // Imprimé dehors : une bande et deux pictogrammes simples, passés.
-    float print = 0.0;
-    if (s.Random.z > 0.35)
-    {
-        float2 q = p - float2(0.1 + 0.1 * s.Random.y, 0.07);
-        float box = max(abs(q.x), abs(q.y)) - 0.032;
-        print = 1.0 - DebrisStep(0.0025, abs(box), s.Pixel, 1.0);
-        print = max(print, (1.0 - DebrisStep(0.004, abs(q.x), s.Pixel, 1.0)) * (1.0 - DebrisStep(0.02, abs(q.y), s.Pixel, 1.0)));
-        print = max(print, (1.0 - DebrisStep(0.009, abs(p.y - 0.17), s.Pixel, 1.0)) * step(0.4, s.Random.x));
-    }
-
-    color = lerp(color, s.Tint * 0.35, print * outside * 0.75 * smoothstep(0.1, 0.5, fibre + 0.2));
-
-    // Cannelures : de légères vagues tous les 7 mm.
+    // Les rainures d'une boîte sont à u = 0, v = 0 et v = 0,35 (VilleDebrisMeshes) : le papier y casse, et les cannelures ne se devinent que là.
+    float seam = min(abs(p.x), min(abs(p.y), abs(p.y - 0.35)));
+    float crushed = exp(-seam * seam / 0.0005);
     float flute = cos(p.x * TAU / 0.0075) * MatFineSeen(s.Pixel, 0.0025);
-    color *= 1.0 + 0.05 * flute;
+    color *= (1.0 + 0.13 * flute * crushed) * (1.0 - 0.38 * (1.0 - smoothstep(0.0012, 0.0045, seam)) * MatFineSeen(s.Pixel, 0.002));
+    color = lerp(color, float3(0.34, 0.25, 0.165), 0.35 * smoothstep(0.004, 0.008, seam) * (1.0 - smoothstep(0.008, 0.016, seam)) * fibre);
 
-    // Ruban adhésif brun, resté collé le long d'un pli : lisse et tendu.
-    float tape = (1.0 - DebrisStep(0.024, abs(p.x - 0.24 - 0.12 * s.Random.y), s.Pixel, 1.0)) * outside * step(0.3, s.Random.y);
-    color = lerp(color, float3(0.105, 0.066, 0.034), tape * 0.85);
-    VilleMaterial m = DebrisMake(color, saturate(lerp(lerp(0.44, 0.24, soaked), 0.13, tape) + 0.3 * r.Lost), DebrisBump(s, r.Slope), lerp(lerp(0.3, 0.55, soaked), 0.6, tape));
+    // Un reste de ruban en travers d'une rainure, arraché : lisse, un peu plus sombre, des bulles dessous.
+    float end = 0.05 + 0.08 * s.Random.y + 0.016 * DebrisNoise(float3(p.x * 170.0, 2.0, s.Seed)).w;
+    float tape = (1.0 - DebrisStep(0.024, abs(p.x - 0.1 - 0.05 * s.Random.z), s.Pixel, 1.0)) * (1.0 - DebrisStep(end, p.y, s.Pixel, 1.0)) * outside * step(0.3, s.Random.y);
+    float bubble = smoothstep(0.5, 0.75, DebrisNoise(float3(p * 95.0, s.Seed + 3.0)).w);
+    color = lerp(color, lerp(float3(0.135, 0.085, 0.042), float3(0.25, 0.175, 0.105), bubble), tape * 0.8);
+
+    float2 ticket = DebrisTicket(p - float2(0.12 + 0.03 * s.Random.y, 0.2), s);
+    ticket.y *= outside * step(s.Random.z, 0.55);
+    color = lerp(color, ticket.x * lerp(float3(1.0, 0.98, 0.92), float3(0.72, 0.7, 0.64), soaked), ticket.y);
+    float rough = lerp(lerp(lerp(0.52, 0.27, soaked), 0.14, tape), 0.34, ticket.y);
+    VilleMaterial m = DebrisMake(color, saturate(rough + 0.3 * r.Lost), DebrisBump(s, r.Slope * lerp(1.0, 1.7, crushed)), lerp(lerp(0.2, 0.5, soaked), 0.6, tape));
     return m;
 }
 
@@ -362,7 +407,7 @@ VilleMaterial DebrisCardEdge(DebrisPoint s)
     float sheet = max(step(s.UV.y, 0.14), step(0.86, s.UV.y));
     float line0 = 1.0 - smoothstep(0.08, 0.2, abs(s.UV.y - wave));
     float solid = lerp(0.5, max(sheet, line0), MatFineSeen(s.Pixel, 0.002));
-    VilleMaterial m = DebrisMake(lerp(float3(0.016, 0.011, 0.007), float3(0.14, 0.095, 0.055), solid) * lerp(1.0, 0.6, s.Low), 0.55, s.Normal, 0.25);
+    VilleMaterial m = DebrisMake(lerp(float3(0.02, 0.014, 0.009), float3(0.26, 0.18, 0.108), solid) * lerp(1.0, 0.75, s.Low), 0.55, s.Normal, 0.25);
     return m;
 }
 
@@ -427,18 +472,22 @@ VilleMaterial DebrisPrint(DebrisPoint s, DebrisRelief r)
 {
     float3 c = DebrisLabel(float2(s.UV.x * 0.207, s.UV.y), s);
 
-    // Encre rayée et usée par le bitume : l'alu ou le carton dessous.
+    // Passé au soleil, puis rayé et usé par le bitume jusqu'à l'alu ou au carton ; la boue en a gardé des traînées.
+    c = lerp(c, Luminance(c).xxx, 0.3) * 0.92 + 0.012;
     float scratch = DebrisNoise(float3(s.Local.x * 240.0, s.Local.y * 60.0, s.Local.z * 240.0 + s.Seed)).w;
-    float worn = smoothstep(0.72, 0.82, scratch) * MatFineSeen(s.Pixel, 0.004) * s.Random.x;
+    float worn = smoothstep(0.68, 0.8, scratch) * MatFineSeen(s.Pixel, 0.004) * lerp(0.4, 1.0, s.Random.x);
     c = lerp(c, float3(0.32, 0.32, 0.31), worn * 0.7);
-    VilleMaterial m = DebrisMake(c * 0.8, 0.2 + 0.18 * worn, DebrisBump(s, r.Slope), 0.5);
+    float mud = smoothstep(0.5, 0.78, DebrisNoise(s.Local * 46.0 + s.Random * 9.0).w);
+    c = lerp(c, float3(0.055, 0.048, 0.038), 0.55 * mud);
+    VilleMaterial m = DebrisMake(c, 0.2 + 0.18 * worn + 0.16 * mud, DebrisBump(s, r.Slope), 0.5);
     return m;
 }
 
 VilleMaterial DebrisMetal(DebrisPoint s, DebrisRelief r)
 {
-    VilleMaterial m = DebrisMake(float3(0.56, 0.565, 0.57), 0.27 + 0.2 * r.Lost, DebrisBump(s, r.Slope), 0.45);
-    m.Metallic = 1.0;
+    // De l'alu mat, voilé d'eau sale : la part qui diffuse le garde gris loin de tout reflet, là où du métal nu serait un trou noir.
+    VilleMaterial m = DebrisMake(float3(0.5, 0.505, 0.51), 0.3 + 0.2 * r.Lost, DebrisBump(s, r.Slope), 0.45);
+    m.Metallic = 0.6;
     return m;
 }
 
@@ -452,10 +501,12 @@ VilleMaterial DebrisPlastic(DebrisPoint s, DebrisRelief r)
 
 VilleMaterial DebrisClear(DebrisPoint s, DebrisRelief r)
 {
-    // Plastique transparent : presque la couleur de ce qu'il y a derrière, et surtout ses reflets.
+    // Plastique transparent : le pavé mouillé vu à travers, un peu éclairci ; ses bords et ses plis blanchis en dessinent la forme.
     float3 v = normalize(CameraPos - s.World);
     float rim = 1.0 - saturate(dot(s.Normal, v));
-    VilleMaterial m = DebrisMake(lerp(float3(0.022, 0.026, 0.028), float3(0.09, 0.1, 0.105), rim * rim), 0.09 + 0.3 * r.Lost, DebrisBump(s, r.Slope), 0.65);
+    float3 color = lerp(float3(0.1, 0.108, 0.112), float3(0.34, 0.36, 0.37), rim * rim);
+    color = lerp(color, float3(0.42, 0.44, 0.45), 0.5 * smoothstep(0.7, 1.0, r.Ridge));
+    VilleMaterial m = DebrisMake(color, 0.09 + 0.3 * r.Lost, DebrisBump(s, r.Slope), 0.65);
     return m;
 }
 
@@ -490,15 +541,16 @@ VilleMaterial DebrisFilm(DebrisPoint s, DebrisRelief r)
 
 VilleMaterial DebrisBag(DebrisPoint s, DebrisRelief r)
 {
-    // Sac de caisse : pâle, mince ; là où deux épaisseurs se touchent il est plus clair, collé au sol il en prend la couleur.
-    float3 pale = lerp(float3(0.34, 0.325, 0.295), float3(0.24, 0.295, 0.31), s.Random.y) * lerp(0.6, 1.0, smoothstep(0.1, 0.5, Hash33(float3(s.Seed, 9.0, 13.0)).x));
-    float thick = lerp(0.42, 1.0, smoothstep(0.3, 0.8, s.Cloud)) * lerp(1.0, 0.55, s.Low);
+    // Sac de caisse : pâle, mince ; plus clair où deux épaisseurs se touchent, plus gris où ce qu'il y a derrière se devine.
+    float3 pale = lerp(float3(0.52, 0.5, 0.46), float3(0.4, 0.47, 0.49), s.Random.y);
+    float thick = lerp(0.62, 1.0, smoothstep(0.3, 0.8, s.Cloud));
     float3 color = pale * thick * (1.0 + 0.3 * smoothstep(0.8, 1.0, r.Ridge));
 
-    // Un aplat rond, passé : aucune marque.
+    // Un aplat rond, passé : aucune marque. Sur un sac vide seulement : au col d'un sac noué, ce serait une tache.
     float2 q = s.Local.xz - (s.Random.xy - 0.5) * 0.08;
-    float mark = (1.0 - DebrisStep(0.052, length(q * float2(1.0, 1.25)), s.Pixel, 1.0)) * step(s.Random.z, 0.5);
-    color = lerp(color, s.Tint * 0.7 * thick, mark * 0.8);
+    float mark = (1.0 - DebrisStep(0.052, length(q * float2(1.0, 1.25)), s.Pixel, 1.0)) * step(s.Random.z, 0.5) * step(s.Local.y, 0.08);
+    color = lerp(color, s.Tint * 0.8 * thick + 0.02, mark * 0.75);
+    s.Normal = DebrisThin(s.Normal, 0.3);
     VilleMaterial m = DebrisMake(color, saturate(0.2 + 0.4 * r.Lost), DebrisBump(s, r.Slope), 0.5);
     return m;
 }
@@ -558,15 +610,28 @@ ScanTexel DebrisScan(int scan, DebrisPoint s, out MatFrame f)
     return ScanRead(scan, f.P + s.Random.xy * 5.0, float4(s.Pixel, 0.0, 0.0, s.Pixel));
 }
 
+// Bitume cassé, sec : la cassure est fraîche, elle montre plus de cailloux que la route usée, et plus clairs ; un gravier sur trois est un de ces
+// cailloux, seul. photo et mean : un point de la photo du bitume et sa moyenne.
+float3 DebrisTar(float3 photo, float3 mean, DebrisPoint s)
+{
+    float light = clamp(Luminance(photo) / max(Luminance(mean), 0.01), 0.35, 2.2);
+    float4 lump = DebrisNoise(s.Local * 34.0 + s.Seed);
+    float3 granite = lerp(float3(0.165, 0.162, 0.158), float3(0.2, 0.178, 0.15), Hash31(floor(s.Local * 40.0) + s.Seed));
+    float stone = max(smoothstep(1.05, 1.45, light), smoothstep(0.62, 0.7, lump.w));
+    return lerp(float3(0.066, 0.065, 0.063) * lerp(0.8, 1.35, lump.w), granite, stone) * lerp(1.0, light, 0.45);
+}
+
+// Ce que le bitume cassé boit : presque rien, il est gras.
+static const float DebrisTarPores = 0.2;
+
 VilleMaterial DebrisAsphalt(DebrisPoint s)
 {
-    // Bitume cassé : graviers pris dans un liant noir ; l'eau y laisse un film.
+    // Un film d'eau sur les faces du dessus, où les lampes accrochent.
     MatFrame f;
     ScanTexel t = DebrisScan(SCAN_ASPHALTWORN, s, f);
-    float tone = lerp(0.45, 1.15, DebrisNoise(s.Local * 34.0 + s.Seed).w);
-    float3 n = DebrisTurn(s.Turn, MatTiltNormal(f, t.Tilt, 1.0));
-    VilleMaterial m = DebrisMake(t.Color * tone * 0.75, 0.62, n, 0.0);
-    MatDampen(m, Weather.y * lerp(0.75, 1.0, saturate(s.Normal.y)), 0.5, lerp(0.3, 0.2, saturate(s.Normal.y)));
+    float3 n = DebrisTurn(s.Turn, MatTiltNormal(f, t.Tilt, 1.4));
+    VilleMaterial m = DebrisMake(DebrisTar(t.Color, ScanMean(SCAN_ASPHALTWORN), s), 0.62, n, 0.0);
+    MatDampen(m, Weather.y * lerp(0.75, 1.0, saturate(s.Normal.y)), DebrisTarPores, lerp(0.34, 0.17, saturate(s.Normal.y)));
     return m;
 }
 
@@ -649,12 +714,23 @@ VilleMaterial DebrisMaterial(KitPixel p)
     s.Seed = p.Seed - s.Style * 1024.0;
     s.Random = Hash33(float3(s.Seed, 3.0, 57.0));
 
-    // Une surface lisse porte sa normale dans ses coordonnées ; un plastique en tube a de vraies coordonnées, sous 1.
-    bool smoothed = material == DEBRIS_FILM || material == DEBRIS_BAG || material == DEBRIS_CLOTH || (material == DEBRIS_PLASTIC && p.UV.x > 1.5);
+    // Une surface lisse porte sa normale dans ses coordonnées ; un plastique en tube, une feuille de papier ont de vraies coordonnées, sous 1.
+    bool either = material == DEBRIS_PLASTIC || material == DEBRIS_PAPER;
+    bool smoothed = material == DEBRIS_FILM || material == DEBRIS_BAG || material == DEBRIS_CLOTH || (either && p.UV.x > 1.5);
     s.Normal = normalize(p.Normal);
     if (smoothed)
     {
-        s.Normal = DebrisTurn(p.Trim, DebrisSmooth(p.UV));
+        float3 n = DebrisSmooth(p.UV);
+        s.Normal = DebrisTurn(p.Trim, n);
+        if (material == DEBRIS_PAPER)
+        {
+            // En boule, la page n'a plus de sens de lecture : son motif se lit dans le repère de la pièce, tourné d'un côté à l'autre.
+            float3 q = s.Local;
+            float3 side = abs(n);
+            s.UV = 0.4 + (side.y > max(side.x, side.z) ? q.xz : side.x > side.z
+                ? float2(0.8 * q.z + 0.6 * q.y, 0.8 * q.y - 0.6 * q.z)
+                : float2(0.6 * q.x - 0.8 * q.y, 0.8 * q.x + 0.6 * q.y));
+        }
     }
 
 #ifdef MAUS_RAYS

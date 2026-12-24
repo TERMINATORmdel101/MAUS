@@ -182,6 +182,15 @@ internal sealed class VilleDebrisGround
         ReadFronts(layout);
         ReadProps(layout, light);
 
+        // Une descente d'eau tient à 14 cm d'un des deux bouts de chaque façade ; VilleBuildings tire lequel, aucun des deux n'est libre.
+        foreach (var lot in layout.Lots)
+        {
+            foreach (var z in new[] { lot.ZMin + 0.14f, lot.ZMax - 0.14f })
+            {
+                AddBox((lot.Side * 7.9f) - 0.1f, (lot.Side * 7.9f) + 0.1f, z - 0.1f, z + 0.1f);
+            }
+        }
+
         // La ruelle porte son propre mobilier : benne, caisses, descentes d'eau.
         AddBox(26.25f, 28.55f, VilleAlley.ZMin, 120.35f);
         AddBox(10.1f, 10.92f, 122.66f, VilleAlley.ZMax);
@@ -239,7 +248,7 @@ internal sealed class VilleDebrisGround
     /// <summary>Rien au même endroit : ni meuble, ni porte, ni trou, ni caméra. radius : demi-largeur de la pièce ; rim : elle peut mordre sur le bord d'un trou.</summary>
     public bool IsFree(Vector2 center, float radius, float height, bool rim)
     {
-        if (PathDistance(center) - radius < (height > 0.25f ? 0.9f : 0.5f))
+        if (PathDistance(center) - radius < (height > 0.25f ? 0.78f : 0.5f))
         {
             return false;
         }
@@ -266,6 +275,10 @@ internal sealed class VilleDebrisGround
         // Une feuille couvre un éclat ; rien ne se pose au-dessus d'un vrai trou.
         return !VilleGroundDamage.Holes.Any(hole => !(thin && IsChip(hole)) && HoleDistance(hole, center) < 1.04f + (rim ? 0f : radius / MathF.Min(hole.Half.X, hole.Half.Y)));
     }
+
+    /// <summary>Une pièce adossée est longue et mince : c'est toute sa bande qui doit être libre, pas un rond autour de son milieu.</summary>
+    public bool IsCut(Vector3 min, Vector3 max) =>
+        _blocks.Any(b => b.Low && b.Distance(Vector2.Clamp(b.Center, new Vector2(min.X, min.Z), new Vector2(max.X, max.Z))) <= 0f);
 
     /// <summary>Un éclat grand comme la main, pas un trou.</summary>
     public static bool IsChip(in VilleHole hole) => MathF.Max(hole.Half.X, hole.Half.Y) < 0.15f;
@@ -432,6 +445,9 @@ internal sealed class VilleDebrisPlacer
         new(0.44f, 0.4f, 0.3f), new(0.31f, 0.32f, 0.335f), new(0.26f, 0.055f, 0.025f), new(0.018f, 0.018f, 0.02f), new(0.17f, 0.36f, 0.27f), new(0.38f, 0.25f, 0.05f),
     ];
 
+    // Un gobelet ou une barquette : blanc ou brun le plus souvent.
+    private static readonly Vector3[] Cups = [new(0.52f, 0.5f, 0.45f), new(0.5f, 0.485f, 0.45f), new(0.33f, 0.22f, 0.13f), new(0.17f, 0.36f, 0.27f), new(0.46f, 0.17f, 0.02f), new(0.02f, 0.2f, 0.19f)];
+
     private static readonly Vector3[] Glasses = [new(0.05f, 0.17f, 0.06f), new(0.2f, 0.085f, 0.025f), new(0.16f, 0.19f, 0.19f)];
 
     private static readonly Vector3[] Bricks = [new(0.2f, 0.078f, 0.047f), new(0.165f, 0.07f, 0.05f), new(0.235f, 0.11f, 0.065f)];
@@ -457,12 +473,15 @@ internal sealed class VilleDebrisPlacer
     private readonly Model[] _flattened;
     private readonly Model[] _cup;
     private readonly Model[] _crushedCup;
+    private readonly Model[] _lid;
     private readonly Model[] _bottle;
     private readonly Model[] _glass;
     private readonly Model[] _brokenGlass;
     private readonly Model[] _carrier;
+    private readonly Model[] _tied;
     private readonly Model[] _tray;
     private readonly Model[] _ball;
+    private readonly Model[] _wad;
     private readonly Model[] _pack;
     private readonly Model[] _lump;
     private readonly Model[] _brick;
@@ -501,12 +520,15 @@ internal sealed class VilleDebrisPlacer
         _flattened = Solid("canette aplatie", 3, (b, d, k) => VilleDebrisMeshes.CrushedCan(b, d, 65 + k, 2));
         _cup = Solid("gobelet", 2, (b, d, k) => VilleDebrisMeshes.Cup(b, d, k == 0));
         _crushedCup = Solid("gobelet écrasé", 3, (b, d, k) => VilleDebrisMeshes.CrushedCup(b, d, 71 + k));
+        _lid = Solid("couvercle", 1, (b, d, _) => VilleDebrisMeshes.FallenLid(b, d));
         _bottle = Solid("bouteille", 3, (b, d, k) => VilleDebrisMeshes.PlasticBottle(b, d, k == 0 ? 0 : 80 + k));
         _glass = Solid("bouteille de verre", 1, (b, d, _) => VilleDebrisMeshes.GlassBottle(b, d, false));
         _brokenGlass = Solid("bouteille cassée", 1, (b, d, _) => VilleDebrisMeshes.GlassBottle(b, d, true));
         _carrier = Solid("sac de caisse", 4, (b, d, k) => VilleDebrisMeshes.CarrierBag(b, d, 91 + k));
+        _tied = Solid("sac noué", 3, (b, d, k) => VilleDebrisMeshes.TrashBag(b, d, 311 + k, mat: VilleDebrisMat.Bag), casts: true);
         _tray = Solid("barquette", 2, (b, d, k) => VilleDebrisMeshes.Tray(b, d, 101 + k));
         _ball = Solid("boule de papier", 3, (b, d, k) => VilleDebrisMeshes.PaperBall(b, d, 111 + k));
+        _wad = Solid("journal froissé", 3, (b, d, k) => VilleDebrisMeshes.Wad(b, d, 115 + k));
         _pack = Solid("paquet", 2, (b, d, k) => VilleDebrisMeshes.Pack(b, d, 121 + k));
         _lump = Solid("motte", 5, (b, d, k) => VilleDebrisMeshes.Chunk(b, d, 131 + k, 0.1f, VilleDebrisMat.Asphalt, small: true));
         _brick = Solid("brique cassée", 4, (b, d, k) => VilleDebrisMeshes.Chunk(b, d, 141 + k, 0.1f, VilleDebrisMat.Masonry));
@@ -533,6 +555,7 @@ internal sealed class VilleDebrisPlacer
         // Ce qui se voit d'abord, puis ce qui se glisse autour.
         Collections();
         Fronts();
+        Passage();
         Machines();
         Alley();
         Holes();
@@ -540,7 +563,6 @@ internal sealed class VilleDebrisPlacer
         Walls();
         Posts();
         Bikes();
-        Glimpses();
         Strays();
         Send();
         return _pieces;
@@ -553,7 +575,7 @@ internal sealed class VilleDebrisPlacer
     /// <summary>Points de collecte : des sacs contre un poteau, un carton plié, ce qui en est tombé.</summary>
     private void Collections()
     {
-        foreach (var (side, z, bags) in new[] { (-1f, 44f, 4), (1f, 57f, 3), (-1f, 96f, 5), (1f, 31f, 2), (-1f, 70f, 2), (-1f, 148f, 4) })
+        foreach (var (side, z, bags) in new[] { (-1f, 44f, 4), (1f, 57f, 3), (-1f, 96f, 5), (1f, 31f, 2), (-1f, 70f, 2), (1f, 109f, 5), (-1f, 148f, 4) })
         {
             var r = Draws((uint)(z * 10f) + 1u);
             var post = _ground.Posts.Where(p => MathF.Sign(p.X) == side).OrderBy(p => MathF.Abs(p.Y - z)).FirstOrDefault(new Vector2(side * 5.1f, z));
@@ -612,7 +634,8 @@ internal sealed class VilleDebrisPlacer
     /// <summary>Rideaux baissés : cartons adossés ou éventrés, et le parapluie qu'une rafale a cassé.</summary>
     private void Fronts()
     {
-        foreach (var (side, z, open) in new[] { (1f, 26.2f, false), (-1f, 62.6f, true), (1f, 69.6f, true), (-1f, 81.4f, false), (-1f, 133.6f, true) })
+        // Du côté filmé, au bout du rideau que la vitrine voisine éclaire : au milieu, ils seraient dans le noir.
+        foreach (var (side, z, box) in new[] { (1f, 26.2f, 0f), (-1f, 62.6f, 0.85f), (1f, 72.6f, -0.95f), (-1f, 81.4f, 0f), (-1f, 133.6f, -0.85f) })
         {
             var r = Draws((uint)(z * 10f) + 2u);
 
@@ -623,9 +646,9 @@ internal sealed class VilleDebrisPlacer
                 ? new Vector2(side * VilleDebris.WallFace, z)
                 : new Vector2(side * VilleDebris.ShutterFace, Math.Clamp(z, shutter.A + half, shutter.B - half));
             Drop(_leaning, at, r, Facing(side), 0.92f + (0.14f * r.NextSingle()), keep: true, wall: true, yaw: 0f);
-            if (open)
+            if (box != 0f)
             {
-                Drop(_openBox, new Vector2(side * 7.35f, z + (r.NextSingle() < 0.5f ? -0.85f : 0.85f)), r, Quaternion.Identity, 0.85f + (0.15f * r.NextSingle()), keep: true);
+                Drop(_openBox, new Vector2(side * 7.2f, z + box), r, Quaternion.Identity, 0.85f + (0.15f * r.NextSingle()), keep: true);
             }
 
             Scatter(r, new Vector2(side * 7.5f, z), 1.1f, 4, "papier", "miettes", "feuilles", "boule", "barquette");
@@ -672,11 +695,11 @@ internal sealed class VilleDebrisPlacer
         // La palette dressée contre le mur sud, en face de la lampe ; des planches tombées de l'autre côté.
         var fromNorth = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI);
         Drop(_pallet, new Vector2(21.05f, south), r, Quaternion.Identity, 1f, keep: true, wall: true, yaw: 0f);
-        Drop(_plank, new Vector2(18.8f, 122.95f), r, Quaternion.Identity, 1f, keep: true, yaw: 0.35f);
-        Drop(_plank, new Vector2(16.5f, 122.75f), r, Quaternion.Identity, 1f, keep: true, yaw: 2.5f);
+        Drop(_openBox, new Vector2(19.1f, 122.8f), r, Quaternion.Identity, 0.95f, keep: true, yaw: 0.5f);
+        Drop(_plank, new Vector2(17.6f, 122.95f), r, Quaternion.Identity, 1f, keep: true, yaw: 0.35f);
+        Drop(_plank, new Vector2(16.0f, 122.75f), r, Quaternion.Identity, 1f, keep: true, yaw: 2.5f);
         Drop(_leaning, new Vector2(22.6f, south), r, Quaternion.Identity, 1.02f, keep: true, wall: true, yaw: 0f);
-        Drop(_openBox, new Vector2(11.75f, 122.85f), r, Quaternion.Identity, 0.9f, keep: true, yaw: 0.5f);
-        Drop(_flatBox, new Vector2(20.6f, 122.75f), r, Quaternion.Identity, 0.95f, keep: true);
+        Drop(_flatBox, new Vector2(21.0f, 122.75f), r, Quaternion.Identity, 0.95f, keep: true);
         Drop(_brokenGlass, new Vector2(15.3f, 123.2f), r, Lying(r), 1f, keep: true);
         Drop(_shards, new Vector2(15.1f, 123.0f), r, Quaternion.Identity, 1f, keep: true);
         Drop(_glass, new Vector2(14.4f, 123.3f), r, Quaternion.Identity, 1f, keep: true);
@@ -707,19 +730,25 @@ internal sealed class VilleDebrisPlacer
             var road = hole.Kind == VilleHoleKind.Road;
             var size = MathF.Max(hole.Half.X, hole.Half.Y);
 
-            // Un éclat ne laisse que des grains ; un grand trou, une poignée de morceaux et pas un tas.
+            // Un éclat ne laisse que des grains. Un trou : deux à quatre morceaux contre son bord, du même côté, là où les roues les poussent, et
+            // surtout du gravier.
             var small = VilleDebrisGround.IsChip(hole);
-            var lumps = small ? 0 : 2 + (int)(MathF.Min(size, 0.62f) * 11f * (0.5f + r.NextSingle()));
+            var lumps = small ? 0 : 2 + r.Next(size > 0.3f ? 3 : 2);
+            var pushed = r.NextSingle() * MathF.Tau;
             for (var k = 0; k < lumps; k++)
             {
-                var at = VilleDebrisGround.HoleRim(hole, r.NextSingle() * MathF.Tau, 1.1f + (0.7f * r.NextSingle() * r.NextSingle()));
-                var scale = 0.18f + (0.62f * r.NextSingle() * r.NextSingle());
+                var at = VilleDebrisGround.HoleRim(hole, pushed + ((r.NextSingle() - 0.5f) * 2.4f), 1.07f + (0.22f * r.NextSingle() * r.NextSingle()));
+                var scale = 0.3f + (0.55f * r.NextSingle() * r.NextSingle());
                 Drop(road ? _lump : _slab, at, r, Tumbled(r), scale, rim: true);
             }
 
-            if (r.NextSingle() < (small ? 0.3f : 0.8f))
+            for (var k = 0; k < (small ? 1 : 2); k++)
             {
-                Drop(road ? _grit : _sand, VilleDebrisGround.HoleRim(hole, r.NextSingle() * MathF.Tau, 1.2f), r, Quaternion.Identity, 0.8f + (0.4f * r.NextSingle()), rim: true);
+                if (r.NextSingle() < (small ? 0.3f : 0.9f))
+                {
+                    var angle = pushed + ((r.NextSingle() - 0.5f) * (k == 0 ? 1.2f : 5f));
+                    Drop(road ? _grit : _sand, VilleDebrisGround.HoleRim(hole, angle, 1.2f), r, Quaternion.Identity, 0.8f + (0.4f * r.NextSingle()), rim: true);
+                }
             }
         }
     }
@@ -766,7 +795,7 @@ internal sealed class VilleDebrisPlacer
                 var r = Draws((uint)(z * 100f) + (side > 0f ? 80000u : 100000u));
                 var near = corners.Where(c => c.Side == side).Select(c => MathF.Abs(c.Z - z)).DefaultIfEmpty(9f).Min();
                 var chance = 0.05f + (0.5f * Dirt(side, z, 5f)) + (0.3f * MathF.Exp(-near * near * 2f));
-                if (r.NextSingle() > chance * (_ground.IsSwept(side, z) ? 0.35f : 1f))
+                if (r.NextSingle() > chance * (_ground.IsSwept(side, z) ? 0.7f : 1f))
                 {
                     continue;
                 }
@@ -810,22 +839,84 @@ internal sealed class VilleDebrisPlacer
         }
     }
 
-    /// <summary>Là où le trajet longe un sol que les tirages laissent nu : ce qui traîne sur n'importe quel trottoir, posé à la main.</summary>
-    private void Glimpses()
+    /// <summary>
+    /// Le trottoir que longe la caméra, du dernier rideau baissé au coin de la ruelle : quarante-cinq mètres vus de près, donc posés à la main, là où
+    /// une vitrine ou une lampe éclaire. Un groupe tous les quatre à huit mètres, autour d'au moins une chose qui se reconnaît à douze mètres ; les
+    /// menus déchets viennent s'y coller.
+    /// </summary>
+    private void Passage()
     {
         var r = Draws(1700u);
-        Drop(_news, new Vector2(6.25f, 102.1f), r, Quaternion.Identity, 0.96f, keep: true, yaw: 0.5f);
-        Drop(_crushedCup, new Vector2(6.85f, 100.9f), r, Quaternion.Identity, 1f, keep: true);
-        Drop(_butts, new Vector2(6.6f, 100.4f), r, Quaternion.Identity, 1f);
-        Drop(_leaves, new Vector2(4.36f, 99.8f), r, Quaternion.Identity, 1f, yaw: 1.5f);
+        string[] small = ["canette", "pliée", "gobelet", "couvercle", "boule", "mégots", "miettes", "papier"];
 
-        // Une bouteille lâchée devant le distributeur : le bas d'un côté, les éclats devant.
-        Drop(_brokenGlass, new Vector2(7.35f, 96.35f), r, Lying(r), 1f, keep: true);
-        Drop(_shards, new Vector2(7.1f, 96.0f), r, Quaternion.Identity, 1.15f, keep: true);
-        Drop(_can, new Vector2(7.15f, 124.3f), r, Lying(r), 1f, keep: true);
-        Drop(_paper, new Vector2(6.35f, 123.4f), r, Quaternion.Identity, 1f, keep: true, yaw: 2.2f);
-        Drop(_leaves, new Vector2(7.7f, 124.0f), r, Quaternion.Identity, 1f, yaw: 1.4f);
-        Drop(_butts, new Vector2(6.95f, 123.7f), r, Quaternion.Identity, 1f);
+        void Put(Model[] what, float x, float z, float scale = 1f, float? yaw = null, Quaternion? turn = null, bool keep = true, float tilt = 0f) =>
+            Drop(what, new Vector2(x, z), r, turn ?? Quaternion.Identity, scale, keep: keep, near: true, yaw: yaw, tilt: tilt);
+
+        // Au bout du rideau, avec les cartons.
+        Bag(new Vector2(7.42f, 73.1f), r, 0.92f, false, false);
+        Bag(new Vector2(6.98f, 72.72f), r, 0.86f, true, false);
+        Scatter(r, new Vector2(7.1f, 72.2f), 0.9f, 4, small);
+
+        // Sous la vitrine.
+        Put(_wad, 7.3f, 76.2f);
+        Put(_can, 7.55f, 76.75f, turn: Lying(r), keep: false);
+        Put(_crushedCup, 7.05f, 76.9f, keep: false);
+        Put(_tied, 7.45f, 78.8f, 0.5f, tilt: 0.06f);
+        Put(_news, 7.2f, 78.1f, 0.96f, keep: false);
+
+        // Des sacs contre la bordure, de part et d'autre du lampadaire.
+        Bag(new Vector2(4.99f, 82.5f), r, 0.84f, false, false);
+        Bag(new Vector2(4.98f, 83.44f), r, 0.88f, false, false);
+        Bag(new Vector2(5.0f, 83.9f), r, 0.8f, true, false);
+        Put(_carrier, 5.1f, 81.9f, keep: false);
+        Scatter(r, new Vector2(5.1f, 83.2f), 0.75f, 4, small);
+
+        // Le long du restaurant.
+        Put(_flatBox, 7.05f, 88.3f, 0.95f, yaw: 0.6f, tilt: 0.02f);
+        Put(_tied, 7.42f, 88.95f, 0.47f, tilt: 0.06f);
+        Put(_bottle, 6.75f, 88.75f, turn: Lying(r), keep: false);
+        Put(_wad, 6.95f, 84.1f, 0.9f, keep: false);
+        Put(_leaves, 6.95f, 92.3f, keep: false);
+
+        // Devant le distributeur : on y boit, on y mange, on y casse une bouteille.
+        Put(_wad, 7.15f, 94.9f, 1.05f);
+        Put(_brokenGlass, 7.35f, 96.35f, turn: Lying(r));
+        Put(_shards, 7.1f, 96.0f, 1.15f);
+        Put(_tied, 7.3f, 97.35f, 0.52f, tilt: 0.06f);
+        Put(_cup, 6.72f, 96.75f, turn: Lying(r), keep: false);
+        Put(_lid, 6.85f, 96.95f, keep: false);
+        Put(_tray, 6.95f, 97.75f, keep: false);
+
+        // Entre deux vitrines.
+        Put(_news, 6.25f, 102.1f, 0.96f, yaw: 0.5f);
+        Put(_crushedCup, 6.85f, 100.9f, keep: false);
+        Put(_flatBox, 7.1f, 104.9f, 0.9f, yaw: 2.3f, tilt: 0.02f);
+        Put(_wad, 7.4f, 104.1f, 0.95f);
+        Put(_cup, 6.65f, 105.3f, keep: false);
+        Put(_leaves, 4.36f, 99.8f, yaw: 1.5f, keep: false);
+
+        // À côté du tas du lampadaire (Collections).
+        Put(_carrier, 6.45f, 109.3f, keep: false);
+
+        // Sous les lanternes, jusqu'aux pots.
+        Put(_tied, 7.4f, 112.3f, 0.5f, tilt: 0.06f);
+        Put(_wad, 6.85f, 111.5f);
+        Put(_can, 7.2f, 111.9f, turn: Lying(r), keep: false);
+        Put(_tray, 6.55f, 113.1f, keep: false);
+        Put(_paper, 6.2f, 114.6f, yaw: 0.9f, keep: false);
+        Put(_leaves, 7.1f, 115.4f, keep: false);
+
+        // Le coin de la ruelle : ce que l'immeuble y descend.
+        Bag(new Vector2(7.6f, 123.42f), r, 0.95f, false, false);
+        Bag(new Vector2(7.14f, 123.35f), r, 0.88f, false, false);
+        Bag(new Vector2(7.52f, 122.92f), r, 0.84f, true, false);
+        Put(_can, 7.0f, 124.3f, turn: Lying(r), keep: false);
+        Put(_paper, 6.35f, 123.4f, yaw: 2.2f);
+        Put(_wad, 6.9f, 125.3f);
+        Put(_flatBox, 6.3f, 126.9f, yaw: 1.1f, tilt: 0.02f);
+        Put(_tied, 7.3f, 127.6f, 0.5f, tilt: 0.06f);
+        Scatter(r, new Vector2(7.1f, 123.9f), 0.9f, 5, small);
+        Scatter(r, new Vector2(6.8f, 127.2f), 1.1f, 4, small);
     }
 
     /// <summary>De rares pièces seules, loin des bords : une rue balayée par le vent n'est jamais tout à fait vide.</summary>
@@ -836,7 +927,7 @@ internal sealed class VilleDebrisPlacer
         {
             var side = r.NextSingle() < 0.5f ? -1f : 1f;
             var road = r.NextSingle() < 0.4f;
-            var x = road ? (r.NextSingle() - 0.5f) * 7.6f : side * (4.85f + (0.5f * r.NextSingle() * r.NextSingle()));
+            var x = road ? (r.NextSingle() - 0.5f) * 7.6f : side * (4.85f + (2.7f * r.NextSingle() * r.NextSingle()));
             Throw(new Vector2(x, First + ((Last - First) * r.NextSingle())), r, road ? Of(r, "feuille", "feuille", "feuille", "aplatie", "gravier", "papier") : Of(r, "feuille", "feuilles", "miettes", "mégots", "papier"));
         }
     }
@@ -872,11 +963,13 @@ internal sealed class VilleDebrisPlacer
             "pliée" => (_crushed, Lying(r)),
             "tassée" => (_stamped, Quaternion.Identity),
             "aplatie" => (_flattened, Flattened(r)),
-            "gobelet" => (r.NextSingle() < 0.5f ? _cup : _crushedCup, Quaternion.Identity),
+            "gobelet" => (r.NextSingle() < 0.4f ? _cup : _crushedCup, Quaternion.Identity),
+            "couvercle" => (_lid, Quaternion.Identity),
             "bouteille" => (r.NextSingle() < 0.75f ? _bottle : _glass, Lying(r)),
             "sac" => (_carrier, Quaternion.Identity),
             "barquette" => (_tray, Quaternion.Identity),
             "boule" => (_ball, Tumbled(r)),
+            "froissé" => (_wad, Quaternion.Identity),
             "paquet" => (_pack, Quaternion.Identity),
             "brique" => (_brick, Tumbled(r)),
             "papier" => (_paper, Quaternion.Identity),
@@ -887,7 +980,7 @@ internal sealed class VilleDebrisPlacer
             "gravier" => (_grit, Quaternion.Identity),
             _ => (_scraps, Quaternion.Identity),
         };
-        if (models == _cup && r.NextSingle() < 0.75f)
+        if (models == _cup && r.NextSingle() < 0.9f)
         {
             turn = Lying(r);
         }
@@ -901,16 +994,16 @@ internal sealed class VilleDebrisPlacer
 
     /// <summary>
     /// Pose une pièce ou renonce. Le modèle le moins vu alentour l'emporte ; un volume bascule jusqu'à son repos ; puis tout ce qui gênerait est
-    /// vérifié. keep : choisie, donc gardée en mode léger, et posée à côté si un trou ou un meuble a pris sa place ; wall : l'origine de la forme
+    /// vérifié. near : posée à côté si un trou ou un meuble a pris sa place ; keep : de même, et gardée en mode léger ; wall : l'origine de la forme
     /// est au mur ; squeeze : peut s'écraser contre ses voisines ; onTop : posée sur les volumes déjà là.
     /// </summary>
-    private bool Drop(Model[] models, Vector2 at, Random r, Quaternion turn, float scale, bool keep = false, bool wall = false, bool rim = false, bool squeeze = false, float? yaw = null, float tilt = 0f, bool onTop = false, float hug = 0f)
+    private bool Drop(Model[] models, Vector2 at, Random r, Quaternion turn, float scale, bool keep = false, bool near = false, bool wall = false, bool rim = false, bool squeeze = false, float? yaw = null, float tilt = 0f, bool onTop = false, float hug = 0f)
     {
         var model = Pick(models, at, r);
         var heading = yaw ?? (r.NextSingle() * MathF.Tau);
         var lean = Quaternion.CreateFromAxisAngle(Horizontal(r), tilt * r.NextSingle());
         var look = Choose(models, r);
-        if (!keep && _light && _asked++ % 4 != 0)
+        if (!keep && _light && _asked++ % 5 != 0)
         {
             return false;
         }
@@ -931,7 +1024,7 @@ internal sealed class VilleDebrisPlacer
         }
 
         var pose = new Pose(model, look, turn, scale, min, max);
-        return (keep && !squeeze ? Nearby(at, wall) : [at]).Any(spot => Settle(pose, spot, wall, rim, squeeze, onTop, hug));
+        return ((keep || near) && !squeeze ? Nearby(at, wall) : [at]).Any(spot => Settle(pose, spot, wall, rim, squeeze, onTop, hug));
     }
 
     // Les places à essayer autour de celle qu'on voulait : en cercles jusqu'à un mètre, ou le long du mur de la ruelle.
@@ -984,7 +1077,7 @@ internal sealed class VilleDebrisPlacer
         var center = new Vector2((min.X + max.X) / 2f, (min.Z + max.Z) / 2f);
         var radius = MathF.Max(max.X - min.X, max.Z - min.Z) / 2f;
         var height = max.Y - floor;
-        if (!VilleDebrisGround.Fits(min, max, wall ? VilleDebris.ShutterFace + 0.01f : VilleDebris.WallFace) || !_ground.IsFree(center, wall ? MathF.Min(radius, 0.3f) : radius, height, rim))
+        if (!VilleDebrisGround.Fits(min, max, wall ? VilleDebris.ShutterFace + 0.01f : VilleDebris.WallFace) || !_ground.IsFree(center, wall ? MathF.Min(radius, 0.3f) : radius, height, rim) || (wall && _ground.IsCut(min, max)))
         {
             return false;
         }
@@ -1098,6 +1191,16 @@ internal sealed class VilleDebrisPlacer
         {
             // Prospectus, page imprimée, feuille brune ou blanche.
             style = r.NextSingle() is var pick && pick < 0.35f ? 1 : pick < 0.62f ? 0 : pick < 0.8f ? 2 : 3;
+        }
+        else if (models == _wad || models == _ball)
+        {
+            // Un prospectus en boule n'a plus de mise en page : du journal, ou un sac brun ; une petite boule est parfois blanche.
+            style = style == 2 || (style == 3 && models == _ball) ? style : 0;
+        }
+        else if (models == _cup || models == _crushedCup)
+        {
+            tint = Cups[r.Next(Cups.Length)];
+            style = style == 0 && tint.X > 0.4f && tint.Y < 0.2f ? 3 : style;
         }
         else if (models == _glass || models == _brokenGlass || models == _shards)
         {

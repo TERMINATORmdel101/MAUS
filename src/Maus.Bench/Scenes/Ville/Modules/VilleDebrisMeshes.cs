@@ -236,15 +236,18 @@ internal static class VilleDebrisMeshes
 {
     private const float Tau = MathF.Tau;
 
+    /// <summary>Hauteur d'une paroi entre deux rainures dans les coordonnées d'un carton : DebrisCard y casse le papier (v = 0 et v = 0,35).</summary>
+    private const float BoxDepth = 0.35f;
+
     /// <summary>Le haut d'un sac couché, dans son repère : l'instance le ramène à la verticale. Le col part presque à l'horizontale.</summary>
     public static readonly Vector3 LyingUp = Vector3.Normalize(new Vector3(0.94f, 0.34f, 0f));
 
     /// <summary>
     /// Sac-poubelle plein et noué : son contenu pousse le film, le dessous s'étale, le haut se resserre en plis jusqu'au nœud, d'où retombent
     /// deux oreilles froissées. L'axe du nœud est l'axe y : les plis du shader en partent. <paramref name="lying"/> : couché, le haut vers
-    /// <see cref="LyingUp"/>.
+    /// <see cref="LyingUp"/>. <paramref name="mat"/> : film noir, ou sac de caisse noué, deux fois plus petit une fois posé.
     /// </summary>
-    public static void TrashBag(VilleMeshBuilder b, int detail, int seed, bool lying = false)
+    public static void TrashBag(VilleMeshBuilder b, int detail, int seed, bool lying = false, float mat = VilleDebrisMat.Film)
     {
         var random = new Random(seed);
         var around = Pick(detail, 40, 18, 9);
@@ -321,7 +324,7 @@ internal static class VilleDebrisMeshes
         var neck = (middle + 0.222f) * tall;
         var surface = new DebrisSurface();
         var total = rows + tent;
-        var skin = surface.Grid(around, total, VilleDebrisMat.Film, (s, t) =>
+        var skin = surface.Grid(around, total, mat, (s, t) =>
         {
             var a = s * Tau;
             var row = t * total;
@@ -350,7 +353,7 @@ internal static class VilleDebrisMeshes
             var center = surface.Point(Body(0f, -1.45f) with { X = 0f, Z = 0f });
             for (var i = 0; i < around; i++)
             {
-                surface.Face(center, skin[i, 0], skin[(i + 1) % around, 0], VilleDebrisMat.Film);
+                surface.Face(center, skin[i, 0], skin[(i + 1) % around, 0], mat);
             }
         }
 
@@ -363,7 +366,7 @@ internal static class VilleDebrisMeshes
         // Le nœud, puis les oreilles : une collerette froissée, vue des deux côtés.
         float[] knotRadius = [neckRadius, 0.033f, 0.034f, 0.017f];
         float[] knotHeight = [0f, 0.011f, 0.024f, 0.036f];
-        surface.Grid(Pick(detail, 14, 7, 0), 3, VilleDebrisMat.Film, (s, t) =>
+        surface.Grid(Pick(detail, 14, 7, 0), 3, mat, (s, t) =>
         {
             var k = (int)MathF.Round(t * 3f);
             var a = s * Tau;
@@ -373,7 +376,7 @@ internal static class VilleDebrisMeshes
         surface.Smooth(b, 80f);
 
         var ears = new DebrisSurface();
-        ears.Grid(Pick(detail, 26, 12, 0), Pick(detail, 4, 2, 0), VilleDebrisMat.Film, (s, t) =>
+        ears.Grid(Pick(detail, 26, 12, 0), Pick(detail, 4, 2, 0), mat, (s, t) =>
         {
             var a = s * Tau;
             var wave = MathF.Sin((a * 5f) + p2 + (1.3f * MathF.Sin(a + p1)));
@@ -392,18 +395,18 @@ internal static class VilleDebrisMeshes
 
     /// <summary>
     /// Carton déplié et aplati : deux épaisseurs, deux pans de part et d'autre d'un pli, quatre rabats fendus au pli, dont certains rebiquent ;
-    /// gondolé par l'eau, un coin relevé.
+    /// gondolé par l'eau, un coin relevé, un autre écrasé. Coordonnées : u = 0 au pli, v de 0 à <see cref="BoxDepth"/> entre les rabats ; le
+    /// shader y trace les rainures.
     /// </summary>
     public static void FlatBox(VilleMeshBuilder b, int detail, int seed)
     {
         var random = new Random(seed);
         var wide = 0.32f + (0.12f * random.NextSingle());
         var narrow = 0.22f + (0.08f * random.NextSingle());
-        var deep = 0.3f + (0.1f * random.NextSingle());
         var surface = new DebrisSurface();
         for (var layer = 0; layer < 2; layer++)
         {
-            Panels(surface, detail, random, wide, narrow, deep, layer);
+            Panels(surface, detail, random, wide, narrow, layer);
         }
 
         surface.Settle();
@@ -411,26 +414,36 @@ internal static class VilleDebrisMeshes
     }
 
     // Une épaisseur du carton aplati : le corps, puis ses rabats aux deux bouts.
-    private static void Panels(DebrisSurface surface, int detail, Random random, float wide, float narrow, float deep, int layer)
+    private static void Panels(DebrisSurface surface, int detail, Random random, float wide, float narrow, int layer)
     {
+        const float deep = BoxDepth;
         var length = wide + narrow;
         var fold = layer == 0 ? narrow : wide;
         var seed = (uint)random.Next();
         var rise = 0.004f + (layer * (0.009f + (0.012f * random.NextSingle())));
         var slip = new Vector3(random.NextSingle() - 0.5f, 0f, random.NextSingle() - 0.5f) * 0.02f * layer;
         var corner = new Vector2(random.Next(2) * length, random.Next(2) * deep);
-        var curl = layer * (0.02f + (0.07f * random.NextSingle()));
+        var curl = layer * (0.035f + (0.065f * random.NextSingle()));
+        var beaten = new Vector2(length, deep) - corner;
         float Height(float u, float v)
         {
             var wave = 0.016f * (Noise(new Vector3(u * 5f, v * 5f, layer), seed) - 0.3f);
             var crease = 0.006f * MathF.Max(0f, 1f - (MathF.Abs(u - fold) / 0.02f));
             var lift = Smooth(0.26f, 0f, Vector2.Distance(new Vector2(u, v), corner));
-            return rise + MathF.Max(wave, 0f) + crease + (curl * lift * lift);
+
+            // Le coin d'en face a pris un coup : ses fibres cassées font des bosses courtes.
+            var broken = Smooth(0.17f, 0.02f, Vector2.Distance(new Vector2(u, v), beaten)) * MathF.Abs(Noise(new Vector3(u * 34f, v * 34f, 6f + layer), seed) - 0.5f);
+            return rise + MathF.Max(wave, 0f) + crease + (curl * lift * lift) + (0.045f * layer * broken);
         }
 
         Vector3 At(float u, float v) => new Vector3(u - (length / 2f), Height(u, v), v - (deep / 2f)) + slip;
 
-        surface.Sheet(new Vector2(length, deep), Pick(detail, 12, 4, 1), Pick(detail, 7, 3, 1), 0.0045f, VilleDebrisMat.Card, VilleDebrisMat.CardEdge, VilleDebrisMat.Card, At);
+        // Deux pans jointifs : le pli tombe entre deux mailles, il reste droit.
+        foreach (var (from, to) in new[] { (0f, fold), (fold, length) })
+        {
+            surface.Sheet(new Vector2(to - from, deep), Pick(detail, 7, 3, 1), Pick(detail, 8, 3, 1), 0.0045f, VilleDebrisMat.Card, VilleDebrisMat.CardEdge, VilleDebrisMat.CardEdge, (u, v) => At(from + u, v), new Vector2(from - fold, 0f));
+        }
+
         foreach (var far in new[] { false, true })
         {
             foreach (var second in new[] { false, true })
@@ -447,8 +460,8 @@ internal static class VilleDebrisMeshes
                     continue;
                 }
 
-                var origin = new Vector2(u0, far ? deep : -reach);
-                surface.Sheet(new Vector2(u1 - u0, reach), Pick(detail, 5, 2, 1), Pick(detail, 4, 2, 1), 0.0045f, VilleDebrisMat.Card, VilleDebrisMat.CardEdge, VilleDebrisMat.Card, (u, v) =>
+                var origin = new Vector2(u0 - fold, far ? deep : -reach);
+                surface.Sheet(new Vector2(u1 - u0, reach), Pick(detail, 4, 2, 1), Pick(detail, 4, 2, 1), 0.0045f, VilleDebrisMat.Card, VilleDebrisMat.CardEdge, VilleDebrisMat.Card, (u, v) =>
                 {
                     var out0 = far ? v : reach - v;
                     var hinge = At(u0 + u, far ? deep : 0f);
@@ -528,7 +541,7 @@ internal static class VilleDebrisMeshes
         var fallen = random.Next(4);
         var surface = new DebrisSurface();
         var noise = (uint)random.Next();
-        surface.Sheet(new Vector2(w, d), Pick(detail, 4, 2, 1), Pick(detail, 4, 2, 1), 0.004f, VilleDebrisMat.Card, VilleDebrisMat.CardEdge, VilleDebrisMat.CardEdge, (u, v) => new Vector3(u - (w / 2f), 0.001f, v - (d / 2f)), new Vector2(10f, 0f));
+        surface.Sheet(new Vector2(w, d), Pick(detail, 4, 2, 1), Pick(detail, 4, 2, 1), 0.004f, VilleDebrisMat.Card, VilleDebrisMat.CardEdge, VilleDebrisMat.CardEdge, (u, v) => new Vector3(u - (w / 2f), 0.001f, v - (d / 2f)), new Vector2(10f, 0.02f));
         Vector3[] normals = [Vector3.UnitZ, Vector3.UnitX, -Vector3.UnitZ, -Vector3.UnitX];
         for (var side = 0; side < 4; side++)
         {
@@ -554,7 +567,7 @@ internal static class VilleDebrisMeshes
                 return (n * (out0 + away)) + (e * (u - (span / 2f))) + (Vector3.UnitY * MathF.Max(up, 0.001f + (0.004f * (soft + 0.5f))));
             }
 
-            surface.Sheet(new Vector2(span, h), Pick(detail, 7, 3, 1), Pick(detail, 6, 3, 1), 0.0045f, VilleDebrisMat.Card, VilleDebrisMat.CardEdge, VilleDebrisMat.CardEdge, At, new Vector2(side * 0.6f, 0f));
+            surface.Sheet(new Vector2(span, h), Pick(detail, 7, 3, 1), Pick(detail, 6, 3, 1), 0.0045f, VilleDebrisMat.Card, VilleDebrisMat.CardEdge, VilleDebrisMat.CardEdge, At, new Vector2(side * 0.6f, BoxDepth - h));
 
             // Rabat du dessus, retombé vers l'extérieur ; celui de la paroi couchée traîne au sol.
             var flap = d * (0.42f + (0.08f * random.NextSingle()));
@@ -572,7 +585,7 @@ internal static class VilleDebrisMeshes
                 var p = hinge + (n * (MathF.Sin(angle) * v)) + (Vector3.UnitY * (MathF.Cos(angle) * v));
                 p.Y = MathF.Max(p.Y, 0.001f + (0.004f * Noise(new Vector3(u * 8f, v * 8f, id + 9f), noise)));
                 return p;
-            }, new Vector2(side * 0.6f, h));
+            }, new Vector2(side * 0.6f, BoxDepth));
         }
 
         surface.Settle();
@@ -580,8 +593,9 @@ internal static class VilleDebrisMeshes
     }
 
     /// <summary>
-    /// Feuille de papier trempée, collée au sol : quelques plis francs, des bords ondulés, un coin déchiré ou relevé. <paramref name="folded"/> :
-    /// une partie est rabattue sur l'autre (un journal). Coordonnées : place sur la feuille, en mètres.
+    /// Feuille de papier trempée, collée au sol : un froissement franc qui la soulève en travers, quelques plis, des bords ondulés, un coin
+    /// relevé, parfois un autre déchiré. <paramref name="folded"/> : une partie est rabattue sur l'autre (un journal). Coordonnées : place sur la
+    /// feuille, en mètres.
     /// </summary>
     public static void PaperSheet(VilleMeshBuilder b, int detail, int seed, Vector2 size, bool folded)
     {
@@ -596,76 +610,140 @@ internal static class VilleDebrisMeshes
 
         var foldAt = size.X * (0.5f + (0.16f * random.NextSingle()));
         var foldTurn = (random.NextSingle() - 0.5f) * 0.3f;
-        var corner = new Vector2(random.Next(2), random.Next(2)) * size;
         var torn = random.NextSingle() < 0.55f;
         var bite = (0.14f + (0.18f * random.NextSingle())) * size.Y;
+
+        // Le coin relevé, et en face celui qui est déchiré ; d'un journal plié, c'est la page du dessus qui se relève.
+        var loose = new Vector2(folded ? 1 : random.Next(2), random.Next(2)) * size;
+        var corner = size - loose;
+
+        // Le froissement : une crête irrégulière en travers de la feuille, haute de deux à trois centimètres, qui tire à elle ses deux moitiés.
+        var way = (random.NextSingle() - 0.5f) * 1.6f;
+        var across = new Vector2(MathF.Cos(way), MathF.Sin(way));
+        var middle = size * new Vector2(0.28f + (0.3f * random.NextSingle()), 0.5f);
+        var ridge = 0.018f + (0.013f * random.NextSingle());
         var surface = new DebrisSurface();
 
-        // Un pli plus étroit qu'une maille ne ferait que des losanges.
-        var wide = 1.4f * MathF.Max(size.X / 16f, size.Y / 11f);
-        surface.Grid(Pick(detail, 16, 6, 2), Pick(detail, 11, 4, 1), VilleDebrisMat.Paper, (s, t) =>
+        // Mailles presque carrées, et rien de plus étroit qu'elles : un pli en biais ferait des dents de scie.
+        var (nu, nv) = size.X >= size.Y ? (Pick(detail, 22, 7, 2), Pick(detail, 15, 5, 1)) : (Pick(detail, 15, 5, 1), Pick(detail, 22, 7, 2));
+        var cell = MathF.Max(size.X, size.Y) / 22f;
+        var wide = 1.9f * cell;
+        var reach = (2.4f + (1.4f * random.NextSingle())) * cell;
+        Vector3 Lying(Vector2 q)
+        {
+            var y = 0.0012f + (0.004f * MathF.Max(0f, Noise(new Vector3(q * 13f, 2f), noise) - 0.45f));
+            foreach (var (at, side, height) in creases)
+            {
+                y += height * Smooth(wide, 0f, MathF.Abs(Vector2.Dot(q - at, side)));
+            }
+
+            var off = Vector2.Dot(q - middle, across) + (0.1f * size.X * (Noise(new Vector3(q * 9f, 12f), noise) - 0.5f));
+            var crest = 0.35f + (0.65f * Noise(new Vector3(((q.Y * across.X) - (q.X * across.Y)) * 8f, 1f, 15f), noise));
+            y += ridge * crest * Smooth(reach, 0f, MathF.Abs(off));
+            q -= across * (0.12f * MathF.Sign(off) * MathF.Min(MathF.Abs(off), reach));
+            return new Vector3(q.X, y, q.Y);
+        }
+
+        surface.Grid(nu, nv, VilleDebrisMat.Paper, (s, t) =>
         {
             var q = new Vector2(s, t) * size;
             var uv = q;
 
-            // Bord irrégulier, coin arraché en biais ou relevé.
+            // Bord irrégulier, coin arraché en biais.
             var ragged = 0.012f * (Noise(new Vector3(q * 21f, 1f), noise) - 0.5f);
             q += new Vector2(s is < 0.01f or > 0.99f ? ragged : 0f, t is < 0.01f or > 0.99f ? ragged : 0f);
             var near = MathF.Abs(q.X - corner.X) + MathF.Abs(q.Y - corner.Y);
-            var lift = 0f;
-            if (near < bite)
+            if (torn && near < bite)
             {
-                if (torn)
-                {
-                    var jag = bite * (0.92f + (0.16f * Noise(new Vector3(q * 30f, 4f), noise)));
-                    q = corner + ((q - corner) * (jag / MathF.Max(near, 0.004f)));
-                    uv = q;
-                }
-                else
-                {
-                    lift = 0.32f * (bite - near) * ((bite - near) / bite);
-                }
+                var jag = bite * (0.92f + (0.16f * Noise(new Vector3(q * 30f, 4f), noise)));
+                q = corner + ((q - corner) * (jag / MathF.Max(near, 0.004f)));
+                uv = q;
             }
 
-            var y = 0.0012f + (0.004f * MathF.Max(0f, Noise(new Vector3(q * 13f, 2f), noise) - 0.45f)) + lift;
-            foreach (var (at, across, height) in creases)
-            {
-                y += height * MathF.Max(0f, 1f - (MathF.Abs(Vector2.Dot(q - at, across)) / wide));
-            }
-
+            var up = MathF.Max(0f, bite - (0.8f * (MathF.Abs(q.X - loose.X) + MathF.Abs(q.Y - loose.Y))));
+            var lift = 0.42f * up * (up / bite);
             if (folded && q.X > foldAt)
             {
-                // Rabattu : l'autre moitié revient par-dessus, un peu de travers.
+                // Rabattu : l'autre moitié revient par-dessus, un peu de travers, et suit ce qu'elle recouvre.
                 var over = q.X - foldAt;
-                y += 0.003f + (0.006f * Noise(new Vector3(q * 6f, 7f), noise));
+                lift += 0.003f + (0.006f * Noise(new Vector3(q * 6f, 7f), noise));
                 q = new Vector2(foldAt - (over * MathF.Cos(foldTurn)), q.Y + (over * MathF.Sin(foldTurn)));
             }
 
-            return (new Vector3(q.X - (size.X / 2f), y, q.Y - (size.Y / 2f)), uv);
+            var p = Lying(q);
+            return (new Vector3(p.X - (size.X / 2f), p.Y + lift, p.Z - (size.Y / 2f)), uv);
         });
         surface.Settle();
         surface.Facets(b, back: true);
     }
 
-    /// <summary>Boule de papier froissé : facettes en creux et en bosses, un peu aplatie sous son poids d'eau.</summary>
+    /// <summary>Boule de papier froissé : creux et bosses, un peu aplatie sous son poids d'eau. Coordonnées : la normale lissée.</summary>
     public static void PaperBall(VilleMeshBuilder b, int detail, int seed)
     {
         var random = new Random(seed);
         var noise = (uint)random.Next();
         var surface = new DebrisSurface();
+
+        // Vingt triangles tiennent dans la boule qu'ils remplacent : un peu plus grands, ils touchent encore le sol.
+        var swell = Pick(detail, 100, 103, 112) / 100f;
         Sphere(surface, Pick(detail, 2, 1, 0), VilleDebrisMat.Paper, d =>
         {
             var folds = MathF.Abs(Noise(d * 3.1f, noise) - 0.5f) + (0.6f * MathF.Abs(Noise(d * 6.7f, noise + 1u) - 0.5f));
-            var p = d * (0.031f + (0.019f * folds) + (0.013f * Noise(d * 1.7f, noise + 2u)));
+            var p = d * swell * (0.031f + (0.019f * folds) + (0.013f * Noise(d * 1.7f, noise + 2u)));
             p.Y *= 0.78f;
-            return (p, new Vector2(p.X + (0.3f * d.Y), p.Z + (0.2f * d.X)));
+            return (p, default);
         });
         surface.Settle();
-        surface.Facets(b);
+        surface.Smooth(b, 34f);
     }
 
     /// <summary>
-    /// Canette couchée le long de x (l'instance la redresse), motif sur le corps (u = tour, v = mètres depuis le bas), alu nu aux deux bouts.
+    /// Journal froissé en paquet et retombé sous la pluie, trente centimètres de long et une dizaine de haut : de grands plis en tous sens, une page
+    /// qui s'en échappe et traîne au sol. Coordonnées : la normale lissée pour le paquet, la place sur la feuille, en mètres, pour la page.
+    /// </summary>
+    public static void Wad(VilleMeshBuilder b, int detail, int seed)
+    {
+        var random = new Random(seed);
+        var noise = (uint)random.Next();
+        var length = 1.15f + (0.35f * random.NextSingle());
+        var flat = 0.55f + (0.15f * random.NextSingle());
+        var surface = new DebrisSurface();
+        Sphere(surface, Pick(detail, 3, 2, 1), VilleDebrisMat.Paper, d =>
+        {
+            // Des plis longs, vifs, qui se croisent ; leur creux va presque au cœur. Plus serrés que les mailles, ils ne feraient que des écailles.
+            var large = 1f - (2f * MathF.Abs(Noise(d * 1.9f, noise) - 0.5f));
+            var small = 1f - (2f * MathF.Abs(Noise(d * 3.6f, noise + 1u) - 0.5f));
+            var p = d * (0.052f + (0.054f * large * large) + (0.03f * small) + (0.03f * Noise(d * 1.3f, noise + 2u)));
+            p = new Vector3(p.X * length, p.Y * flat, p.Z);
+
+            // Le dessous s'étale.
+            var under = MathF.Max(0f, -0.034f - p.Y);
+            p = new Vector3(p.X * (1f + (4f * under)), p.Y + (under * 0.85f), p.Z * (1f + (4f * under)));
+            return (p, default);
+        });
+        surface.Settle();
+
+        // La page échappée : elle sort de sous le paquet et ondule jusqu'à son bord.
+        var turn = random.NextSingle() * Tau;
+        var (cos, sin) = (MathF.Cos(turn), MathF.Sin(turn));
+        var page = new Vector2(0.19f + (0.05f * random.NextSingle()), 0.17f + (0.06f * random.NextSingle()));
+        var tail = new DebrisSurface();
+        tail.Grid(Pick(detail, 8, 4, 1), Pick(detail, 6, 3, 1), VilleDebrisMat.Paper, (s, t) =>
+        {
+            var q = new Vector2(s * page.X, (t - 0.5f) * page.Y * (0.75f + (0.35f * s)));
+            var ragged = 0.014f * (Noise(new Vector3(q * 25f, 3f), noise) - 0.5f);
+            var y = 0.0015f + (0.03f * Smooth(0.5f, 0f, s)) + (0.024f * s * MathF.Abs(Noise(new Vector3(q * 13f, 5f), noise) - 0.5f)) + (0.02f * s * s * s);
+            var x = 0.045f + q.X + ragged;
+            var z = q.Y + ragged;
+            return (new Vector3((x * cos) - (z * sin), y, (x * sin) + (z * cos)), new Vector2(0.6f, 0.3f) + q);
+        });
+        surface.Smooth(b, 38f);
+        tail.Facets(b, back: true);
+    }
+
+    /// <summary>
+    /// Canette debout sur y (l'instance la couche), motif sur le corps (u = tour, v = mètres depuis le bas), alu nu aux deux bouts : couvercle et
+    /// fond en creux.
     /// </summary>
     public static void Can(VilleMeshBuilder b, int detail, bool slim)
     {
@@ -676,12 +754,23 @@ internal static class VilleDebrisMeshes
         b.Tube(axis * 0.002f, axis * 0.011f, radius * 0.76f, radius, sides, VilleDebrisMat.Metal);
         b.Tube(axis * 0.011f, axis * (height - 0.011f), radius, radius, sides, VilleDebrisMat.Print);
         b.Tube(axis * (height - 0.011f), axis * height, radius, radius * 0.82f, sides, VilleDebrisMat.Metal);
-        b.Disc(axis * 0.004f, -axis, radius * 0.77f, sides, VilleDebrisMat.Metal);
         if (detail > 0)
         {
+            b.Disc(axis * 0.004f, -axis, radius * 0.77f, sides, VilleDebrisMat.Metal);
             b.Disc(axis * height, axis, radius * 0.82f, sides, VilleDebrisMat.Metal);
             return;
         }
+
+        // Le fond : un anneau étroit, puis une coupole rentrée.
+        float[] far = [0f, 0.3f, 0.52f, 0.66f, 0.72f, 0.77f];
+        float[] rise = [0.0135f, 0.0115f, 0.0075f, 0.003f, 0.0012f, 0.002f];
+        var dome = new DebrisSurface();
+        dome.Grid(sides, far.Length - 1, VilleDebrisMat.Metal, (s, t) =>
+        {
+            var k = (int)MathF.Round(t * (far.Length - 1));
+            return (new Vector3(MathF.Cos(s * Tau) * radius * far[k], rise[k], MathF.Sin(s * Tau) * radius * far[k]), default);
+        });
+        dome.Facets(b);
 
         // Couvercle en creux, ourlet, ouverture et languette.
         b.Tube(axis * height, axis * (height + 0.0028f), radius * 0.82f, radius * 0.84f, sides, VilleDebrisMat.Metal);
@@ -770,7 +859,7 @@ internal static class VilleDebrisMeshes
         surface.Facets(b);
     }
 
-    /// <summary>Gobelet de carton debout, bord roulé ; <paramref name="lid"/> : couvercle de plastique bombé, percé.</summary>
+    /// <summary>Gobelet de carton debout, bord roulé ; <paramref name="lid"/> : couvercle de plastique à rebord, percé.</summary>
     public static void Cup(VilleMeshBuilder b, int detail, bool lid)
     {
         var sides = Pick(detail, 22, 9, 5);
@@ -780,15 +869,7 @@ internal static class VilleDebrisMeshes
         b.Disc(up * 0.003f, -up, 0.0286f, sides, VilleDebrisMat.Print);
         if (lid)
         {
-            b.Tube(up * (height - 0.004f), up * (height + 0.006f), 0.0455f, 0.0455f, sides, VilleDebrisMat.Plastic);
-            b.Tube(up * (height + 0.006f), up * (height + 0.013f), 0.0455f, 0.037f, sides, VilleDebrisMat.Plastic);
-            b.Disc(up * (height + 0.013f), up, 0.037f, sides, VilleDebrisMat.Plastic);
-            b.Ring(up * (height - 0.004f), -up, 0.044f, 0.0015f, sides, VilleDebrisMat.Plastic);
-            if (detail == 0)
-            {
-                b.Disc(new Vector3(0.024f, height + 0.0135f, 0f), up, 0.0035f, 8, VilleMat.Void);
-            }
-
+            Lid(b, detail, height, false);
             return;
         }
 
@@ -805,6 +886,29 @@ internal static class VilleDebrisMeshes
         });
         inside.Facets(b);
         b.Disc(up * 0.005f, up, 0.0275f, sides, VilleDebrisMat.Paper);
+    }
+
+    /// <summary>Couvercle tombé à côté de son gobelet, posé sur son bord.</summary>
+    public static void FallenLid(VilleMeshBuilder b, int detail) => Lid(b, detail, 0.004f, true);
+
+    // Couvercle de gobelet : dessous de la jupe, jupe, gorge, bourrelet, fond en creux percé d'un trou pour boire. base0 : hauteur du bord du
+    // gobelet qu'il coiffe, dont il partage les pans (VilleMeshBuilder.Tube part de l'axe z).
+    private static void Lid(VilleMeshBuilder b, int detail, float base0, bool back)
+    {
+        float[] radius = detail == 0 ? [0.0425f, 0.0455f, 0.0458f, 0.044f, 0.0405f, 0.0385f, 0.0365f, 0.0355f, 0f] : [0.0425f, 0.0455f, 0.0455f, 0.0385f, 0f];
+        float[] rise = detail == 0 ? [-0.004f, -0.004f, 0.003f, 0.006f, 0.0145f, 0.0155f, 0.0145f, 0.0095f, 0.0095f] : [-0.004f, -0.004f, 0.006f, 0.0155f, 0.0125f];
+        var surface = new DebrisSurface();
+        surface.Grid(Pick(detail, 22, 9, 5), radius.Length - 1, VilleDebrisMat.Plastic, (s, t) =>
+        {
+            var k = (int)MathF.Round(t * (radius.Length - 1));
+            var a = (s + 0.25f) * Tau;
+            return (new Vector3(MathF.Cos(a) * radius[k], base0 + rise[k], MathF.Sin(a) * radius[k]), default);
+        }, closed: true);
+        surface.Smooth(b, 34f, back);
+        if (detail == 0)
+        {
+            b.Disc(new Vector3(0.026f, base0 + 0.0099f, 0f), Vector3.UnitY, 0.0045f, 8, VilleMat.Void);
+        }
     }
 
     /// <summary>Gobelet écrasé, couché : le corps aplati en deux feuilles collées, le bord ouvert en amande.</summary>
@@ -998,7 +1102,7 @@ internal static class VilleDebrisMeshes
 
     /// <summary>
     /// Feuilles mortes collées par la pluie, éparses ou en paquet : trois sortes (ovale, éventail, à lobes), chacune avec sa place, sa taille, sa
-    /// cambrure. Coordonnées : u = 4 × numéro + 1 + travers de la feuille (-1 à 1), v = 2 × sorte + longueur (0 à 1).
+    /// cambrure. Coordonnées : u = 4 × numéro + 2 + travers de la feuille (-1 à 1), v = 2 × sorte + 0,5 + longueur (0 à 1).
     /// </summary>
     public static void Leaves(VilleMeshBuilder b, int detail, int seed, int count, Vector2 spread, float heap)
     {
