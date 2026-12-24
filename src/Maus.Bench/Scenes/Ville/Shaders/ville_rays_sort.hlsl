@@ -1,53 +1,52 @@
-// Benchmark MAUS, ville : range les points touchés par sorte de matière (ville_rays_list.hlsli). Trois calculs : compter chaque sorte,
-// en déduire où chacune commence, puis écrire chaque point à sa place. Les groupes travaillent sans ordre fixe, et la liste change donc
-// d'une image à l'autre ; mais chaque ligne dit à quel rayon rendre sa lumière : l'image, elle, est toujours la même.
+// Benchmark MAUS, ville : range les points touchés par sorte de matière (ville_rays_list.hlsli). Dans l'ordre : compter chaque sorte et
+// dresser la liste des rayons qui repartent (PlanCS, puis BounceCS les lance et compte ce qu'ils touchent), en déduire où chaque sorte
+// commence (StartCS), et écrire chaque point à sa place (ListCS, ListBounceCS). Les groupes travaillent sans ordre fixe, et la liste change
+// donc d'une image à l'autre ; mais chaque ligne dit à quel rayon rendre sa lumière : l'image, elle, est toujours la même.
 #include "ville_rays_list.hlsli"
 
 Texture2D<float4> FirstHits : register(t1);
 Texture2D<float4> FirstPaths : register(t2);
-Texture2D<float4> SecondHits : register(t3);
-Texture2D<float4> SecondPaths : register(t4);
+StructuredBuffer<uint4> BounceRows : register(t3);  // points touchés au second rebond, dans l'ordre des rayons
 RWStructuredBuffer<uint4> List : register(u0);
+RWStructuredBuffer<uint> Bounces : register(u0);    // pixels dont le rayon repart
 RWStructuredBuffer<uint> Counts : register(u1);
+RWStructuredBuffer<uint> Shaded : register(u2);     // lumière rendue à chaque rayon
 
-// Module0 : largeur et hauteur des images de rayons, lignes de la liste.
+// Module0 : largeur et hauteur des images de rayons, lignes de la liste, premier groupe de cette bande (calculs sur une liste).
 
-groupshared uint GroupCount[SORT_COUNT];
-groupshared uint GroupStart[SORT_COUNT];
-
-// Sorte du point touché ; SORT_COUNT s'il n'a rien à éclairer.
-uint SortOf(float4 hit)
-{
-    uint what = HitWhat(hit.w);
-    if (hit.w <= 0.0 || what == 0u)
-    {
-        return SORT_COUNT;
-    }
-
-    return what == 1u ? SORT_GROUND : RayData[RayData[0].y + (what - 2u) * 3u + 2u].w >> 8;
-}
+// Une case de plus que les sortes : les rayons qui repartent.
+groupshared uint GroupCount[SORT_COUNT + 1u];
+groupshared uint GroupStart[SORT_COUNT + 1u];
 
 [numthreads(8, 8, 1)]
-void CountCS(uint3 id : SV_DispatchThreadID, uint local : SV_GroupIndex)
+void PlanCS(uint3 id : SV_DispatchThreadID, uint local : SV_GroupIndex)
 {
-    if (local < SORT_COUNT)
+    if (local <= SORT_COUNT)
     {
         GroupCount[local] = 0u;
     }
 
     GroupMemoryBarrierWithGroupSync();
+    bool again = false;
+    uint place = 0u;
+    uint pixel = id.y * (uint)Module0.x + id.x;
     if (all(id.xy < (uint2)Module0.xy))
     {
-        uint a = SortOf(FirstHits.Load(int3(id.xy, 0)));
-        uint b = SortOf(SecondHits.Load(int3(id.xy, 0)));
-        if (a < SORT_COUNT)
+        Shaded[pixel * 2u] = 0u;
+        Shaded[pixel * 2u + 1u] = 0u;
+        float4 hit = FirstHits.Load(int3(id.xy, 0));
+        uint sort = SortOf(hit);
+        if (sort < SORT_COUNT)
         {
-            InterlockedAdd(GroupCount[a], 1u);
+            InterlockedAdd(GroupCount[sort], 1u);
         }
 
-        if (b < SORT_COUNT)
+        float3 normal;
+        float spread;
+        again = SecondBounce(HitWhat(hit.w), FirstPaths.Load(int3(id.xy, 0)).xyz, normal, spread) > 0.0;
+        if (again)
         {
-            InterlockedAdd(GroupCount[b], 1u);
+            InterlockedAdd(GroupCount[SORT_COUNT], 1u, place);
         }
     }
 
@@ -55,6 +54,17 @@ void CountCS(uint3 id : SV_DispatchThreadID, uint local : SV_GroupIndex)
     if (local < SORT_COUNT && GroupCount[local] > 0u)
     {
         InterlockedAdd(Counts[local], GroupCount[local]);
+    }
+
+    if (local == SORT_COUNT && GroupCount[SORT_COUNT] > 0u)
+    {
+        InterlockedAdd(Counts[COUNT_BOUNCES], GroupCount[SORT_COUNT], GroupStart[SORT_COUNT]);
+    }
+
+    GroupMemoryBarrierWithGroupSync();
+    if (again)
+    {
+        Bounces[GroupStart[SORT_COUNT] + place] = pixel;
     }
 }
 
@@ -73,61 +83,75 @@ void StartCS()
     Counts[COUNT_START + SORT_COUNT] = start;
 }
 
-[numthreads(8, 8, 1)]
-void ListCS(uint3 id : SV_DispatchThreadID, uint local : SV_GroupIndex)
+// Place d'un point dans sa sorte : son rang dans le groupe, puis la part de liste que le groupe a prise.
+void OpenGroup(uint local)
 {
     if (local < SORT_COUNT)
     {
         GroupCount[local] = 0u;
         GroupStart[local] = 0u;
     }
+}
 
-    GroupMemoryBarrierWithGroupSync();
-    uint2 sorts = SORT_COUNT;
-    uint2 places = 0u;
-    float4 first = 0.0;
-    float4 second = 0.0;
-    if (all(id.xy < (uint2)Module0.xy))
-    {
-        first = FirstHits.Load(int3(id.xy, 0));
-        second = SecondHits.Load(int3(id.xy, 0));
-        sorts = uint2(SortOf(first), SortOf(second));
-        if (sorts.x < SORT_COUNT)
-        {
-            InterlockedAdd(GroupCount[sorts.x], 1u, places.x);
-        }
-
-        if (sorts.y < SORT_COUNT)
-        {
-            InterlockedAdd(GroupCount[sorts.y], 1u, places.y);
-        }
-    }
-
-    GroupMemoryBarrierWithGroupSync();
+void TakePlaces(uint local)
+{
     if (local < SORT_COUNT && GroupCount[local] > 0u)
     {
-        uint start;
-        InterlockedAdd(Counts[COUNT_NEXT + local], GroupCount[local], start);
-        GroupStart[local] = start;
+        InterlockedAdd(Counts[COUNT_NEXT + local], GroupCount[local], GroupStart[local]);
+    }
+}
+
+[numthreads(8, 8, 1)]
+void ListCS(uint3 id : SV_DispatchThreadID, uint local : SV_GroupIndex)
+{
+    OpenGroup(local);
+    GroupMemoryBarrierWithGroupSync();
+    uint sort = SORT_COUNT;
+    uint place = 0u;
+    float4 hit = 0.0;
+    if (all(id.xy < (uint2)Module0.xy))
+    {
+        hit = FirstHits.Load(int3(id.xy, 0));
+        sort = SortOf(hit);
+        if (sort < SORT_COUNT)
+        {
+            InterlockedAdd(GroupCount[sort], 1u, place);
+        }
     }
 
     GroupMemoryBarrierWithGroupSync();
-    uint target = (id.y * (uint)Module0.x + id.x) * 2u;
-    if (sorts.x < SORT_COUNT)
+    TakePlaces(local);
+    GroupMemoryBarrierWithGroupSync();
+    if (sort < SORT_COUNT && GroupStart[sort] + place < (uint)Module0.z)
     {
-        uint place = GroupStart[sorts.x] + places.x;
-        if (place < (uint)Module0.z)
+        List[GroupStart[sort] + place] = PackLine(hit, FirstPaths.Load(int3(id.xy, 0)), (id.y * (uint)Module0.x + id.x) * 2u, 1.0);
+    }
+}
+
+[numthreads(64, 1, 1)]
+void ListBounceCS(uint3 id : SV_DispatchThreadID, uint local : SV_GroupIndex)
+{
+    OpenGroup(local);
+    GroupMemoryBarrierWithGroupSync();
+    uint sort = SORT_COUNT;
+    uint place = 0u;
+    uint4 row = 0u;
+    uint i = id.x + (uint)Module0.w * 64u;
+    if (i < Counts[COUNT_BOUNCES])
+    {
+        row = BounceRows[i];
+        sort = LineSort(row);
+        if (sort < SORT_COUNT)
         {
-            List[place] = PackLine(first, FirstPaths.Load(int3(id.xy, 0)), target);
+            InterlockedAdd(GroupCount[sort], 1u, place);
         }
     }
 
-    if (sorts.y < SORT_COUNT)
+    GroupMemoryBarrierWithGroupSync();
+    TakePlaces(local);
+    GroupMemoryBarrierWithGroupSync();
+    if (sort < SORT_COUNT && GroupStart[sort] + place < (uint)Module0.z)
     {
-        uint place = GroupStart[sorts.y] + places.y;
-        if (place < (uint)Module0.z)
-        {
-            List[place] = PackLine(second, SecondPaths.Load(int3(id.xy, 0)), target + 1u);
-        }
+        List[GroupStart[sort] + place] = row;
     }
 }

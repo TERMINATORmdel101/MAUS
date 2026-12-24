@@ -15,8 +15,9 @@
 #define SORT_DEBRIS 10u
 #define SORT_COUNT 11u
 
-// Tampon des comptes : combien de points de chaque sorte, où commence chaque sorte dans la liste (et la fin de la dernière), et la
-// prochaine place libre pendant le rangement.
+// Tampon des comptes : combien de points de chaque sorte (et de rayons repartis pour un second rebond), où commence chaque sorte dans la
+// liste (et la fin de la dernière), et la prochaine place libre pendant le rangement.
+#define COUNT_BOUNCES 15u
 #define COUNT_START 16u
 #define COUNT_NEXT 32u
 
@@ -37,15 +38,16 @@ float3 UnpackUnit(uint packed)
 }
 
 // Une ligne de la liste, seize octets : ce qui est touché, la largeur et la longueur du rayon (3 % près) ; la place dans le triangle ou sur
-// le sol ; la direction ; le rayon à qui rendre la lumière.
-uint4 PackLine(float4 hit, float4 path, uint target)
+// le sol ; la direction ; la case où rendre la lumière (deux par pixel : premier et second rebond), et sur les sept derniers bits la part
+// qui en revient (3 % près). Seize millions de pixels au plus.
+uint4 PackLine(float4 hit, float4 path, uint target, float part)
 {
     uint what = HitWhat(hit.w);
     uint length8 = (uint)(saturate(log2(path.w * 8.0 + 1.0) / 13.0) * 255.0 + 0.5);
     uint4 row;
     row.x = ((uint)abs(hit.w) & 0xFFFFFFu) | (length8 << 24);
     row.z = PackUnit(path.xyz);
-    row.w = target;
+    row.w = target | ((uint)clamp(-12.0 * log2(max(part, 1e-6)) + 0.5, 0.0, 127.0) << 25);
     if (what == 1u)
     {
         float2 at = saturate((hit.xz - GroundOrigin) / GroundSpan) * GroundSteps + 0.5;
@@ -69,6 +71,17 @@ uint4 PackLine(float4 hit, float4 path, uint target)
     return row;
 }
 
+// Sorte d'un point touché ; SORT_COUNT s'il n'a rien à éclairer.
+uint SortOfWhat(uint what)
+{
+    return what == 0u ? SORT_COUNT : what == 1u ? SORT_GROUND : RayData[RayData[0].y + (what - 2u) * 3u + 2u].w >> 8;
+}
+
+uint SortOf(float4 hit)
+{
+    return hit.w <= 0.0 ? SORT_COUNT : SortOfWhat(HitWhat(hit.w));
+}
+
 uint LineWhat(uint4 row)
 {
     return (row.x & 0xFFFFFFu) >> 4;
@@ -82,6 +95,51 @@ float LineWidth(uint4 row)
 float LineLength(uint4 row)
 {
     return (exp2((row.x >> 24) * (13.0 / 255.0)) - 1.0) * 0.125;
+}
+
+uint LineSort(uint4 row)
+{
+    return SortOfWhat(LineWhat(row));
+}
+
+uint LineTarget(uint4 row)
+{
+    return row.w & 0x1FFFFFFu;
+}
+
+float LinePart(uint4 row)
+{
+    return exp2((row.w >> 25) * (-1.0 / 12.0));
+}
+
+// Le second rebond : un rayon qui a touché une vitre ou le sol mouillé repart. Part de sa lumière qui revient au premier point ; 0 s'il
+// s'arrête là, ou si ce reflet de reflet serait trop faible pour se voir. path : direction du premier rayon, de la longueur de ce qu'il
+// compte dans l'image.
+float SecondBounce(uint what, float3 path, out float3 normal, out float spread)
+{
+    normal = float3(0.0, 1.0, 0.0);
+    spread = 0.0;
+    float counts = length(path);
+    path /= max(counts, 1e-6);
+    float through = 0.0;
+    if (what == 1u)
+    {
+        // Le bitume mouillé, en moyenne : un film d'eau aux trois quarts, et une traînée douce.
+        through = FresnelDielectric(-path.y, WaterIndex) * SmithMasking(0.25, -path.y) * 0.75 * Weather.y;
+        spread = 0.03;
+    }
+    else if (what != 0u)
+    {
+        uint i = RayData[0].y + (what - 2u) * 3u;
+        uint4 ac = RayData[i + 2u];
+        if ((ac.w & RAY_GLASS) != 0u)
+        {
+            normal = normalize(cross(asfloat(RayData[i + 1u].xyz), asfloat(ac.xyz)));
+            through = FresnelDielectric(-dot(path, normal), GlassIndex);
+        }
+    }
+
+    return through < 0.03 || through * counts < 0.003 ? 0.0 : through;
 }
 
 // Lumière d'un rayon, 32 bits : trois fractions de neuf bits et leur exposant commun.

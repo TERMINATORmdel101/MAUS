@@ -12,6 +12,7 @@ StructuredBuffer<uint4> RayData : register(t0);
 // Pile de la marche : profondeur la plus grande de l'arbre (VilleRayTree.DepthMost).
 #define RAY_STACK 48
 #define RAY_LEAF 0x80000000u
+#define RAY_DONE 0xFFFFFFFFu
 
 // Ce qu'un rayon touche, à la place d'un numéro de triangle.
 #define RAY_NOTHING 0xFFFFFFFFu
@@ -32,8 +33,10 @@ struct RayHit
     uint Visited;       // noeuds lus, pour la vue d'essai
 };
 
-// Marche dans l'arbre : à chaque noeud, les boîtes des deux enfants d'un coup, le plus proche d'abord, l'autre sur la pile. nearest faux :
-// le premier triangle trouvé suffit (occlusion). Les dos des triangles ne comptent pas, comme au dessin. Même marche que VilleRayTree.Cast.
+// Marche dans l'arbre : descendre jusqu'à une feuille (à chaque noeud, les boîtes des deux enfants d'un coup, le plus proche d'abord, l'autre
+// sur la pile avec sa distance), lire ses triangles, reprendre. Descendre d'abord, lire ensuite : les rayons d'un même paquet font la même
+// chose en même temps (T. Aila et S. Laine, 2009). nearest faux : le premier triangle trouvé suffit (occlusion). Les dos des triangles ne
+// comptent pas, comme au dessin. Même marche que VilleRayTree.Cast.
 RayHit RayMarch(float3 origin, float3 direction, float most, bool nearest)
 {
     RayHit hit;
@@ -47,15 +50,14 @@ RayHit RayMarch(float3 origin, float3 direction, float most, bool nearest)
         abs(direction.x) > 1e-9 ? direction.x : 1e-9,
         abs(direction.y) > 1e-9 ? direction.y : 1e-9,
         abs(direction.z) > 1e-9 ? direction.z : 1e-9);
-    uint stack[RAY_STACK];
+    uint2 stack[RAY_STACK];
     uint depth = 0u;
     uint node = 0u;
-    bool going = true;
     [loop]
-    while (going)
+    while (node != RAY_DONE)
     {
-        bool descend = false;
-        if (node < RAY_LEAF)
+        [loop]
+        while (node < RAY_LEAF)
         {
             hit.Visited++;
             uint at = first.x + node * 4u;
@@ -75,18 +77,21 @@ RayHit RayMarch(float3 origin, float3 direction, float most, bool nearest)
             if (goLeft && goRight)
             {
                 bool swap = enterRight < enterLeft;
-                stack[depth] = swap ? children.x : children.y;
+                stack[depth] = swap ? uint2(children.x, asuint(enterLeft)) : uint2(children.y, asuint(enterRight));
                 depth++;
                 node = swap ? children.y : children.x;
-                descend = true;
             }
             else if (goLeft || goRight)
             {
                 node = goLeft ? children.x : children.y;
-                descend = true;
+            }
+            else
+            {
+                node = RAY_DONE;
             }
         }
-        else
+
+        if (node != RAY_DONE)
         {
             uint i = first.y + (node & 0x07FFFFFFu) * 3u;
             uint end = i + ((node >> 27) & 15u) * 3u;
@@ -112,16 +117,22 @@ RayHit RayMarch(float3 origin, float3 direction, float most, bool nearest)
                     hit.Weight = float2(u, v) * scale;
                 }
             }
+
+            if (!nearest && hit.Triangle != RAY_NOTHING)
+            {
+                depth = 0u;
+            }
+
         }
 
-        if (!descend)
+        // Le noeud suivant ; ceux où le rayon entrerait plus loin que ce qu'il a déjà touché sont passés sans être lus.
+        node = RAY_DONE;
+        [loop]
+        while (depth > 0u && node == RAY_DONE)
         {
-            going = depth > 0u && (nearest || hit.Triangle == RAY_NOTHING);
-            if (going)
-            {
-                depth--;
-                node = stack[depth];
-            }
+            depth--;
+            uint2 waiting = stack[depth];
+            node = asfloat(waiting.y) < hit.Distance ? waiting.x : RAY_DONE;
         }
     }
 
@@ -141,30 +152,31 @@ bool RayOnSidewalk(float2 p)
     return side < facade ? side >= road && cross >= road : cross >= road && cross < facade;
 }
 
-// Le sol, coupé par le calcul : le dessus du trottoir s'il est là, sinon la chaussée. La face des bordures est dans l'arbre (granit).
-void RayGround(float3 origin, float3 direction, inout RayHit hit)
+// Distance du sol sur le trajet : le dessus du trottoir s'il est là, sinon la chaussée ; most s'il n'y en a pas avant. La face des bordures
+// est dans l'arbre (granit).
+float RayGround(float3 origin, float3 direction, float most)
 {
     if (direction.y > -1e-6)
     {
-        return;
+        return most;
     }
 
     float top = (StreetShape.y - origin.y) / direction.y;
     float3 at = origin + direction * top;
     float t = top > 1e-3 && RayOnSidewalk(at.xz) ? top : -origin.y / direction.y;
-    if (t > 1e-3 && t < hit.Distance)
-    {
-        hit.Distance = t;
-        hit.Triangle = RAY_GROUND;
-        hit.Weight = 0.0;
-    }
+    return t > 1e-3 ? min(t, most) : most;
 }
 
-// Tout ce qu'un rayon peut toucher : la géométrie, puis le sol.
+// Tout ce qu'un rayon peut toucher : le sol d'abord, qui ne coûte rien et arrête la marche dans l'arbre, puis la géométrie.
 RayHit RayCast(float3 origin, float3 direction, float most)
 {
-    RayHit hit = RayMarch(origin, direction, most, true);
-    RayGround(origin, direction, hit);
+    float ground = RayGround(origin, direction, most);
+    RayHit hit = RayMarch(origin, direction, ground, true);
+    if (hit.Triangle == RAY_NOTHING && ground < most)
+    {
+        hit.Triangle = RAY_GROUND;
+    }
+
     return hit;
 }
 

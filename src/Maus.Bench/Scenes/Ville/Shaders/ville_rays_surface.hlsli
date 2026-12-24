@@ -4,16 +4,16 @@
 #define MAUS_VILLE_RAYS_SURFACE_HLSLI
 #include "ville_reflections_common.hlsli"
 
-// Module0 : x = numéro du rayon de ce pixel, y = rayons par pixel, z = part de l'historique (0 : aucun), w = réglage d'essai.
+// Module0 : x = numéro du rayon de ce pixel, y = rayons par pixel.
 
 // Largeur du lobe d'un sol mouillé (alpha, pente des microfacettes) par unité de rugosité au-dessus de l'eau lisse. La rugosité du
 // G-buffer sert aussi à l'éclairage, où elle donne une brillance large ; élevée au carré, elle ferait des traînées de la moitié de
-// l'image. Celle-ci suit la table de PLAN.md (StreakSpread), avec la longue queue de GGX en plus.
-static const float GroundLobe = 0.06;
+// l'image. Celle-ci donne au coeur du lobe la force de la traînée de la table de PLAN.md (StreakSpread et sa queue, ville_reflections_common).
+static const float GroundLobe = 0.045;
 static const float LobeLeast = 0.0004;
 
-// En dessous, une eau calme ou une vitre : un seul rayon, presque un miroir.
-static const float LobeCalm = 0.003;
+// En dessous, une eau calme ou une vitre : un seul rayon, celui du miroir, élargi à tout le lobe. Aucun bruit, donc rien à débruiter.
+static const float LobeCalm = 0.002;
 
 // En dessous, un reflet ne se voit pas.
 static const float ReflectanceLeast = 0.004;

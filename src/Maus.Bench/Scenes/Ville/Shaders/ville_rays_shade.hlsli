@@ -17,7 +17,7 @@ StructuredBuffer<uint4> Lines : register(t8);
 RWStructuredBuffer<uint> Shaded : register(u0);     // lumière rendue à chaque rayon (PackLight)
 RWStructuredBuffer<uint> Counts : register(u1);
 
-// Module0 : x = premier groupe de cette bande, y = lignes de la liste.
+// Module0 : comme pour ville_rays_sort.hlsl ; z = lignes de la liste, w = premier groupe de cette bande.
 
 // Dérivées d'écran des shaders de pièces (fenêtres, textes, façades peintes) : elles n'ont pas de sens entre deux rayons voisins. La
 // largeur du rayon les remplace ; toutes ces places sont en mètres.
@@ -49,8 +49,8 @@ float2 RayStepY(float2 value)
 bool ReadLine(uint3 id, uint first, uint last, out uint4 row)
 {
     row = 0u;
-    uint i = Counts[COUNT_START + first] + id.x + (uint)Module0.x * 64u;
-    if (i >= min(Counts[COUNT_START + last + 1u], (uint)Module0.y))
+    uint i = Counts[COUNT_START + first] + id.x + (uint)Module0.w * 64u;
+    if (i >= min(Counts[COUNT_START + last + 1u], (uint)Module0.z))
     {
         return false;
     }
@@ -91,7 +91,7 @@ KitPixel ReadTouched(uint4 row)
 
     KitPixel p;
     p.World = asfloat(a.xyz) + asfloat(ab.xyz) * u + ac * v;
-    p.Position = float4(row.w & 0xFFFu, row.w >> 12, 0.0, 1.0);
+    p.Position = float4(row.w & 0xFFFu, LineTarget(row) >> 12, 0.0, 1.0);
     p.Normal = normalize(n.x * x / max(dot(x, x), 1e-6) + n.y * y / max(dot(y, y), 1e-6) + n.z * z / max(dot(z, z), 1e-6));
     p.UV = f1.xy * w + f1.zw * u + f2 * v;
     p.Material = material < 0.0 ? params.y : material;
@@ -110,8 +110,8 @@ void LightTouched(uint4 row, VilleMaterial m, float3 world)
     float roughness;
     float specularKeep;
     WetSpecular(m.Roughness, m.Wet, m.Normal.y, roughness, specularKeep);
-    float3 light = ShadeLightsFull(m.Albedo, roughness, m.Metallic, m.Normal, world, 0.9, HashU(row.w) * (TAU / 4294967296.0), specularKeep);
-    Shaded[row.w] = PackLight(RayMist(CapMirror(m.Emissive + light), RayEye, world));
+    float3 light = ShadeLightsFull(m.Albedo, roughness, m.Metallic, m.Normal, world, 0.9, HashU(LineTarget(row)) * (TAU / 4294967296.0), specularKeep);
+    Shaded[LineTarget(row)] = PackLight(RayMist(CapMirror(m.Emissive + light), RayEye, world) * LinePart(row));
 }
 
 #endif

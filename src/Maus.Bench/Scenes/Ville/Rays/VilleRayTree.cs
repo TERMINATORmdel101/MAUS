@@ -129,7 +129,7 @@ internal sealed class VilleRayTree
     {
         var inverse = new Vector3(Safe(direction.X), Safe(direction.Y), Safe(direction.Z));
         var hit = new VilleRayHit(most, -1, 0f, 0f, 0);
-        Span<uint> stack = stackalloc uint[DepthMost];
+        Span<(uint Node, float Enter)> stack = stackalloc (uint, float)[DepthMost];
         var depth = 0;
         var node = Nodes.Length == 0 ? LeafBit : 0u;
         var visited = 0;
@@ -143,9 +143,8 @@ internal sealed class VilleRayTree
                 var right = Enter(new Vector3(n.RightXY.X, n.RightXY.Z, n.Z.Z), new Vector3(n.RightXY.Y, n.RightXY.W, n.Z.W), origin, inverse, hit.Distance);
                 if (left >= 0f && right >= 0f)
                 {
-                    var (near, far) = left <= right ? (n.Left, n.Right) : (n.Right, n.Left);
-                    stack[depth++] = far;
-                    node = near;
+                    stack[depth++] = left <= right ? (n.Right, right) : (n.Left, left);
+                    node = left <= right ? n.Left : n.Right;
                     continue;
                 }
 
@@ -168,12 +167,18 @@ internal sealed class VilleRayTree
                 }
             }
 
+            // Le noeud suivant ; ceux où le rayon entrerait plus loin que ce qu'il a déjà touché sont passés sans être lus.
+            while (depth > 0 && stack[depth - 1].Enter >= hit.Distance)
+            {
+                depth--;
+            }
+
             if (depth == 0)
             {
                 return hit with { Visited = visited };
             }
 
-            node = stack[--depth];
+            node = stack[--depth].Node;
         }
     }
 
