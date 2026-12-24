@@ -6,15 +6,18 @@ namespace Maus.Bench.Scenes.Ville;
 /// La ruelle, pour les rayons seulement. <see cref="VilleAlley"/> a son propre maillage, qui n'est pas un <see cref="VilleKitBatch"/> : sans
 /// ceci, un reflet passerait au travers de ses murs. Les grandes formes y sont, aux mêmes places : murs, soubassement, climatiseurs, benne,
 /// caisses, descentes d'eau, porte, lampes, enseignes. Un reflet lit presque toujours l'image elle-même, texte des néons compris ; ces
-/// matières-ci ne servent que pour ce que la caméra ne voit pas. Dès qu'un module montre la ruelle avec le Kit, elles s'effacent.
+/// matières-ci ne servent que pour ce que la caméra ne voit pas. Dès qu'un module montre les murs de la ruelle avec le Kit, elles s'effacent.
 /// </summary>
 internal static class VilleRayAlley
 {
     private const float Centre = (VilleAlley.ZMin + VilleAlley.ZMax) / 2f;
 
-    /// <summary>Vrai si aucun lot n'a de groupe dans la ruelle. Les parcelles voisines s'arrêtent à ses murs.</summary>
+    // Un groupe plus bas n'est pas un mur : des débris au sol, des caisses. Les murs de la ruelle ont de 18 à 21 m.
+    private const float WallHeight = 6f;
+
+    /// <summary>Vrai si aucun lot n'a de mur dans la ruelle. Les parcelles voisines s'arrêtent aux siens.</summary>
     public static bool IsMissing(IEnumerable<VilleKitShape> shapes) => !shapes.SelectMany(s => s.Groups).Any(g =>
-        g.Min.Z > VilleAlley.ZMin - 1f && g.Max.Z < VilleAlley.ZMax + 1f && g.Max.X > 12f);
+        g.Min.Z > VilleAlley.ZMin - 1f && g.Max.Z < VilleAlley.ZMax + 1f && g.Max.X > 12f && g.Max.Y > WallHeight);
 
     public static VilleKitBatch Create()
     {

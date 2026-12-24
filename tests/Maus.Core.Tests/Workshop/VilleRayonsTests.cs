@@ -258,9 +258,13 @@ public sealed class VilleRayonsTests
         Assert.Equal(Middle - VilleAlley.ZMin, tree.Cast(ordered, inside, -Vector3.UnitZ, Far).Distance, 2);
         Assert.Equal(VilleAlley.ZMax - Middle, tree.Cast(ordered, inside, Vector3.UnitZ, Far).Distance, 2);
 
-        // Dès qu'un module la montre avec le Kit, ces formes s'effacent.
+        // Dès qu'un module en montre les murs avec le Kit, ces formes s'effacent ; des débris au sol n'y changent rien.
         Assert.False(VilleRayAlley.IsMissing([VilleRayAlley.Create().Shape()]));
         Assert.True(VilleRayAlley.IsMissing([]));
+        var litter = new VilleKitBatch(1f, 2f);
+        var can = litter.Mesh(b => b.Box(new Vector3(20f, 0f, Middle), new Vector3(20.1f, 0.12f, Middle + 0.1f), VilleMat.Own));
+        litter.Add(litter.Kind(can, can, can), litter.Group(new Vector3(9f, 0f, Middle - 2f), new Vector3(30f, 1f, Middle + 2f)), VilleInstance.World(default, default, new Vector4(0.5f, VilleMat.Galvanized, 0f, 0f)));
+        Assert.True(VilleRayAlley.IsMissing([litter.Shape()]));
     }
 
     /// <summary>Chaque matière du Kit va à la famille de shader qui sait la montrer ; les numéros des sortes sont les mêmes des deux côtés.</summary>

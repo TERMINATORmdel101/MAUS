@@ -38,7 +38,7 @@ void BounceCS(uint3 id : SV_DispatchThreadID, uint local : SV_GroupIndex)
         // La brume du premier trajet passe aussi sur cette lumière-là.
         float height = max(first.y - path.y * path.w, 0.0);
         part *= exp(-0.005 * (1.0 + 0.5 * exp(-height / 1.4)) * path.w);
-        TraceOut second = Follow(first.xyz + normal * 0.012, reflect(path.xyz, normal), HitWidth(first.w) / PixelAngle(), spread, 0.0, true, at.xy + 0.5);
+        TraceOut second = Follow(first.xyz + normal * 0.012, reflect(path.xyz, normal), 0.0, HitWidth(first.w) / PixelAngle(), spread, 0.0, true, at.xy + 0.5);
         uint sort = SortOf(second.Hit);
         uint target = pixel * 2u + 1u;
         uint4 row = 0u;

@@ -14,7 +14,7 @@ struct TraceOut
 
 // La lumière du point touché, lue dans l'image s'il s'y voit : face tournée vers la caméra, profondeur concordante. Près du bord de
 // l'image, un tirage passe peu à peu la main à l'éclairage du point lui-même : pas de couture.
-bool ReadOnScreen(float3 at, float3 normal, float width, float pick, out float3 light)
+bool ReadOnScreen(float3 at, float3 normal, float3 along, float width, float pick, out float3 light)
 {
     light = 0.0;
     float4 clip = mul(float4(at, 1.0), ViewProj);
@@ -39,12 +39,24 @@ bool ReadOnScreen(float3 at, float3 normal, float width, float pick, out float3 
         return false;
     }
 
-    light = Lit.SampleLevel(LinearClamp, uv, max(log2(width / pixelSize), 0.0)).rgb;
+    // Un faisceau long et étroit : huit lectures d'un bout à l'autre de ce qu'il couvre. Rond : une seule.
+    float2 reach = ProjectUV(at + along) - uv;
+    float level = max(log2(width / pixelSize), 0.0);
+    int reads = any(along != 0.0) ? 8 : 1;
+    [loop]
+    for (int i = 0; i < reads; i++)
+    {
+        light += Lit.SampleLevel(LinearClamp, uv + reach * ((i * 2.0 + 1.0) / reads - 1.0), level).rgb;
+    }
+
+    light /= reads;
     return true;
 }
 
-// Lance un rayon et range ce qu'il rapporte. calm : la surface de départ est lisse, elle montre même les petites sources.
-TraceOut Follow(float3 origin, float3 direction, float before, float spread, float density, bool calm, float2 pixel)
+// Lance un rayon et range ce qu'il rapporte. C'est un faisceau, qui s'élargit avec la distance : spread, sa largeur par mètre ; along, la
+// moitié de sa longueur par mètre, 0 s'il est rond ; before, le trajet déjà fait par le regard. calm : la surface de départ est lisse, elle
+// montre même les petites sources.
+TraceOut Follow(float3 origin, float3 direction, float3 along, float before, float spread, float density, bool calm, float2 pixel)
 {
     TraceOut o;
     RayHit hit = RayCast(origin, direction, RayFar);
@@ -71,7 +83,7 @@ TraceOut Follow(float3 origin, float3 direction, float before, float spread, flo
         }
 
         // Une vasque : reflétée à part sur le sol, noyée dans la brillance d'une surface rugueuse ; une vitre la montre.
-        lit = lamp ? !calm : ReadOnScreen(at, normal, width, InterleavedNoise(pixel), light);
+        lit = lamp ? !calm : ReadOnScreen(at, normal, along * hit.Distance, width, InterleavedNoise(pixel), light);
     }
 
     o.Hit = float4(at, PackHit(what, width, lit));

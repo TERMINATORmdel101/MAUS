@@ -6,6 +6,8 @@
 Texture2D<float4> GAlbedo : register(t1);
 Texture2D<float4> GNormal : register(t2);
 StructuredBuffer<uint> Shaded : register(t0);   // lumière rendue à chaque rayon (PackLight), deux par pixel : premier et second rebond
+Texture2D<float4> Hits : register(t1);          // ce que TracePS a rapporté : points, lumières
+Texture2D<float4> Lights : register(t2);
 
 // Luminance au-delà de laquelle une source est reflétée à part (vasques, phares : ville_reflections_lamps.hlsl) : moins d'un pixel, elle
 // clignoterait. Les tubes des enseignes restent dessous.
@@ -51,21 +53,38 @@ TraceOut TracePS(FullscreenOut input)
     float force;
     float density = LobeDensity(s, direction, force);
 
-    // Départ un peu au-dessus de la surface, vers la caméra : ce trajet-là est libre, et l'image montre parfois un autre niveau de détail.
-    float3 origin = s.World + s.View * (0.01 + 0.002 * s.Distance) + flat * 0.008;
+    // Un rayon porte une part du lobe, pas une ligne : la lecture floue de cette part remplace des dizaines de tirages. Sur un mur, elle est
+    // ronde (64 voisins se partagent le lobe). Sur le sol vu en rasant, le lobe est dix fois plus long que large : le faisceau aussi, et
+    // la traînée garde ses bords nets.
+    float across = min(sqrt(1.0 / ((calm ? 1.0 : 64.0 * max(Module0.y, 1.0)) * max(density, 1e-3))), 0.3);
+    float3 along = 0.0;
+    if (s.Ground)
+    {
+        across = min(across, max(2.0 * s.Alpha.y * s.NoV, 1e-4));
+        along = cross(s.Bitangent, direction) * (1.5 * s.Alpha.x);
+    }
 
-    // La part du lobe que ce tirage représente (seize pixels voisins se partagent le lobe, sauf sur l'eau calme) élargit le rayon : une
-    // lecture floue juste ce qu'il faut remplace des dizaines de tirages.
-    float share = sqrt(1.0 / ((calm ? 1.0 : 16.0 * max(Module0.y, 1.0)) * max(density, 1e-3)));
-    o = Follow(origin, direction, s.Distance, min(share, 0.3), density, !s.Ground && s.Roughness <= 0.2, input.Position.xy);
+    o = Follow(RayStart(s), direction, along, s.Distance, across, density, !s.Ground && s.Roughness <= 0.2, input.Position.xy);
     o.Path.xyz *= max(s.Reflectance.r, max(s.Reflectance.g, s.Reflectance.b));
     return o;
 }
 
-// Les points éclairés à part, et le second rebond, rejoignent la lumière de leur rayon.
-float4 MergePS(FullscreenOut input) : SV_Target
+struct SampleOut
 {
-    uint2 pixel = (uint2)input.Position.xy;
-    uint target = (pixel.y * (uint)Module0.x + pixel.x) * 2u;
-    return float4(UnpackLight(Shaded[target]) + UnpackLight(Shaded[target + 1u]), 0.0);
+    float4 Hit : SV_Target0;        // point touché ; densité du tirage (log2 + 64), 0 : pas de rayon
+    float4 Light : SV_Target1;
+};
+
+// Le rayon de chaque pixel, complet : la lumière que l'image en sait, celle des points éclairés à part, le second rebond. Remis à la place
+// de son pixel : la réunion relit des dizaines de voisins, qui doivent se suivre en mémoire.
+SampleOut SamplePS(FullscreenOut input)
+{
+    SampleOut o;
+    int3 stored = int3(RayOfPixel((int2)input.Position.xy), 0);
+    uint target = ((uint)stored.y * (uint)Module0.x + (uint)stored.x) * 2u;
+    float4 hit = Hits.Load(stored);
+    float4 light = Lights.Load(stored);
+    o.Hit = hit.w == 0.0 ? 0.0 : float4(hit.xyz, light.a + 64.0);
+    o.Light = float4(CapMirror(light.rgb + UnpackLight(Shaded[target]) + UnpackLight(Shaded[target + 1u])), 1.0);
+    return o;
 }

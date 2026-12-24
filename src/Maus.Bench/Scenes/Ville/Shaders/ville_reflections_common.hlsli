@@ -2,7 +2,7 @@
 // « Le sol mouillé ». Fonctions sans état autant que possible : les tests les exécutent sur la carte (VilleRefletsTests).
 #ifndef MAUS_VILLE_REFLECTIONS_COMMON_HLSLI
 #define MAUS_VILLE_REFLECTIONS_COMMON_HLSLI
-#include "ville_common.hlsli"
+#include "ville_water.hlsli"
 
 // Indices de réfraction : l'eau qui couvre le sol et les vitres, le verre sec.
 static const float WaterIndex = 1.333;
@@ -121,6 +121,20 @@ bool ReadWetGround(Texture2D<float4> albedo, Texture2D<float4> normal, int3 pixe
     ground.Wet = g.z;
     ground.View = normalize(CameraPos - ground.World);
     return ground.Keep > 0.0;
+}
+
+// Frémissement du film d'eau sous les impacts, sur le bitume et les dalles mouillés : la part des ondes du processeur qui incline le
+// rayon réfléchi, et sa borne (pente). La traînée d'un néon tremble ; le sol, lui, ne bouge pas. Dans une flaque, les rides sont déjà
+// dans la normale de l'eau (MatWaterNormal).
+static const float FilmRipple = 0.12;
+static const float FilmRippleMost = 0.006;
+
+float3 RippledNormal(float3 normal, float3 world, float roughness)
+{
+    float film = smoothstep(0.1, 0.2, roughness);
+    float2 slope = RippleSlope(world.xz, length(CameraPos - world)) * FilmRipple * film;
+    slope = clamp(slope, -FilmRippleMost, FilmRippleMost);
+    return normalize(normal - float3(slope.x, 0.0, slope.y));
 }
 
 // Part réfléchie par ce point du sol : Fresnel exact de l'eau avec la normale vue, rugosité, part mouillée.

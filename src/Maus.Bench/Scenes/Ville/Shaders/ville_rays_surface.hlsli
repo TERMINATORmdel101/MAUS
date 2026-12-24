@@ -53,6 +53,10 @@ bool ReadRaySurface(Texture2D<float4> albedoMap, Texture2D<float4> normalMap, in
     s.Distance = length(toCamera);
     s.View = toCamera / s.Distance;
     s.Ground = s.Normal.y >= 0.5 && s.World.y <= 0.3;
+    if (s.Ground)
+    {
+        s.Normal = RippledNormal(s.Normal, s.World, s.Roughness);
+    }
 
     // Le relief peut montrer une normale qui tourne le dos à la caméra : ramenée au bord de ce qui se voit.
     float NoV = dot(s.Normal, s.View);
@@ -72,9 +76,12 @@ bool ReadRaySurface(Texture2D<float4> albedoMap, Texture2D<float4> normalMap, in
     }
     else
     {
-        // Le reste : un film d'eau ou du verre là où c'est mouillé, le métal par sa couleur.
-        s.Alpha = max(s.Roughness * s.Roughness, LobeLeast);
-        float film = FresnelDielectric(NoV, g.z >= 0.55 ? GlassIndex : WaterIndex) * saturate(g.z / 0.55);
+        // Le reste : un film d'eau ou du verre là où c'est mouillé, le métal par sa couleur. Une vitre est un miroir : la rugosité qu'elle
+        // déclare sert à l'éclairage, comme celle du sol, et prise au mot elle la dépolirait. Sale ou couverte de gouttes, elle floute.
+        bool glass = g.z >= 0.55;
+        float mirror = max(GroundLobe * (s.Roughness - 0.045), LobeLeast);
+        s.Alpha = max(lerp(mirror, s.Roughness * s.Roughness, glass ? smoothstep(0.14, 0.3, s.Roughness) : 1.0), LobeLeast);
+        float film = FresnelDielectric(NoV, glass ? GlassIndex : WaterIndex) * saturate(g.z / 0.55);
         float3 metal = FresnelSchlick(NoV, a.rgb * a.rgb);
         s.Reflectance = lerp(film.xxx, metal, g.w) * SmithMasking(s.Roughness, NoV) * keep;
     }
@@ -90,6 +97,13 @@ bool ReadRaySurface(Texture2D<float4> albedoMap, Texture2D<float4> normalMap, in
 bool IsCalm(RaySurface s)
 {
     return s.Alpha.x < LobeCalm;
+}
+
+// D'où partent les rayons d'un pixel : un peu au-dessus de sa surface, vers la caméra. Ce trajet-là est libre, et l'image montre parfois un
+// autre niveau de détail que l'arbre. La réunion mesure ses directions du même point : à 1 m d'un reflet net, 2 cm d'écart le perdaient.
+float3 RayStart(RaySurface s)
+{
+    return s.World + s.View * (0.01 + 0.002 * s.Distance) + (s.Ground ? float3(0.0, 1.0, 0.0) : s.Normal) * 0.008;
 }
 
 // Les rayons sont rangés en seize petites images, une par place du tirage dans le carré de 4 x 4 pixels : deux voisins y partent presque
@@ -113,12 +127,13 @@ int2 RayOfPixel(int2 pixel)
     return pixel / 4 + (pixel & 3) * RayTile();
 }
 
-// Tirage : chaque carré de 4 x 4 pixels porte seize places du lobe bien réparties (suite R2 de M. Roberts, en entiers : exacte), et chaque
-// image en prend d'autres. Le débruitage relit ce carré entier : il a donc toujours un tirage complet du lobe, jamais deux fois le même.
+// Tirage : chaque carré de 8 x 8 pixels porte 64 places du lobe bien réparties (suite R2 de M. Roberts, en entiers : exacte), seize dans
+// chacun de ses quarts, et chaque image en prend d'autres. La réunion relit plus d'un carré : elle a toujours un tirage complet du lobe.
 float2 RayRandom(int2 pixel, uint ray)
 {
     uint2 p = (uint2)pixel & 3u;
-    uint index = p.x + p.y * 4u + 16u * (ray + max((uint)Module0.y, 1u) * ((uint)FrameIndex & 1023u));
+    uint2 block = ((uint2)pixel >> 2) & 1u;
+    uint index = p.x + p.y * 4u + 16u * (block.x + block.y * 2u) + 64u * (ray + max((uint)Module0.y, 1u) * ((uint)FrameIndex & 1023u));
     uint2 u = index * uint2(3242174889u, 2447445414u) + 0x80000000u;
     return u * (1.0 / 4294967296.0);
 }

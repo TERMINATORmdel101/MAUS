@@ -26,16 +26,14 @@ internal sealed class VilleRayReflections : IDisposable
     private static readonly uint[] NoCounts = new uint[48];
 
     // Réglages d'essai. MAUS_VILLE_RAYONS : rayons par pixel (1, 2 ou 4), hors eau calme et vitres, qui n'en lancent qu'un.
+    // MAUS_VILLE_RAYONS_SANS retire des étapes pour en mesurer le temps, séparées par des virgules : sol, immeubles, mobilier, enseignes, debris
+    // (l'éclairage de ces points), rebond, reunion.
     // MAUS_VILLE_RAYONS_VUE : camera compare les rayons de la caméra à la profondeur dessinée ; boites montre le nombre de noeuds lus,
     // touche ce que touche le premier rayon (l'image du rapport remplace la scène, et les pourcentages s'écrivent dans la console).
-    private static readonly int Rays = Environment.GetEnvironmentVariable("MAUS_VILLE_RAYONS")?.Trim() switch { "1" => 1, "4" => 4, _ => 2 };
+    private static readonly int Rays = Environment.GetEnvironmentVariable("MAUS_VILLE_RAYONS")?.Trim() switch { "2" => 2, "4" => 4, _ => 1 };
     private static readonly HashSet<string> Removed = new(
         (Environment.GetEnvironmentVariable("MAUS_VILLE_RAYONS_SANS") ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
         StringComparer.OrdinalIgnoreCase);
-
-    // ESSAI TEMPORAIRE
-    private static readonly Vector2 Trial = (Environment.GetEnvironmentVariable("MAUS_VILLE_RAYONS_ESSAI") ?? "0;0").Split(';') is [var x, var y]
-        ? new Vector2(float.Parse(x, System.Globalization.CultureInfo.InvariantCulture), float.Parse(y, System.Globalization.CultureInfo.InvariantCulture)) : default;
 
     private static readonly string View = (Environment.GetEnvironmentVariable("MAUS_VILLE_RAYONS_VUE") ?? string.Empty).Trim();
 
@@ -62,13 +60,17 @@ internal sealed class VilleRayReflections : IDisposable
 
     /// <summary>Lumière rendue à chaque rayon : quatre octets pour chacun des deux rebonds.</summary>
     private readonly IBuffer _shaded;
+
+    // Le rayon de chaque pixel, complet, remis à la place de ce pixel : point touché et densité, lumière.
+    private readonly ITexture _samples;
+    private readonly ITexture _sampleLights;
     private readonly ITexture _gathered;
     private readonly ITexture _gatheredFar;
     private readonly List<IPipeline> _pipelines = [];
     private readonly IPipeline _copy;
     private readonly IPipeline _down;
     private readonly IPipeline _trace;
-    private readonly IPipeline _merge;
+    private readonly IPipeline _sample;
     private readonly IPipeline _gather;
     private readonly IPipeline _compose;
     private readonly List<IComputePipeline> _computes = [];
@@ -109,6 +111,8 @@ internal sealed class VilleRayReflections : IDisposable
         _list = Storage(pixels, 16, "points à éclairer");
         _counts = Storage(NoCounts.Length, 4, "comptes");
         _shaded = Storage(pixels * 2, 4, "points éclairés");
+        _samples = Target(PixelFormat.Rgba32Float, "rayons complets, points");
+        _sampleLights = Target(PixelFormat.Rgba16Float, "rayons complets, lumière");
         _gathered = Target(PixelFormat.Rgba16Float, "lumières réunies");
         _gatheredFar = Target(PixelFormat.R16Float, "distances réunies");
 
@@ -117,7 +121,7 @@ internal sealed class VilleRayReflections : IDisposable
         _copy = Pass("image éclairée", "ville_rays_trace.hlsl", "LitPS", BlendMode.Opaque, light);
         _down = Pass("image éclairée, réduction", "ville_rays_trace.hlsl", "LitDownPS", BlendMode.Opaque, light);
         _trace = Pass("lancer", "ville_rays_trace.hlsl", "TracePS", BlendMode.Opaque, segment);
-        _merge = Pass("points éclairés, ajout", "ville_rays_trace.hlsl", "MergePS", BlendMode.Additive, light);
+        _sample = Pass("rayons complets", "ville_rays_trace.hlsl", "SamplePS", BlendMode.Opaque, [PixelFormat.Rgba32Float, PixelFormat.Rgba16Float]);
         _plan = Compute("ville_rays_sort.hlsl", "PlanCS");
         _bounce = Compute("ville_rays_bounce.hlsl", "BounceCS");
         _start = Compute("ville_rays_sort.hlsl", "StartCS");
@@ -174,11 +178,10 @@ internal sealed class VilleRayReflections : IDisposable
         cmd.Clear(_gatheredFar, ColorF.Transparent);
         for (var ray = 0; ray < Rays; ray++)
         {
-            var constants = new Vector4(ray, Rays, Trial.X, Trial.Y);
+            var constants = new Vector4(ray, Rays, 0f, 0f);
             Trace(frame, constants);
             Shade(frame);
-            Merge(frame);
-
+            Collect(frame);
             if (!Removed.Contains("reunion"))
             {
                 Gather(frame, constants);
@@ -188,7 +191,7 @@ internal sealed class VilleRayReflections : IDisposable
         // La pose, dans l'image HDR et dans le mouvement.
         cmd.SetRenderTargets([post.HdrColor, post.Velocity], null);
         cmd.SetPipeline(_compose);
-        frame.SetModuleConstants(new Vector4(0f, Rays, Trial.X, Trial.Y));
+        frame.SetModuleConstants();
         cmd.SetTexture(0, frame.Targets.Albedo);
         cmd.SetTexture(1, frame.Targets.Normal);
         cmd.SetTexture(2, _gathered);
@@ -346,17 +349,21 @@ internal sealed class VilleRayReflections : IDisposable
         }
     }
 
-    private void Merge(VilleFrame frame)
+    /// <summary>Les rayons complets, remis à la place de leur pixel.</summary>
+    private void Collect(VilleFrame frame)
     {
         var cmd = frame.Commands;
-        cmd.SetRenderTarget(_lights);
-        cmd.SetPipeline(_merge);
+        cmd.SetRenderTargets([_samples, _sampleLights], null);
+        cmd.SetPipeline(_sample);
         frame.SetModuleConstants(new Vector4(_raySize.Width, 0f, 0f, 0f));
         cmd.SetBuffer(0, _shaded);
+        cmd.SetTexture(1, _hits);
+        cmd.SetTexture(2, _lights);
         cmd.Draw(3);
-        cmd.SetBuffer(0, null);
+        Unbind(cmd, 0, 2);
     }
 
+    /// <summary>La réunion : chaque pixel relit les rayons de ses voisins.</summary>
     private void Gather(VilleFrame frame, Vector4 constants)
     {
         var cmd = frame.Commands;
@@ -365,8 +372,8 @@ internal sealed class VilleRayReflections : IDisposable
         frame.SetModuleConstants(constants);
         cmd.SetTexture(0, frame.Targets.Albedo);
         cmd.SetTexture(1, frame.Targets.Normal);
-        cmd.SetTexture(2, _hits);
-        cmd.SetTexture(3, _lights);
+        cmd.SetTexture(2, _samples);
+        cmd.SetTexture(3, _sampleLights);
         cmd.SetTexture(8, frame.Post.Depth);
         frame.Context.DrawFullscreenInBands(ShadeBands);
         cmd.Flush();
@@ -446,7 +453,7 @@ internal sealed class VilleRayReflections : IDisposable
     {
         _pipelines.ForEach(p => p.Dispose());
         _computes.ForEach(p => p.Dispose());
-        IDisposable?[] targets = [_labels, _glyphs, _lit, _hits, _lights, _paths, _bounces, _bounceRows, _list, _counts, _shaded, _gathered, _gatheredFar, _viewTarget];
+        IDisposable?[] targets = [_labels, _glyphs, _lit, _hits, _lights, _paths, _bounces, _bounceRows, _list, _counts, _shaded, _samples, _sampleLights, _gathered, _gatheredFar, _viewTarget];
         Array.ForEach(targets, t => t?.Dispose());
         _bank.Dispose();
         Scene.Dispose();
