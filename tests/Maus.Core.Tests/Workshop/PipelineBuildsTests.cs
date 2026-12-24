@@ -297,6 +297,26 @@ public class PipelineBuildsTests
         }
     }
 
+    /// <summary>Un fil neuf passe devant pour démarrer, pas pour travailler : le fil du chargement attendrait alors derrière lui.</summary>
+    [Fact]
+    public void Preparations_run_at_the_rank_of_everyone()
+    {
+        using var builds = new D3D12PipelineBuilds<Fake>(4, Plenty);
+        var ranks = new ConcurrentBag<ThreadPriority>();
+        for (var i = 0; i < 20; i++)
+        {
+            builds.Start(1, () =>
+            {
+                ranks.Add(Thread.CurrentThread.Priority);
+                Thread.Sleep(2);
+                return new Fake();
+            });
+        }
+
+        Assert.Null(builds.Finish());
+        Assert.Equal([ThreadPriority.Normal], ranks.Distinct());
+    }
+
     private static Fake Wait(ManualResetEventSlim open) => open.Wait(Limit) ? new Fake() : throw new TimeoutException("l'essai n'a pas ouvert");
 
     /// <summary>Un pipeline sans carte, qui compte ses libérations.</summary>

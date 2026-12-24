@@ -128,7 +128,8 @@ internal sealed class D3D12PipelineBuilds<T> : IDisposable
         {
             try
             {
-                new Thread(() => Work(build)) { IsBackground = true, Name = "MAUS benchmark : pipelines" }.Start();
+                // .NET attend ici qu'un fil neuf ait démarré. Il passe devant les autres jusque-là : la scène n'attend pas qu'un cœur se libère.
+                new Thread(() => Begun(build)) { IsBackground = true, Name = "MAUS benchmark : pipelines", Priority = ThreadPriority.AboveNormal }.Start();
             }
             catch (OutOfMemoryException)
             {
@@ -140,6 +141,12 @@ internal sealed class D3D12PipelineBuilds<T> : IDisposable
                 return;
             }
         }
+    }
+
+    private void Begun(Build build)
+    {
+        Thread.CurrentThread.Priority = ThreadPriority.Normal;
+        Work(build);
     }
 
     /// <summary>Une création déjà prise, puis les suivantes tant qu'il y en a.</summary>
