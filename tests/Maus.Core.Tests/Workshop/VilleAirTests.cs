@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Maus.Bench.Gpu;
+using Maus.Bench.Render;
 using Maus.Bench.Scenes.Ville;
 
 namespace Maus.Core.Tests.Workshop;
@@ -51,6 +53,25 @@ public partial class VilleAirTests
         float4 CheckPS(FullscreenOut input) : SV_Target
         {
             return Packed(HaloGlow(Bar(), float3(input.UV.y * 2.7, 0.3, -50.0), float3(0.0, 0.0, 1.0), 40.0 + 20.0 * input.UV.x));
+        }
+        """;
+
+    // Ce que la vapeur laisse voir de la rue, lue comme dans l'image, sans le bruit de la marche.
+    private const string SteamShader = """
+        float4 CheckPS(FullscreenOut input) : SV_Target
+        {
+            float3 direction = ViewRayDirection(input.UV);
+            float3 spans[PlumeMost];
+            uint hits = PlumeSpans(CameraPos, direction, direction.y < -1e-4 ? -CameraPos.y / direction.y : 60.0, spans);
+            float3 light = 0.0;
+            float through = 1.0;
+            [loop]
+            for (uint i = 0; i < hits; i++)
+            {
+                SteamBlock((uint)spans[i].z, CameraPos, direction, spans[i].x, spans[i].y, 0.5, 0.0, 1u, light, through);
+            }
+
+            return float4(through, 0.0, 0.0, 1.0);
         }
         """;
 
@@ -125,6 +146,27 @@ public partial class VilleAirTests
             var most = mass.MaxBy(m => m.Steam);
             Assert.True(mass[0].Steam < 0.05f * most.Steam, $"au ras de la plaque : {mass[0].Steam / most.Steam:P0} de la vapeur la plus dense");
             Assert.InRange(most.Height, 0.5f, 2.5f);
+        }
+    }
+
+    [WarpFact]
+    public void The_camera_goes_through_curls_and_holes_never_an_even_veil()
+    {
+        // La caméra traverse la vapeur d'une plaque, qui prend alors la droite de l'image. Moyennée par l'épaisseur, elle n'y faisait qu'un gris
+        // presque égal : 5 à 8 % de trous, un écart de 0,15.
+        foreach (var time in new[] { 36f, 36.25f, 36.5f })
+        {
+            const int Width = 96;
+            const int Height = 54;
+            var seen = StreetThroughSteam(time, Width, Height);
+            var side = Enumerable.Range(0, Width * Height).Where(i => i % Width >= Width / 2).Select(i => seen[i]).ToArray();
+            var mean = side.Average();
+            var contrast = MathF.Sqrt(side.Average(v => (v - mean) * (v - mean)));
+            var holes = side.Count(v => v > 0.8f) / (float)side.Length;
+            var hidden = side.Count(v => v < 0.2f) / (float)side.Length;
+            var said = $"t = {time} : {1f - mean:P0} de voile, écart {contrast:F2}, {holes:P0} de trous, {hidden:P0} de caché";
+            Assert.True(mean is > 0.5f and < 0.9f, said);
+            Assert.True(contrast > 0.165f && holes > 0.3f && hidden < 0.15f, said);
         }
     }
 
@@ -214,7 +256,7 @@ public partial class VilleAirTests
     [Fact]
     public void Every_lit_sign_glows_along_its_long_side()
     {
-        Assert.Equal(VilleSignHalo.Size, System.Runtime.InteropServices.Marshal.SizeOf<VilleSignHalo>());
+        Assert.Equal(VilleSignHalo.Size, Marshal.SizeOf<VilleSignHalo>());
         var designs = VilleSignDesign.For(VilleLayout.Create(light: false));
         foreach (var (halo, design) in VilleSigns.Halos(designs).Zip(designs.Where(d => d.Lit)))
         {
@@ -289,6 +331,53 @@ public partial class VilleAirTests
             Assert.True(x == 0 || Keep(x, 0) <= Keep(x - 1, 0) + 0.005f, $"eau {x / (float)Size:F2}");
             Assert.True(Keep(x, Size - 1) > 0.995f, $"mur, eau {x / (float)Size:F2}");
         }
+    }
+
+    // Part de la rue qui reste visible à travers la vapeur, par pixel, vue de la caméra de la scène.
+    private static float[] StreetThroughSteam(float time, int width, int height)
+    {
+        var pose = VilleCamera.At(time);
+        var view = pose.ViewMatrix();
+        var proj = Matrix4x4.CreatePerspectiveFieldOfView(pose.FovYDegrees * MathF.PI / 180f, (float)width / height, VilleCamera.NearPlane, VilleCamera.FarPlane);
+        Assert.True(Matrix4x4.Invert(view, out var inverseView));
+        var constants = new FrameConstants
+        {
+            View = view,
+            Proj = proj,
+            ViewProj = view * proj,
+            InvView = inverseView,
+            CameraPos = pose.Position,
+            Time = time,
+            Resolution = new Vector2(width, height),
+            InvResolution = new Vector2(1f / width, 1f / height),
+        };
+        var sources = VilleAtmosphere.PlumeSources();
+        var plumes = new VilleAtmosphere.AirPlume[sources.Length];
+        VilleAtmosphere.Fill(sources, time, plumes);
+        var source = ShaderLibrary.Resolve("ville_atmosphere.hlsl", 0) + SteamShader;
+        byte[] pixels = [];
+        Warp.Run(() =>
+        {
+            using var device = Warp.Device(GpuApi.Direct3D11, width, height);
+            using var pipeline = device.CreatePipeline(PostProcess.Fullscreen(
+                "Vapeur", Warp.Compile(source, "FullscreenVS", "vs_5_0"), Warp.Compile(source, "CheckPS", "ps_5_0"), PixelFormat.Rgba8Unorm, BlendMode.Opaque));
+            using var noise = device.CreateTexture(TextureDesc.Image(256, 256, PixelFormat.Rgba8Unorm, "Bruit"));
+            device.UploadTexture(noise, 0, VilleAtmosphere.NoiseTile(), 256 * 4);
+            using var buffer = device.CreateBuffer(
+                new BufferDesc(plumes.Length * (long)VilleAtmosphere.AirPlume.Size, BufferUsage.Structured, VilleAtmosphere.AirPlume.Size, "Panaches"), MemoryMarshal.AsBytes(plumes.AsSpan()));
+            device.BeginFrame();
+            var cmd = device.Commands;
+            cmd.SetRenderTarget(device.BackBuffer);
+            cmd.SetPipeline(pipeline);
+            cmd.SetConstants(0, constants);
+            cmd.SetTexture(2, noise);
+            cmd.SetBuffer(5, buffer);
+            cmd.Draw(3);
+            pixels = device.ReadTexture(device.BackBuffer);
+            device.Present();
+            device.WaitIdle();
+        });
+        return Enumerable.Range(0, width * height).Select(i => pixels[i * 4] / 255f).ToArray();
     }
 
     private static float Unpacked(byte[] pixels, int i) => (pixels[i * 4] + (pixels[(i * 4) + 1] / 255f)) / 255f * Most;

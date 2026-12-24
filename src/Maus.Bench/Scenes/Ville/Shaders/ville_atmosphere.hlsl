@@ -576,9 +576,12 @@ static const float SteamRelief = 0.9;
 static const float2 SteamClear = float2(0.3, 1.7);
 
 // Lectures de la densité le long d'un rayon : leur écart (m) et leur nombre au plus ; sondages qui bornent d'abord le panache dans sa boîte.
-static const float SteamStep = 0.1;
-static const float SteamReads = 20.0;
+static const float SteamStep = 0.14;
+static const float SteamReads = 16.0;
 static const uint SteamProbes = 10;
+
+// Sources lues au plus par la vapeur en un point : les plus fortes de la zone (VilleLighting les range ainsi).
+static const uint SteamLights = 8;
 
 // Milieu d'un panache à la hauteur h au-dessus de sa bouche, âge et rayon de la vapeur qui s'y trouve. Elle monte à vitesse constante : la
 // hauteur donne l'âge, donc l'instant de sortie. Le milieu suit le jet de la bouche (amorti), le vent (faible au ras de la bouche, plein
@@ -646,6 +649,16 @@ float2 PlumeSteam(Plume plume, float3 p, float close)
     float wide = TileNoise(q);
     float n = wide * (0.53 - 0.11 * close) + TileNoise(q * float3(2.3, 2.1, 2.3) + float3(5.3, 1.7 + age * 0.5, seed * 19.0)) * (0.31 + 0.02 * close)
             + TileNoise(q * float3(5.1, 4.7, 5.1) + float3(1.9, 6.2 - age * 0.9, 3.7)) * (0.16 + 0.09 * close);
+
+    // Dans la vapeur d'une plaque, le regard traverse tant de volutes qu'elles se moyennent en un voile égal : une octave plus large y ouvre
+    // des trous qui laissent voir la rue. Son décalage est choisi pour l'instant où la caméra y passe (t = 35,5 à 37).
+    float inmost = close * plume.Wind.w;
+    [branch]
+    if (inmost > 0.0)
+    {
+        n += 0.6 * inmost * (TileNoise(q * 0.6 + float3(19.4, 26.2, 14.7)) - 0.5);
+    }
+
     float high = saturate(h / 3.0);
     float bare = lerp(0.61, 0.32, inside) + 0.07 * (1.0 - open) + 0.1 * smoothstep(0.45, 1.0, worn) - 0.09 * high + 0.08 * close;
     float body = smoothstep(bare, bare + 0.38 + 0.14 * high - 0.12 * close, n) * (1.0 - smoothstep(1.6, 2.25, r2));
@@ -804,8 +817,9 @@ bool PlumeReach(Plume plume, float3 origin, float3 direction, inout float a, ino
 
 // La vapeur d'un panache sur [a, b] du rayon, ajoutée devant ce qui reste de la marche. Lectures à écart fixe, décalées à chaque image ; la
 // dernière ne compte que pour le bout qu'elle couvre : leur nombre changeait d'une ligne à l'autre là où le sol coupe le rayon, et y
-// laissait des barres. Lumière lue une fois par tiers du tronçon, au centre de la vapeur qui s'y trouve : de l'intérieur, le côté du
-// lampadaire et celui des enseignes n'ont pas la même teinte.
+// laissait des barres. Lumière lue au centre de la vapeur traversée, une fois par tiers si le tronçon est long : de l'intérieur, le côté du
+// lampadaire et celui des enseignes n'ont pas la même teinte. Le tirage décide aussi à quelle longueur, entre 1,5 et 2,5 m : pas de ligne
+// à la limite.
 void SteamBlock(uint index, float3 origin, float3 direction, float a, float b, float jitter, float sigma, uint most, inout float3 scatter, inout float transmittance)
 {
     Plume plume = Plumes[index];
@@ -818,13 +832,14 @@ void SteamBlock(uint index, float3 origin, float3 direction, float a, float b, f
     float dt = (b - a) / reads;
     float j = 0.0;
     float through = 1.0;
+    uint lots = b - a > 1.5 + jitter ? 3u : 1u;
     [loop]
-    for (uint third = 0; third < 3; third++)
+    for (uint lot = 1; lot <= lots; lot++)
     {
         float lit = 0.0;
         float weight = 0.0;
         float middle = 0.0;
-        float limit = third < 2 ? ceil(reads * (third + 1) / 3.0) : reads;
+        float limit = lot < lots ? ceil(reads * lot / lots) : reads;
         [loop]
         while (j < limit)
         {
@@ -842,7 +857,7 @@ void SteamBlock(uint index, float3 origin, float3 direction, float a, float b, f
 
         if (weight > 1e-3)
         {
-            scatter += transmittance * lit * SteamLight(origin + direction * (middle / weight), direction, sigma, most);
+            scatter += transmittance * lit * SteamLight(origin + direction * (middle / weight), direction, sigma, min(most, SteamLights));
         }
     }
 
