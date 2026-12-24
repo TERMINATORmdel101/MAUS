@@ -202,16 +202,7 @@ void AlleyStains(inout VilleMaterial m, KitPixel p)
         return;
     }
 
-    // Le grain du mur retient la trace par endroits : jamais un dégradé lisse.
-    float4 g = MatConcreteGrad(float2(at, y) / float2(0.47, 0.9) + 0.31, grad, float2(1.0 / 0.47, 1.0 / 0.9));
-    float torn = saturate(0.35 + 1.3 * g.a) * lerp(0.75, 1.15, g.b);
-    stain = saturate(stain * torn * float3(1.15, 1.2, 1.25));
-    float shade = Luminance(m.Albedo);
-    m.Albedo = lerp(m.Albedo, m.Albedo * float3(0.95, 0.5, 0.26) + float3(0.03, 0.009, 0.002), stain.x * 0.85);
-    m.Albedo = lerp(m.Albedo, float3(0.55, 0.66, 0.34) * shade * 0.62, stain.y * 0.8);
-    m.Albedo *= lerp(1.0, 0.24, stain.z * 0.85);
-    m.Roughness = lerp(m.Roughness, 0.2, stain.y * 0.7 * Weather.y);
-    m.Wet = max(m.Wet, max(stain.y * 0.62, stain.x * 0.35) * Weather.y);
+    WallStain(m, float2(at, y), grad, stain);
 }
 
 // ---------------------------------------------------------------------------------------------------------------

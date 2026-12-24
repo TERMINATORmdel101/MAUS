@@ -64,7 +64,7 @@ internal sealed class VilleBuildingParts
         Collar = kit.Kind(kit.Mesh(b => VilleAlleyMeshes.Collar(b, PipeRadius, PipeWall)), -1, -1);
         PipeFoot = kit.Kind(kit.Mesh(b => VilleAlleyMeshes.PipeFoot(b, PipeRadius, PipeFootHeight, true)), kit.Mesh(b => VilleAlleyMeshes.PipeFoot(b, PipeRadius, PipeFootHeight, false)), -1, casts: true);
 
-        AirUnit = kit.Kind(kit.Mesh(AirUnitNear), kit.Mesh(AirUnitMid), -1);
+        AirUnit = kit.Kind(kit.Mesh(AirUnitNear), kit.Mesh(AirUnitMid), -1, casts: true);
         Awning = kit.Kind(kit.Mesh(b => AwningMesh(b, true)), kit.Mesh(b => AwningMesh(b, false)), -1);
         Cornice = kit.Kind(kit.Mesh(b => CorniceMesh(b, true)), kit.Mesh(b => CorniceMesh(b, false)), -1, casts: true);
         Door = kit.Kind(kit.Mesh(b => DoorMesh(b, true)), kit.Mesh(b => DoorMesh(b, false)), -1);
@@ -517,24 +517,24 @@ internal sealed class VilleBuildingParts
         const float hw = 0.41f;
         const float h = 0.58f;
         const float d = 0.3f;
-        b.Box(new(-hw, 0f, 0f), new(hw, h, d), VilleMat.Plastic, BoxOmit.Back | BoxOmit.Front);
+        b.Box(new(-hw, 0f, 0f), new(hw, h, d), VilleMat.Trim, BoxOmit.Back | BoxOmit.Front);
 
         // Façade avant : un panneau avec l'ouverture du ventilateur, à droite le coffret.
         var c = new Vector3(-0.085f, h / 2f, d);
         const float r = 0.235f;
         b.Disc(c + new Vector3(0f, 0f, -0.012f), Vector3.UnitZ, r, 18, VilleMat.Void);
-        b.Ring(c, Vector3.UnitZ, r + 0.012f, 0.012f, 18, VilleMat.Plastic);
+        b.Ring(c, Vector3.UnitZ, r + 0.012f, 0.012f, 18, VilleMat.Trim);
         b.Ring(c, Vector3.UnitZ, r * 0.66f, 0.004f, 14, VilleMat.Galvanized);
         b.Ring(c, Vector3.UnitZ, r * 0.34f, 0.004f, 10, VilleMat.Galvanized);
         b.Box(c + new Vector3(-r, -0.003f, -0.006f), c + new Vector3(r, 0.003f, 0.001f), VilleMat.Galvanized, BoxOmit.Back);
         b.Box(c + new Vector3(-0.003f, -r, -0.006f), c + new Vector3(0.003f, r, 0.001f), VilleMat.Galvanized, BoxOmit.Back);
-        b.Disc(c + new Vector3(0f, 0f, 0.002f), Vector3.UnitZ, 0.05f, 8, VilleMat.Plastic);
+        b.Disc(c + new Vector3(0f, 0f, 0.002f), Vector3.UnitZ, 0.05f, 8, VilleMat.Trim);
 
         // Tôle autour de l'ouverture, en bandes.
-        b.Quad(new(-hw, 0f, d), new(hw, 0f, d), new(hw, c.Y - r - 0.024f, d), new(-hw, c.Y - r - 0.024f, d), Vector3.UnitZ, VilleMat.Plastic);
-        b.Quad(new(-hw, c.Y + r + 0.024f, d), new(hw, c.Y + r + 0.024f, d), new(hw, h, d), new(-hw, h, d), Vector3.UnitZ, VilleMat.Plastic);
-        b.Quad(new(c.X + r + 0.024f, c.Y - r - 0.024f, d), new(hw, c.Y - r - 0.024f, d), new(hw, c.Y + r + 0.024f, d), new(c.X + r + 0.024f, c.Y + r + 0.024f, d), Vector3.UnitZ, VilleMat.Plastic);
-        b.Quad(new(-hw, c.Y - r - 0.024f, d), new(c.X - r - 0.024f, c.Y - r - 0.024f, d), new(c.X - r - 0.024f, c.Y + r + 0.024f, d), new(-hw, c.Y + r + 0.024f, d), Vector3.UnitZ, VilleMat.Plastic);
+        b.Quad(new(-hw, 0f, d), new(hw, 0f, d), new(hw, c.Y - r - 0.024f, d), new(-hw, c.Y - r - 0.024f, d), Vector3.UnitZ, VilleMat.Trim);
+        b.Quad(new(-hw, c.Y + r + 0.024f, d), new(hw, c.Y + r + 0.024f, d), new(hw, h, d), new(-hw, h, d), Vector3.UnitZ, VilleMat.Trim);
+        b.Quad(new(c.X + r + 0.024f, c.Y - r - 0.024f, d), new(hw, c.Y - r - 0.024f, d), new(hw, c.Y + r + 0.024f, d), new(c.X + r + 0.024f, c.Y + r + 0.024f, d), Vector3.UnitZ, VilleMat.Trim);
+        b.Quad(new(-hw, c.Y - r - 0.024f, d), new(c.X - r - 0.024f, c.Y - r - 0.024f, d), new(c.X - r - 0.024f, c.Y + r + 0.024f, d), new(-hw, c.Y + r + 0.024f, d), Vector3.UnitZ, VilleMat.Trim);
 
         // Coins restants, derrière le rond de l'ouverture.
         for (var s = -1; s <= 1; s += 2)
@@ -543,7 +543,7 @@ internal sealed class VilleBuildingParts
             {
                 var corner = c + new Vector3(s * (r + 0.024f), t * (r + 0.024f), -0.002f);
                 var inner = c + new Vector3(s * (r - 0.06f), t * (r - 0.06f), -0.002f);
-                b.Triangle(corner, corner with { X = inner.X }, corner with { Y = inner.Y }, Vector3.UnitZ, VilleMat.Plastic);
+                b.Triangle(corner, corner with { X = inner.X }, corner with { Y = inner.Y }, Vector3.UnitZ, VilleMat.Trim);
             }
         }
 
@@ -560,7 +560,7 @@ internal sealed class VilleBuildingParts
 
     private static void AirUnitMid(VilleMeshBuilder b)
     {
-        b.Box(new(-0.41f, 0f, 0f), new(0.41f, 0.58f, 0.3f), VilleMat.Plastic, BoxOmit.Back);
+        b.Box(new(-0.41f, 0f, 0f), new(0.41f, 0.58f, 0.3f), VilleMat.Trim, BoxOmit.Back);
         b.Quad(new(-0.32f, 0.06f, 0.302f), new(0.15f, 0.06f, 0.302f), new(0.15f, 0.52f, 0.302f), new(-0.32f, 0.52f, 0.302f), Vector3.UnitZ, VilleMat.Void);
     }
 

@@ -24,8 +24,16 @@ internal static class VilleAlleyMeshes
 
         void Face(Vector3 o, Vector3 u, Vector3 v, Vector3 outward)
         {
+            // Le bois suit sa longueur (v), et chaque planche est coupée ailleurs dans le tronc.
+            var wood = mat == VilleMat.Wood;
+            var from = wood ? VillePropMeshes.Trunk(corner) : default;
+            if (wood && u.LengthSquared() > v.LengthSquared())
+            {
+                (u, v) = (v, u);
+            }
+
             var n = Vector3.Normalize(Vector3.Cross(u, v));
-            b.Quad(o, o + u, o + u + v, o + v, Vector3.Dot(n, outward) < 0f ? -n : n, mat, default, new Vector2(u.Length(), v.Length()));
+            b.Quad(o, o + u, o + u + v, o + v, Vector3.Dot(n, outward) < 0f ? -n : n, mat, from, from + new Vector2(u.Length(), v.Length()));
         }
     }
 

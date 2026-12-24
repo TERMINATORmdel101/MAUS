@@ -773,7 +773,7 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
                 var bare = pick < 0.55f;
                 var paint = Paints[(int)(pick * 97f) % Paints.Length] * 1.4f;
                 var lean = (Hash01(plot.Seed, 3, 0, 21) - 0.5f) * 0.05f;
-                parts.Downpipe(group, f, pipeU, VilleLayout.SidewalkHeight, facadeTop - 0.75f, lean, true, new Vector4(paint, facadeTop), wallTrim, new Vector4(seed, bare ? VilleMat.Zinc : VilleMat.Iron, 0f, 0f));
+                parts.Downpipe(group, f, pipeU, VilleLayout.SidewalkHeight, facadeTop - 0.75f, lean, true, new Vector4(paint, facadeTop), wallTrim, new Vector4(seed, bare ? VilleMat.Zinc : VilleMat.Iron, VilleBuildingParts.PipeRadius, 0f));
             }
         }
 
@@ -1006,37 +1006,38 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
                 VilleBuildingStyle.Modern => 0.22f,
                 _ => 0.3f,
             };
-            var unitColor = new Vector4(new Vector3(0.62f, 0.62f, 0.6f) * (0.8f + (0.25f * r.NextSingle())), 0f);
-            var unitTrim = new Vector4(0.2f, 0.2f, 0.2f, dirt);
+            _ = r.NextSingle();
             for (var k = 0; k < floors; k++)
             {
                 for (var j = 0; j < bays; j++)
                 {
-                    if (busy[j] || Hash01(plot.Seed, k, j, 11) > odds)
+                    // Même tirage que WallUnitAt (ville_walls.hlsli) : le mur garde la trace de l'eau et de la rouille sous chacun.
+                    if (busy[j] || Hash01(plot.Seed & VilleLayout.SeedMask, k, j, 11) > odds)
                     {
                         continue;
                     }
 
-                    var unitOwn = new Vector4(seed + k + (j * 7), VilleMat.Plastic, 0f, 0f);
+                    var unitOwn = new Vector4(seed + k + (j * 7), VilleMat.Trim, 0f, 0f);
+                    var unitTrim = AirUnitPaint(plot.Seed, k, j);
                     if (style is VilleBuildingStyle.Tenement or VilleBuildingStyle.Stucco)
                     {
                         if (w >= 0.85f && !Blocked(f, Center(j) - 0.45f, Center(j) + 0.45f, Base(k) + sill, Base(k) + sill + 0.6f, 0f, 0.15f))
                         {
-                            kit.Add(parts.AirUnit, group, f.Place(Center(j), Base(k) + sill + 0.01f, -reveal - 0.08f, Vector3.One, unitColor, unitTrim, unitOwn));
+                            kit.Add(parts.AirUnit, group, f.Place(Center(j), Base(k) + sill + 0.01f, -reveal - 0.08f, Vector3.One, default, unitTrim, unitOwn));
                         }
 
                         continue;
                     }
 
                     // Au mur : sous l'appui, ou à côté de la baie si la pile est assez large.
-                    var beside = pitch - w > 1.05f && Hash01(plot.Seed, k, j, 12) < 0.5f;
+                    var beside = pitch - w > 1.05f && Hash01(plot.Seed & VilleLayout.SeedMask, k, j, 12) < 0.5f;
                     var u = beside ? Center(j) + (w / 2f) + ((pitch - w) / 2f) : Center(j);
                     var y = beside ? Base(k) + sill + 0.15f : Base(k) + 0.32f;
                     if (beside || sill > 0.95f)
                     {
                         if (!Blocked(f, u - 0.45f, u + 0.45f, y - 0.35f, y + 0.6f, 0f, 0.35f))
                         {
-                            kit.Add(parts.AirUnit, group, f.Place(u, y, 0f, Vector3.One, unitColor, unitTrim, unitOwn));
+                            kit.Add(parts.AirUnit, group, f.Place(u, y, 0f, Vector3.One, default, unitTrim, unitOwn));
                         }
                     }
                 }
@@ -1108,8 +1109,8 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
                 _volumes.Add((group, f.Box(u0, u0 + 3.2f, top, top + 2.6f, d0 - 3f, d0, wall, wallTrim, own)));
                 for (var k = 0; k < 2 + r.Next(3); k++)
                 {
-                    var unitOwn = new Vector4(seed + k, VilleMat.Plastic, 0f, 0f);
-                    kit.Add(parts.AirUnit, group, f.Place(Spot(r, plot.Width, 0.5f), top + 0.3f, -1.4f - ((plot.Depth - 4f) * r.NextSingle()), Vector3.One, new Vector4(0.6f, 0.6f, 0.58f, 0f), wallTrim, unitOwn));
+                    var unitOwn = new Vector4(seed + k, VilleMat.Trim, 0f, 0f);
+                    kit.Add(parts.AirUnit, group, f.Place(Spot(r, plot.Width, 0.5f), top + 0.3f, -1.4f - ((plot.Depth - 4f) * r.NextSingle()), Vector3.One, default, AirUnitPaint(plot.Seed, 90, k), unitOwn));
                 }
             }
 
@@ -1153,6 +1154,13 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
         var room = width - (2f * half) - 0.3f;
         var t = r.NextSingle();
         return room < 0f ? float.NaN : half + 0.15f + (room * t);
+    }
+
+    // La tôle d'un climatiseur : blanc cassé, gris, ivoire jauni ou bleuté, et son âge (fraction de Trim.a).
+    private static Vector4 AirUnitPaint(int seed, int a, int b)
+    {
+        Vector3[] paints = [new(0.5f, 0.5f, 0.47f), new(0.36f, 0.37f, 0.37f), new(0.46f, 0.41f, 0.29f), new(0.38f, 0.43f, 0.46f)];
+        return new Vector4(paints[(int)(Hash01(seed, a, b, 13) * 3.999f)], 0.12f + (0.8f * Hash01(seed, a, b, 14)));
     }
 
     private static float Hash01(int seed, int a, int b, int salt) => (Mix((uint)seed, (uint)a, (uint)b, (uint)salt) & 0xFFFFFF) / 16777216f;

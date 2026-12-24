@@ -290,7 +290,7 @@ MatRelief WallBrickRelief(MatFrame f, float3 world, float pixel, WallBricks c)
     r.Pixel = pixel;
     r.Detail = 0.0;
 #if !defined(MAUS_LIGHT) && !defined(MAUS_RAYS)
-    r.Detail = WallLite > 0.5 ? 0.0 : saturate(1.6 - pixel / 0.009);
+    r.Detail = WallLite > 0.5 ? 0.0 : saturate(1.7 - pixel / 0.006);
     [branch]
     if (r.Detail > 0.0)
     {
@@ -304,7 +304,7 @@ MatRelief WallBrickRelief(MatFrame f, float3 world, float pixel, WallBricks c)
         [branch]
         if (march > 0.0)
         {
-            float steps = clamp(ceil(spanned * 1.6), 8.0, 32.0);
+            float steps = clamp(ceil(spanned), 6.0, 20.0);
             float stepDepth = most / steps;
             float d = 0.0;
             float2 before = p;
@@ -350,10 +350,10 @@ MatRelief WallBrickRelief(MatFrame f, float3 world, float pixel, WallBricks c)
             toward *= min(1.0, 5.0 / max(length(toward), 1e-4));
             float blocked = 0.0;
             [loop]
-            for (float s = 1.0; s <= 8.0; s += 1.0)
+            for (float s = 1.0; s <= 6.0; s += 1.0)
             {
-                float rise = surface * s / 8.0;
-                blocked = max(blocked, saturate((surface - rise - WallBrickDepth(p + toward * rise, pixel, c)) / (most * 0.12)) * (1.0 - 0.07 * s));
+                float rise = surface * s / 6.0;
+                blocked = max(blocked, saturate((surface - rise - WallBrickDepth(p + toward * rise, pixel, c)) / (most * 0.12)) * (1.0 - 0.09 * s));
             }
 
             r.Shadow = 1.0 - blocked * light.w * r.Detail;
@@ -622,7 +622,7 @@ WallFace WallTiling(float2 p, float4 grad, float pixel, WallRecipe w, WallSite s
         // Les carreaux d'une même caisse se suivent : la teinte change par groupes, peu d'un carreau à l'autre.
         int design = w.Other & 3;
         float batch = saturate((tight - 0.5) * 1.6 + 0.5);
-        float fire = design == 1 ? lerp(0.66, 1.22, saturate(batch * 0.7 + (h.x - 0.35) * 0.6)) : lerp(0.92, 1.07, h.x) * lerp(0.92, 1.06, batch);
+        float fire = design == 1 ? lerp(0.8, 1.12, saturate(batch * 0.7 + (h.x - 0.35) * 0.6)) : lerp(0.92, 1.07, h.x) * lerp(0.92, 1.06, batch);
         glaze *= lerp(1.0, fire, seen);
         float stripe = design == 2 ? step(frac(row * shape.y / 1.32), 0.21) : (design == 3 ? smoothstep(0.55, 0.62, batch * 0.6 + h.y * 0.45) * seen : 0.0);
         glaze = lerp(glaze, tint * float3(0.55, 0.53, 0.5), stripe);
@@ -732,14 +732,83 @@ void WallMoss(inout WallFace c, float amount, float hollow, float fine)
     c.Porous = lerp(c.Porous, 1.0, grown);
 }
 
+// Ce qui coule d'une pièce de métal ou d'un tuyau : rouille, algues et humidité, suie, chacune de 0 à 1. Le grain du mur retient la trace par
+// endroits : jamais un dégradé lisse. a, y : place le long du mur et en hauteur (m).
+void WallStain(inout VilleMaterial m, float2 at, float4 grad, float3 stain)
+{
+    float4 g = MatConcreteGrad(at / float2(0.47, 0.9) + 0.31, grad, float2(1.0 / 0.47, 1.0 / 0.9));
+    float torn = saturate(0.35 + 1.3 * g.a) * lerp(0.75, 1.15, g.b);
+    stain = saturate(stain * torn * float3(1.15, 1.2, 1.25));
+    float shade = Luminance(m.Albedo);
+    m.Albedo = lerp(m.Albedo, m.Albedo * float3(0.95, 0.5, 0.26) + float3(0.03, 0.009, 0.002), stain.x * 0.85);
+    m.Albedo = lerp(m.Albedo, float3(0.55, 0.66, 0.34) * shade * 0.62, stain.y * 0.8);
+    m.Albedo *= lerp(1.0, 0.24, stain.z * 0.85);
+    m.Roughness = lerp(m.Roughness, 0.2, stain.y * 0.7 * Weather.y);
+    m.Wet = max(m.Wet, max(stain.y * 0.62, stain.x * 0.35) * Weather.y);
+}
+
+// Le tirage de VilleBuildings (Hash01), au bit près.
+float WallHash01(uint seed, uint a, uint b, uint salt)
+{
+    uint x = seed * 0x9E3779B1u;
+    uint3 v = uint3(a, b, salt);
+    [unroll]
+    for (int i = 0; i < 3; i++)
+    {
+        x ^= v[i] + 0x7F4A7C15u + (x << 6) + (x >> 2);
+        x ^= x >> 16;
+        x *= 0x7FEB352Du;
+        x ^= x >> 15;
+        x *= 0x846CA68Bu;
+        x ^= x >> 16;
+    }
+
+    return (x & 0xFFFFFFu) / 16777216.0;
+}
+
+// Sous un climatiseur, le mur porte ce qu'il a perdu en vingt ans : la rouille de ses deux équerres, l'algue que son eau nourrit. Mêmes places
+// et même tirage que VilleBuildings.Facade : dans la fenêtre pour la brique et l'enduit, au mur ailleurs, sous la baie ou à côté.
+float2 WallUnitTrails(MatOpenings g, int family, float a, float y, float seed, float pixel)
+{
+    float u = (a - g.Origin) * g.Direction;
+    bool outside = family == WALL_CONCRETE || family == WALL_TILE;
+    bool wide = outside && g.Pitch - g.Width > 1.05;
+    float odds = family == WALL_BRICK ? 0.16 : (family == WALL_PLASTER ? 0.04 : (family == WALL_CONCRETE ? 0.22 : 0.3));
+    float2 trail = 0.0;
+    [unroll]
+    for (int i = 0; i < 4; i++)
+    {
+        // Deux étages (celui-ci et celui du dessus), deux places (dans l'axe d'une baie, au milieu d'une pile).
+        bool beside = i >= 2;
+        float j = beside ? floor(u / g.Pitch - 0.5) : floor(u / g.Pitch);
+        float k = floor((y - g.Ground) / g.FloorHeight) + (i & 1);
+        [branch]
+        if (k >= 0.0 && j >= 0.0 && j < g.Bays && (wide || !beside) && WallHash01((uint)seed, (uint)k, (uint)j, 11u) <= odds)
+        {
+            bool aside = wide && WallHash01((uint)seed, (uint)k, (uint)j, 12u) < 0.5;
+            float x = u - (j + (beside ? 1.0 : 0.5)) * g.Pitch;
+            float from = g.Ground + k * g.FloorHeight + (outside ? (beside ? g.Sill - 0.15 : 0.02) : g.Sill - 0.02);
+            float below = from - y;
+            if (aside == beside && below > 0.0)
+            {
+                float3 h = Hash33(float3(seed, k * 19.0 + 1.0, j * 23.0 + 7.0));
+                trail.x += MatDrip(x, below, -0.335, 0.022, lerp(0.4, 1.7, h.x), h.y, pixel) + MatDrip(x, below, 0.335, 0.018, lerp(0.3, 1.5, h.y), h.z, pixel);
+                trail.y += MatDrip(x, below, 0.1 + 0.2 * h.x, 0.055, lerp(0.7, 2.6, h.z), h.x, pixel) + MatDrip(x, below, 0.02 + 0.2 * h.y, 0.02, lerp(0.5, 1.8, h.x), h.y, pixel);
+            }
+        }
+    }
+
+    return saturate(trail);
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Le mur entier.
 // ---------------------------------------------------------------------------------------------------------------
 
 VilleMaterial MatWall(int family, float3 world, float3 n, float seed, WallRecipe w, WallSite s, float3 tint)
 {
-    MatFrame f = MatMakeFrame(world, n);
-    float4 grad = MatGrad(f.P);
+    float4 grad;
+    MatFrame f = MatObjectFrame(world, n, grad);
     float pixel = sqrt(max(length(grad.xy) * length(grad.zw), 1e-12));
     float salt = MatSalt(seed);
     float3 v = normalize(world - CameraPos);
@@ -965,6 +1034,16 @@ VilleMaterial MatWall(int family, float3 world, float3 n, float seed, WallRecipe
     if (s.Known > 0.5)
     {
         MatOpeningStreaks(m, world, n, s.Openings, seed, s.Top, w.Dirt);
+        [branch]
+        if (pixel < 0.02 && s.Edge < 49.0 && world.y > s.Ground - 3.0)
+        {
+            float2 trail = WallUnitTrails(s.Openings, family, f.P.x, world.y, seed, pixel);
+            [branch]
+            if (trail.x + trail.y > 0.0)
+            {
+                WallStain(m, f.P, grad, float3(trail, 0.0));
+            }
+        }
     }
 
     // À l'abri sous le bandeau des boutiques et sous la corniche : le mur y est resté sec et clair, bord irrégulier. Un flanc n'a ni l'un ni

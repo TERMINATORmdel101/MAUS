@@ -10,12 +10,52 @@ float MatSalt(float seed)
     return Hash31(float3(seed, 17.0, 29.0)) * 64.0;
 }
 
+// Côté de la texture du béton, en texels (log2) : VilleMaterialBank.
+#ifdef MAUS_LIGHT
+static const float MatConcreteBits = 9.0;
+#else
+static const float MatConcreteBits = 10.0;
+#endif
+
+// Un bruit doux, lu à un seul niveau de détail, entre le grand et le petit côté du pixel : sur un mur vu en rasant, une lecture anisotrope
+// coûtait jusqu'à seize fois plus pour la même image, et un mur en fait une vingtaine. g : pas des coordonnées d'un pixel à l'autre.
+float4 MatSmooth(float2 uv, float4 g)
+{
+    float2 d = max(float2(dot(g.xy, g.xy), dot(g.zw, g.zw)), 1e-14);
+    return MatConcreteMap.SampleLevel(AnisoWrap, uv, MatConcreteBits + 0.35 * log2(max(d.x, d.y)) + 0.15 * log2(min(d.x, d.y)));
+}
+
+// Rayon de la pièce ronde que l'on peint (m), posé par KitMaterial ; 0 pour une pièce plane.
+static float MatRound = 0.0;
+
+// Repère d'une pièce. Autour d'un poteau ou d'un tuyau debout, il se déroule avec lui : MatMakeFrame change d'axe à chaque quart de tour, et
+// la rouille s'arrêtait net sur quatre lignes droites. La seule couture qui reste est du côté des façades.
+MatFrame MatObjectFrame(float3 world, float3 n, out float4 grad)
+{
+    MatFrame f = MatMakeFrame(world, n);
+    grad = MatGrad(f.P);
+#ifndef MAUS_RAYS
+    float4 turn = float4(ddx(n.xz), ddy(n.xz));
+    float2 rise = float2(ddx(world.y), ddy(world.y));
+    [branch]
+    if (MatRound > 0.0 && abs(n.y) < 0.6)
+    {
+        float side = world.x > 0.0 ? -1.0 : 1.0;
+        float2 c = float2(n.x * side, n.z);
+        float2 spin = float2(c.x * turn.y - c.y * turn.x * side, c.x * turn.w - c.y * turn.z * side) * MatRound / max(dot(c, c), 1e-4);
+        f.P = float2(atan2(c.y, c.x) * MatRound, world.y);
+        f.Along = normalize(float3(-side * n.z, 0.0, side * n.x));
+        grad = float4(spin.x, rise.x, spin.y, rise.y);
+    }
+#endif
+    return f;
+}
+
 // Lectures permises dans une branche : les dérivées sont données. grad = MatGrad, en mètres par pixel ; scale : coordonnées de texture par
 // mètre, le long du mur et en hauteur.
 float4 MatConcreteGrad(float2 uv, float4 grad, float2 scale)
 {
-    float4 g = grad * scale.xyxy;
-    return MatConcreteMap.SampleGrad(AnisoWrap, uv, g.xy, g.zw);
+    return MatSmooth(uv, grad * scale.xyxy);
 }
 
 // La texture du béton répétée tous les `size` mètres (le long du mur, en hauteur) : chaque retour glisse de 0,38 période en hauteur, si bien
@@ -25,7 +65,7 @@ float4 MatSlide(float2 p, float4 grad, float2 size, float shift)
     const float slip = 0.381966;
     float2 uv = p / size;
     float4 g = grad / size.xyxy;
-    return MatConcreteMap.SampleGrad(AnisoWrap, float2(uv.x, uv.y + uv.x * slip) + shift, float2(g.x, g.y + g.x * slip), float2(g.z, g.w + g.z * slip));
+    return MatSmooth(float2(uv.x, uv.y + uv.x * slip) + shift, float4(g.x, g.y + g.x * slip, g.z, g.w + g.z * slip));
 }
 
 float4 MatCrackGrad(float2 uv, float4 grad, float scale)

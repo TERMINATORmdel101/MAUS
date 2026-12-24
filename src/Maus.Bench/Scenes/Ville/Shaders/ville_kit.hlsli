@@ -7,6 +7,7 @@
 #include "ville_common.hlsli"
 #include "ville_lights.hlsli"
 #include "ville_materials.hlsli"
+#include "ville_goods.hlsli"
 
 #define MAT_BRICK 0
 #define MAT_CONCRETE 1
@@ -126,7 +127,7 @@ float KitStroke(float distance, float halfWidth, float blur)
 }
 
 // Distance d'un point aux bords de sa face (m), le long de u puis de v. Une boîte étirée porte des coordonnées de 0 à 1 ; les autres pièces
-// les portent en mètres, et seul leur bord zéro est connu. 50 sur une surface courbe et sous un rayon : pas d'arête à user.
+// les portent en mètres, et seul leur bord zéro est connu. 50 sur une surface courbe, sans coordonnées et sous un rayon : pas d'arête à user.
 float2 KitEdge(KitPixel p)
 {
 #ifdef MAUS_RAYS
@@ -142,7 +143,7 @@ float2 KitEdge(KitPixel p)
     float2 uy = ddy(p.UV);
     float area = max(abs(dot(wx, r1)), 1e-12);
     float2 rate = max(float2(length(ux.x * r1 + uy.x * r2), length(ux.y * r1 + uy.y * r2)) / area, 1e-3);
-    float2 low = p.UV / rate;
+    float2 low = rate < 1.5e-3 ? 50.0 : p.UV / rate;
     float2 high = abs(rate - 1.0) < 0.004 ? 50.0 : (1.0 - p.UV) / rate;
     bool flat = dot(fwidth(n), 1.0) < 1e-3;
     return flat ? max(min(low, high), 0.0) : 50.0;
@@ -200,6 +201,10 @@ VilleMaterial KitMaterial(KitPixel p)
     float3 world = p.World;
     float2 edge = KitEdge(p);
     float old = p.Trim.a > 0.0 ? frac(p.Trim.a) : 0.4;
+#ifndef MAUS_RAYS
+    // La fraction d'Extra.x est le rayon d'une pièce ronde ; ses faces planes, elles, ont des arêtes connues.
+    MatRound = min(edge.x, edge.y) > 49.0 ? frac(p.Extra.x) : 0.0;
+#endif
 #ifdef MAUS_RAYS
     // Un rayon ne trace pas la pièce derrière une fenêtre : il en voit la lumière moyenne. Color porte alors ses mesures (VilleBuildings).
     if (material == MAT_GLASS && p.Color.a > 5.0)
@@ -208,7 +213,7 @@ VilleMaterial KitMaterial(KitPixel p)
     }
 #endif
 
-    // Trim, sans rien dans Trim.a : une pièce peinte ou en plastique, unie. Avec : du métal ; sa partie entière est la famille.
+    // Trim, sans rien dans Trim.a : du plastique. Avec : du métal ; sa partie entière est la famille.
     bool dressed = material == MAT_TRIM && p.Trim.a > 0.0;
     int family = -1;
     float age = old;
@@ -231,6 +236,17 @@ VilleMaterial KitMaterial(KitPixel p)
     else if (material == MAT_LOUVRE)
     {
         family = METAL_PAINTED;
+    }
+    else if (material == MAT_DOOR)
+    {
+        // Une porte d'immeuble : de la tôle ou du bois peints cent fois, le bas pris par les pieds.
+        family = METAL_PAINTED;
+        age = 0.3 + 0.5 * old;
+    }
+    else if (material == MAT_ROADSIGN)
+    {
+        family = METAL_PAINTED;
+        age = 0.55 * old;
     }
     else if (dressed)
     {
@@ -264,6 +280,14 @@ VilleMaterial KitMaterial(KitPixel p)
     {
         m = MatCurb(world, n, Time);
     }
+    else if (material == MAT_WOOD)
+    {
+        m = MatWood(p.UV, world, n, p.Seed, p.Color.rgb, old);
+    }
+    else if (material == MAT_PLASTIC || material == MAT_TRIM)
+    {
+        m = MatPlastic(world, n, p.Seed, material == MAT_TRIM ? p.Trim.rgb : p.Color.rgb, old, min(edge.x, edge.y));
+    }
     else if (material == MAT_GLASS || material == MAT_SHOPGLASS)
     {
         m = MatGlass(world, n, p.Seed, material == MAT_GLASS ? p.Color.rgb : p.Trim.rgb, Time);
@@ -285,20 +309,10 @@ VilleMaterial KitMaterial(KitPixel p)
                 albedo = 0.005;
                 roughness = 0.9;
                 break;
-            case MAT_WOOD:
-            case MAT_DOOR:
-                roughness = 0.55;
-                porosity = 0.3;
-                break;
             case MAT_FELT:
                 albedo = 0.03;
                 roughness = 0.9;
                 porosity = 0.8;
-                break;
-            case MAT_TRIM:
-                albedo = p.Trim.rgb;
-                roughness = 0.5;
-                porosity = 0.2;
                 break;
             case MAT_PROXY:
                 roughness = 0.8;
@@ -322,9 +336,6 @@ VilleMaterial KitMaterial(KitPixel p)
             case MAT_FOLIAGE:
                 roughness = 0.45;
                 porosity = 0.4;
-                break;
-            case MAT_PLASTIC:
-            case MAT_ROADSIGN:
                 break;
             default:
                 albedo = 0.2;

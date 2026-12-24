@@ -24,8 +24,8 @@ float MatSpangle(float2 p)
 // foot : 1 au ras du sol, 0 plus haut que le genou.
 VilleMaterial MatMetal(float3 world, float3 n, float seed, int family, float age, float3 paint, float edge, float foot)
 {
-    MatFrame f = MatMakeFrame(world, n);
-    float4 grad = MatGrad(f.P);
+    float4 grad;
+    MatFrame f = MatObjectFrame(world, n, grad);
     float pixel = sqrt(max(length(grad.xy) * length(grad.zw), 1e-12));
     float salt = MatSalt(seed);
     float large = MatSlide(f.P, grad, 3.1, salt).a;
@@ -59,6 +59,14 @@ VilleMaterial MatMetal(float3 world, float3 n, float seed, int family, float age
         porous = lerp(0.1 + 0.3 * chalk, 0.85, eaten);
         // Arête usée jusqu'au métal par les mains et les sacs : un trait clair, court.
         float bright = smoothstep(0.004, 0.0008, edge + (fine - 0.5) * 0.008) * (1.0 - eaten) * saturate(age * 1.5) * smoothstep(2.1, 1.4, world.y);
+        // Rayures couchées, à portée de main : un vélo, un cadenas, une caisse. Fraîches, elles brillent ; vieilles, elles rouillent.
+        [branch]
+        if (world.y < 1.9 && pixel < 0.0045)
+        {
+            float scratch = smoothstep(0.67, 0.75, MatSlide(f.P, grad, float2(3.7, 0.13), salt * 2.9).a) * smoothstep(0.42, 0.6, fine) * smoothstep(1.9, 1.3, world.y) * saturate(age * 2.2) * saturate(1.5 - pixel / 0.003);
+            m.Albedo = lerp(m.Albedo, lerp(0.34.xxx, oxide * 1.3, saturate(age * 1.3 - 0.2)), scratch * (1.0 - eaten) * 0.75);
+        }
+
         m.Albedo = lerp(m.Albedo, 0.42.xxx, bright * 0.7);
         m.Metallic = bright * 0.6;
     }

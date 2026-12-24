@@ -296,9 +296,9 @@ internal sealed class VilleAlleyBuilder
         var trim = new Vector4(0f, VilleMat.Trim, 0f, 0f);
 
         // Descentes d'eau aux jonctions des pans. Celle du mur est, au sud, a perdu son bas : elle crache sur le mur.
-        _parts.Downpipe(GroupAt(14f), South, 15.16f, 0f, 16f, 0.03f, true, DarkIron, zinc, trim with { X = 11f });
-        _parts.Downpipe(GroupAt(13f), North, U(North, 13.76f), 0f, 18f, -0.05f, true, DarkIron, painted, trim with { X = 13f });
-        _parts.Downpipe(GroupAt(24f), South, 23.34f, 1.62f, 16f, 0.04f, false, DarkIron, painted with { W = 0.95f }, trim with { X = 17f });
+        _parts.Downpipe(GroupAt(14f), South, 15.16f, 0f, 16f, 0.03f, true, DarkIron, zinc, trim with { X = 11f, Z = VilleBuildingParts.PipeRadius });
+        _parts.Downpipe(GroupAt(13f), North, U(North, 13.76f), 0f, 18f, -0.05f, true, DarkIron, painted, trim with { X = 13f, Z = VilleBuildingParts.PipeRadius });
+        _parts.Downpipe(GroupAt(24f), South, 23.34f, 1.62f, 16f, 0.04f, false, DarkIron, painted with { W = 0.95f }, trim with { X = 17f, Z = VilleBuildingParts.PipeRadius });
         World(23.3f, b =>
         {
             // Le bout cassé, tordu vers dehors, et le collier du bas resté seul.
@@ -573,7 +573,7 @@ internal sealed class VilleAlleyBuilder
 
         // Une palette dressée contre le mur sud, une autre couchée sous elle.
         var pallet = _kit.Kind(_kit.Mesh(b => VilleAlleyMeshes.Pallet(b, true)), _kit.Mesh(b => VilleAlleyMeshes.Pallet(b, false)), -1, casts: true);
-        _kit.Add(pallet, GroupAt(12.35f), South.Place(12.35f, 0f, 0.01f, Vector3.One, new Vector4(0.2f, 0.15f, 0.1f, 0f), default, new Vector4(61f, VilleMat.Wood, 0f, 0f)));
+        _kit.Add(pallet, GroupAt(12.35f), South.Place(12.35f, 0f, 0.01f, Vector3.One, new Vector4(0.24f, 0.17f, 0.1f, 0f), new Vector4(0f, 0f, 0f, 0.8f), new Vector4(61f, VilleMat.Wood, 0f, 0f)));
         Clutter.Add((new Vector3(11.85f, 0f, ZMin), new Vector3(12.85f, 1.2f, ZMin + 0.42f)));
     }
 }

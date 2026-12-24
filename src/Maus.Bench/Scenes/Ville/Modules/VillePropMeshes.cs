@@ -445,24 +445,37 @@ internal static class VillePropMeshes
 
             Slat(b, P(-half, 0.07f), P(half, 0.07f), up, normal, 0.035f, near);
             Slat(b, P(-half, 0.88f), P(half, 0.88f), up, normal, 0.04f, near);
-            b.Quad(P(-half, 0.1f) + (lift * 0.5f), P(half, 0.1f) + (lift * 0.5f), P(half, 0.88f) + (lift * 0.5f), P(-half, 0.88f) + (lift * 0.5f), -normal, VilleMat.Wood);
+            b.Quad(P(-half, 0.1f) + (lift * 0.5f), P(half, 0.1f) + (lift * 0.5f), P(half, 0.88f) + (lift * 0.5f), P(-half, 0.88f) + (lift * 0.5f), -normal, VilleMat.Wood, default, new Vector2(2f * half, 0.78f));
         }
 
         b.Bar(new Vector3(-0.2f, 0.45f, -0.1f), new Vector3(-0.2f, 0.45f, 0.1f), 0.003f, VilleMat.Galvanized);
         b.Bar(new Vector3(0.2f, 0.45f, -0.1f), new Vector3(0.2f, 0.45f, 0.1f), 0.003f, VilleMat.Galvanized);
     }
 
-    // Latte de bois : de a à b (bas de la latte), sur la hauteur h le long de up, 2 cm d'épaisseur vers normal.
+    /// <summary>D'où une planche a été tirée dans son tronc, d'après sa place : deux planches n'ont jamais le même fil.</summary>
+    public static Vector2 Trunk(Vector3 at) => new(Vector3.Dot(at, new Vector3(3.17f, 5.71f, 2.39f)), Vector3.Dot(at, new Vector3(1.73f, 4.37f, 6.13f)));
+
+    // Latte de bois : de a à c (bas de la latte), sur la hauteur h le long de up, 2 cm d'épaisseur vers normal. Le fil suit sa longueur (v).
     private static void Slat(VilleMeshBuilder b, Vector3 a, Vector3 c, Vector3 up, Vector3 normal, float h, bool near)
     {
         var thick = normal * 0.02f;
         var top = up * h;
-        b.Quad(a + thick, c + thick, c + thick + top, a + thick + top, normal, VilleMat.Wood);
-        b.Quad(a + top, c + top, c + top + thick, a + top + thick, up, VilleMat.Wood);
+        var w = (c - a).Length();
+        var from = Trunk(a);
+        if (h > w)
+        {
+            b.Quad(a + thick, c + thick, c + thick + top, a + thick + top, normal, VilleMat.Wood, from, from + new Vector2(w, h));
+        }
+        else
+        {
+            b.Quad(c + thick, c + thick + top, a + thick + top, a + thick, normal, VilleMat.Wood, from, from + new Vector2(h, w));
+        }
+
+        b.Quad(c + top, c + top + thick, a + top + thick, a + top, up, VilleMat.Wood, from, from + new Vector2(0.02f, w));
         if (near)
         {
-            b.Quad(c, c + thick, c + thick + top, c + top, Vector3.Normalize(c - a), VilleMat.Wood);
-            b.Quad(a + thick, a, a + top, a + thick + top, Vector3.Normalize(a - c), VilleMat.Wood);
+            b.Quad(c, c + thick, c + thick + top, c + top, Vector3.Normalize(c - a), VilleMat.Wood, from, from + new Vector2(0.02f, h));
+            b.Quad(a + thick, a, a + top, a + thick + top, Vector3.Normalize(a - c), VilleMat.Wood, from, from + new Vector2(0.02f, h));
         }
     }
 
