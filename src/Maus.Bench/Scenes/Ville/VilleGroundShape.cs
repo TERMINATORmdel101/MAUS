@@ -180,6 +180,7 @@ internal static class VilleGroundShape
 
         var level = Dry;
         var nearest = 0.3f;
+        var mud = 1f;
         var gravel = 0f;
         var wash = 0f;
         foreach (var hole in Rows.Holes[metre])
@@ -196,6 +197,7 @@ internal static class VilleGroundShape
             {
                 nearest = outside;
                 level = hole.Level;
+                mud = hole.Mud;
             }
 
             if (outside < 0f)
@@ -219,8 +221,8 @@ internal static class VilleGroundShape
         var verge = Smooth(3.45f, 4.3f, ax);
         var sand = verge * Smooth(0.6f - (0.26f * verge), 0.8f - (0.26f * verge), streak);
         var clump = Blotch(x / 0.17f, z / 0.21f, 314u);
-        sand = MathF.Max(sand, gravel * Smooth(0.36f, 0.68f, clump));
-        sand = MathF.Max(sand, 0.6f * Smooth(0.01f, 0.024f, depth) * Smooth(0.36f, 0.62f, clump));
+        sand = MathF.Max(sand, gravel * (0.45f + (0.55f * mud)) * Smooth(0.36f, 0.68f, clump));
+        sand = MathF.Max(sand, 0.6f * mud * Smooth(0.01f, 0.024f, depth) * Smooth(0.36f, 0.62f, clump));
         return new VilleGroundPoint(MathF.Min(depth, DepthRange), level, edge, sand - ((1f - sand) * wash));
     }
 
@@ -281,7 +283,8 @@ internal static class VilleGroundShape
             return 0f;
         }
 
-        var middle = 1f - (((2f * u) - 1f) * ((2f * u) - 1f));
+        var across = patch.XMax - patch.XMin < patch.ZMax - patch.ZMin ? u : v;
+        var middle = 1f - (((2f * across) - 1f) * ((2f * across) - 1f));
         return patch.Trench
             ? 0.003f + (middle * (0.002f + (0.007f * VilleCpuNoise.Value(x / 1.1f, z / 2.7f, 321u))))
             : patch.Age > 0.45f ? 0.0025f + (0.004f * patch.Age * middle) : 0f;
@@ -483,6 +486,7 @@ internal static class VilleGroundShape
             _from = hole.Center + (exit * 0.97f);
             _spills = Level < 0.013f && size > 0.17f && MathF.Abs(_from.X) < 3.95f && Draw(23u) < 0.8f;
             Reach = size + 0.95f;
+            Mud = Smooth(0.25f, 0.6f, Draw(25u));
         }
 
         public VilleHole Hole { get; }
@@ -493,6 +497,9 @@ internal static class VilleGroundShape
 
         /// <summary>Force du faïençage et des éclats autour de lui.</summary>
         public float Rot { get; }
+
+        /// <summary>Part de terre : certains trous en sont pleins, d'autres, lavés par la pluie, montrent le bitume cassé.</summary>
+        public float Mud { get; }
 
         /// <summary>Ce que ce trou change le long de z, trop-plein compris.</summary>
         public (float From, float To) Span => (Hole.Center.Y - Reach - (_spills ? 0.5f : 0f), Hole.Center.Y + Reach);
@@ -616,7 +623,9 @@ internal static class VilleGroundShape
                         Draw(6u) < 0.75f ? Line(branch, 0.44f * (Draw(7u) - 0.5f)) : (Vector2.Zero, -1f),
                         Draw(8u) < 0.5f ? Line(other, 0.44f * (Draw(9u) - 0.5f)) : (Vector2.Zero, -1f),
                     ];
-                    _pieces = [.. Enumerable.Range(0, 4).Select(k => (0.013f * Draw(20u + (uint)k) * Draw(30u + (uint)k), (new Vector2(Draw(40u + (uint)k), Draw(50u + (uint)k)) - new Vector2(0.5f)) * 0.028f))];
+
+                    // Chaque morceau s'enfonce et penche à sa façon : son reflet se décale de celui du voisin.
+                    _pieces = [.. Enumerable.Range(0, 4).Select(k => (0.017f * Draw(20u + (uint)k) * Draw(30u + (uint)k), (new Vector2(Draw(40u + (uint)k), Draw(50u + (uint)k)) - new Vector2(0.5f)) * 0.045f))];
                     break;
                 case VilleSlabState.Corner or VilleSlabState.Fallen:
                     var way = new Vector2(Draw(1u) < 0.5f ? -1f : 1f, Draw(2u) < 0.5f ? -1f : 1f);
@@ -629,9 +638,9 @@ internal static class VilleGroundShape
                         break;
                     }
 
-                    _pieces = [(0f, Vector2.Zero), (0.034f, Vector2.Zero)];
-                    Level = 0.012f + (0.006f * Draw(7u));
-                    Hole = new VilleHole(Center + (way * (Half - (cut * 0.5f))), new Vector2(cut * 0.75f), 0f, 0.036f, _seed, VilleHoleKind.Slab);
+                    _pieces = [(0f, Vector2.Zero), (0.042f, Vector2.Zero)];
+                    Level = 0.016f + (0.008f * Draw(7u));
+                    Hole = new VilleHole(Center + (way * (Half - (cut * 0.5f))), new Vector2(cut * 0.75f), 0f, 0.042f, _seed, VilleHoleKind.Slab);
                     break;
                 case VilleSlabState.Sunken:
                     var low = new Vector2(Draw(1u) < 0.5f ? -1f : 1f, Draw(2u) < 0.5f ? -1f : 1f);
@@ -641,8 +650,8 @@ internal static class VilleGroundShape
                 case VilleSlabState.Missing or VilleSlabState.Sand:
                     var filled = _state == VilleSlabState.Sand;
                     Sand = filled ? 1f : 0.45f;
-                    Level = filled ? 0.0125f : 0.011f + (0.007f * Draw(2u));
-                    Hole = new VilleHole(Center, new Vector2(Half - 0.006f), 0f, filled ? 0.02f : 0.05f, _seed, VilleHoleKind.Slab);
+                    Level = filled ? 0.0125f : 0.02f + (0.008f * Draw(2u));
+                    Hole = new VilleHole(Center, new Vector2(Half - 0.006f), 0f, filled ? 0.02f : 0.056f, _seed, VilleHoleKind.Slab);
                     break;
             }
 
@@ -689,7 +698,7 @@ internal static class VilleGroundShape
                 piece += beside > 0f ? 2 : 0;
             }
 
-            edge = Math.Clamp(near - (0.0007f + (0.0035f * VilleCpuNoise.Value(x / 0.21f, z / 0.21f, _seed + 3u))), 0f, EdgeRange);
+            edge = Math.Clamp(near - (0.001f + (0.0055f * VilleCpuNoise.Value(x / 0.21f, z / 0.21f, _seed + 3u))), 0f, EdgeRange);
             var (drop, tilt) = _pieces[piece];
             if (_state == VilleSlabState.Fallen && piece == 1)
             {

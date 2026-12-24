@@ -54,6 +54,7 @@ struct GroundHit
     float Shadow;       // 1 éclairé par le lampadaire le plus proche, 0 dans l'ombre du trou
     float Detail;       // 1 de près, 0 quand un trou est plus fin qu'un pixel
     float Pixel;        // taille d'un pixel au sol (m), moyenne de ses deux côtés
+    float Long;         // son grand côté, que le regard rasant allonge (m)
 };
 
 // Gravats au fond d'un trou : leurs pierres font partie du relief. Rend la profondeur, pierres comprises.
@@ -83,6 +84,7 @@ GroundHit GroundLook(float2 p, float3 world, float4 grad, float4 map, float drow
     GroundHit h;
     h.P = p;
     h.Pixel = sqrt(max(lx * ly, 1e-12));
+    h.Long = max(lx, ly);
     h.Depth = GroundDepthOf(map.r);
     h.Slope = 0.0;
     h.Shadow = 1.0;
@@ -189,6 +191,15 @@ GroundHit GroundLook(float2 p, float3 world, float4 grad, float4 map, float drow
 // ---------------------------------------------------------------------------------------------------------------
 // Les photos du sol.
 // ---------------------------------------------------------------------------------------------------------------
+
+// Bruit en nuages de côté size (m), qui s'efface avant que ses carreaux ne s'alignent. Loin, le regard rasant tasse la rue : un carreau d'un
+// mètre y faisait des rangées serrées, comme des briques, dans chaque reflet. Tourné de 55° : couché sur la rue, il y faisait des traits.
+// reach : grand côté du pixel (m). Ce qui doit rester au loin vient de l'image de la rue (MatStreetAt), qui ne se répète pas.
+float GroundNoise(float2 p, float size, float reach)
+{
+    float2 q = float2(p.x * 0.5736 - p.y * 0.8192, p.x * 0.8192 + p.y * 0.5736) / size + size * 0.37;
+    return lerp(0.5, MatConcreteAt(q, 1.0 / size).a, saturate(1.6 - reach / (size * 0.045)));
+}
 
 // ScanReadHex qui ne lit que les morceaux qui comptent : sur la moitié du sol, un seul des trois suffit. Un morceau qui entre part de zéro,
 // son arrivée ne se voit pas. scale : agrandit (moins de 1) ou resserre (plus de 1) la photo.

@@ -12,13 +12,15 @@ float MatCurbDepth(float2 p, float pixel, float4 k)
     float depth = (1.0 - h) * 0.004 + joint * 0.007;
     if (k.x > 0.0)
     {
+        // Chaque bloc a son rang dans le bruit : le même liseré ne revient pas tous les 31 cm.
         float below = k.x - p.y;
-        float noise = MatConcreteMap.SampleLevel(AnisoWrap, float2(p.x / 0.31, 0.37), MatLodFor(pixel, 0.31 / 1024.0)).a;
+        float row = frac(floor(p.x / 0.9) * 0.381);
+        float noise = MatConcreteMap.SampleLevel(AnisoWrap, float2(p.x / 0.7, row), MatLodFor(pixel, 0.7 / 1024.0)).a;
         float wear = lerp(0.008, 0.03, smoothstep(0.3, 0.8, noise));
         depth += saturate(1.0 - below / wear) * 0.01 * (0.5 + noise);
 
         // De loin en loin, un éclat franc : une roue ou une pelle l'a emporté.
-        float knock = MatConcreteMap.SampleLevel(AnisoWrap, float2(p.x / 2.3, 0.81), MatLodFor(pixel, 2.3 / 1024.0)).a;
+        float knock = MatConcreteMap.SampleLevel(AnisoWrap, float2(p.x / 2.3, row + 0.44), MatLodFor(pixel, 2.3 / 1024.0)).a;
         depth += smoothstep(0.6, 0.68, knock) * saturate(1.6 - below / (0.03 + 0.03 * noise)) * 0.013;
     }
 
@@ -41,6 +43,11 @@ float MatGroundRelief(int kind, float2 p, float pixel, float4 k)
 // parfait. depth : hauteur d'eau (m) ; grad : dérivées de p à l'écran (ddx, ddy), prises hors de toute branche.
 float3 MatWaterNormal(float2 p, float3 world, float time, float depth, float4 grad, out float roughness)
 {
+#ifdef MAUS_RAYS
+    // Vue dans un reflet, l'eau n'a pas ses rides : elles y seraient plus fines que ce que le rayon peut montrer.
+    roughness = 0.07;
+    return float3(0.0, 1.0, 0.0);
+#else
     float distance = length(CameraPos - world);
 
     // Taille du pixel au sol, entre son petit côté et le grand, que le regard rasant allonge. Mesurée au petit côté seul, elle laissait des
@@ -58,6 +65,7 @@ float3 MatWaterNormal(float2 p, float3 world, float time, float depth, float4 gr
     float agitation = hidden + saturate(length(slope) * 2.0) * 0.3;
     roughness = 0.035 + Weather.x * (0.01 + 0.045 * saturate(agitation) + 0.05 * hidden) + saturate((distance - 8.0) / 60.0) * 0.04;
     return normalize(float3(-slope.x, 1.0, -slope.y));
+#endif
 }
 
 // Ce qui reste d'eau près d'une bouche chaude (warmth, 1 contre elle, 0 loin d'elle). Le sol sèche dans l'ordre d'un vrai : l'eau libre part
@@ -122,8 +130,11 @@ VilleMaterial MatCurb(float3 world, float3 n, float time)
     m.Albedo = clamp(stone.Color / ScanMean(SCAN_CONCRETEDIRTY), 0.3, 2.2) * float3(0.2, 0.198, 0.19) * lerp(0.55, 1.15, r.z);
     m.Albedo *= lerp(1.0, 0.42, saturate(foot * 0.7 + smoothstep(0.5, 0.72, grime) * 0.7));
     m.Roughness = lerp(0.82, 0.66, stone.Height);
-    m.Normal = MatReliefNormal(f, relief, MatTiltNormal(f, stone.Tilt, 1.0));
-    m.Normal = normalize(m.Normal + (f.Along * stone.Tilt.x + f.Up * stone.Tilt.y) * 0.5 * MatFineSeen(relief.Pixel, 0.003));
+
+    // Une pierre foulée depuis des années est lisse ; au loin, le grain de la photo y coupait le reflet en barreaux d'échelle.
+    float bump = lerp(0.12, 0.5, saturate(1.6 - max(length(grad.xy), length(grad.zw)) / 0.05));
+    m.Normal = MatReliefNormal(f, relief, f.N);
+    m.Normal = normalize(m.Normal + (f.Along * stone.Tilt.x + f.Up * stone.Tilt.y) * bump);
     m.Wet = 0.0;
     m.Metallic = 0.0;
     m.Emissive = 0.0;

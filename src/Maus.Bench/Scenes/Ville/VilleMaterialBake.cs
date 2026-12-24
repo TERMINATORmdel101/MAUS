@@ -11,8 +11,6 @@ namespace Maus.Bench.Scenes.Ville;
 internal static class VilleMaterialBake
 {
     /// <summary>Taille réelle d'une répétition (mètres) ; mêmes valeurs dans ville_materials.hlsli.</summary>
-    public const float AsphaltTile = 2f;
-
     public const float ConcreteTile = 3f;
 
     public const float CrackTile = 12f;
@@ -27,40 +25,6 @@ internal static class VilleMaterialBake
 
     /// <summary>Rapiéçages de la chaussée : une seule liste pour l'image de la rue et pour le sol abîmé (<see cref="VilleGroundShape"/>).</summary>
     internal static VilleMaterialPatch[] Patches { get; } = MakePatches();
-
-    /// <summary>Asphalte : RG = normale, B = hauteur, A = part de cailloux clairs.</summary>
-    public static byte[] Asphalt(int size)
-    {
-        const int Stones = 180;
-        const int Sand = 430;
-        var height = new float[size * size];
-        var stone = new float[size * size];
-        Parallel.For(0, size, y =>
-        {
-            for (var x = 0; x < size; x++)
-            {
-                var u = x / (float)size;
-                var v = y / (float)size;
-                Worley(u * Stones, v * Stones, Stones, Stones, 11u, out var f1, out var f2, out var id);
-                var top = SmoothStep(0.06f, 0.30f, f2 - f1);
-                var kind = Random01(id, 1u);
-                var isStone = kind > 0.32f ? 1f : 0f;
-                var stoneHeight = isStone * top * (0.55f + (0.45f * Random01(id, 2u))) * (1f - (0.4f * f1));
-
-                Worley(u * Sand, v * Sand, Sand, Sand, 12u, out var s1, out var s2, out var sandId);
-                var sandTop = SmoothStep(0.05f, 0.35f, s2 - s1);
-                var sand = sandTop * 0.22f * Random01(sandId, 3u);
-
-                var matrix = Value(u * 700f, v * 700f, 700, 700, 13u) * 0.12f;
-
-                // Les plus hauts cailloux sont usés à plat par les pneus.
-                height[(y * size) + x] = MathF.Min(MathF.Max(stoneHeight, matrix) + sand, 0.85f);
-                stone[(y * size) + x] = Math.Clamp((isStone * top * (0.35f + (0.65f * Random01(id, 4u)))) + (sand * 0.9f), 0f, 1f);
-            }
-        });
-
-        return Pack(height, stone, size, size, AsphaltTile / size, AsphaltTile / size, 0.003f, 0.5f);
-    }
 
     /// <summary>Béton : RG = normale, B = hauteur, A = taches en nuages (sert aussi de grand bruit à tous les matériaux).</summary>
     public static byte[] Concrete(int size)
@@ -125,17 +89,14 @@ internal static class VilleMaterialBake
     }
 
     /// <summary>
-    /// Toute la rue en une seule image, sans répétition le long de z. R = creux du sol, en rang de 0 à 1 parmi ceux de la chaussée :
-    /// « R &lt; 0,3 » couvre 30 % de la chaussée, d'où un niveau d'eau qu'on choisit sans tâtonner ; sur le trottoir, état de la dalle
-    /// (<see cref="VilleSlabState"/>). G = bords des rapiéçages, en distance.
-    /// B = rapiéçages (0 dehors, sinon leur âge). A = usure et saletés.
+    /// Toute la rue en une seule image, sans répétition le long de z. R = petits nuages de la chaussée ; sur le trottoir, état de la dalle
+    /// (<see cref="VilleSlabState"/>), le même sur toute sa surface. G = bords des rapiéçages, en distance. B = rapiéçages (0 dehors, sinon
+    /// leur âge). A = usure et saletés.
     /// </summary>
     public static byte[] Street(int width, int length)
     {
         var patches = Patches;
-        var count = width * length;
-        var raw = new float[count];
-        var pixels = new byte[count * 4];
+        var pixels = new byte[width * length * 4];
         Parallel.For(0, length, y =>
         {
             var worldZ = ((y + 0.5f) / length * StreetLength) + VilleLayout.StreetStart;
@@ -144,29 +105,16 @@ internal static class VilleMaterialBake
             {
                 var worldX = ((x + 0.5f) / width * StreetWidth) - (StreetWidth / 2f);
                 var inside = StreetInside(worldX, worldZ, row, out var patchAge, out var patchEdge);
-                raw[(y * width) + x] = StreetHollow(worldX, worldZ, inside);
                 var o = ((y * width) + x) * 4;
+                pixels[o] = MathF.Abs(worldX) > VilleLayout.RoadHalfWidth
+                    ? (byte)((int)VilleGroundShape.StateAt(worldX, worldZ) * VilleGroundShape.StateStep)
+                    : ToByte(StreetClouds(worldX, worldZ));
                 pixels[o + 1] = ToByte(1f - (patchEdge / CrackRange));
                 pixels[o + 2] = ToByte(inside ? 0.3f + (0.7f * patchAge) : 0f);
                 pixels[o + 3] = ToByte(StreetWear(worldX, worldZ));
             }
         });
 
-        Equalize(raw, width, length, pixels);
-
-        // Trottoir : le creux n'y sert à personne ; à sa place, l'état de la dalle, le même sur toute sa surface.
-        Parallel.For(0, length, y =>
-        {
-            var worldZ = ((y + 0.5f) / length * StreetLength) + VilleLayout.StreetStart;
-            for (var x = 0; x < width; x++)
-            {
-                var worldX = ((x + 0.5f) / width * StreetWidth) - (StreetWidth / 2f);
-                if (MathF.Abs(worldX) > VilleLayout.RoadHalfWidth)
-                {
-                    pixels[((y * width) + x) * 4] = (byte)((int)VilleGroundShape.StateAt(worldX, worldZ) * VilleGroundShape.StateStep);
-                }
-            }
-        });
         return pixels;
     }
 
@@ -247,24 +195,16 @@ internal static class VilleMaterialBake
         return inside;
     }
 
-    /// <summary>Hauteur du sol, avant le classement : bombé, ornières, ondulations, de quoi faire de vraies flaques et non des taches rondes.</summary>
-    private static float StreetHollow(float x, float z, bool patched)
+    /// <summary>
+    /// Nuages de 90 à 15 cm, jamais deux fois les mêmes. Le film d'eau les suit : avec un carreau répété tous les mètres, le regard rasant
+    /// en faisait des rangées régulières dans les reflets lointains. Chaque taille est tournée à sa façon : ses cases ne s'alignent pas.
+    /// </summary>
+    private static float StreetClouds(float x, float z)
     {
-        var distance = MathF.Abs(x);
-        var large = (Noise(x, z, 0.09f, 51u) * 0.55f) + (Noise(x, z, 0.19f, 52u) * 0.45f);
-        var medium = Noise(x, z, 0.5f, 53u);
-        var small = (Noise(x, z, 1.7f, 54u) * 0.65f) + (Noise(x, z, 5.5f, 55u) * 0.35f);
-        var relief = ((large - 0.5f) * 1.35f) + ((medium - 0.5f) * 0.5f) + ((small - 0.5f) * 0.24f);
-        if (distance >= VilleLayout.RoadHalfWidth)
-        {
-            return relief + 0.25f;
-        }
-
-        var crown = distance / VilleLayout.RoadHalfWidth;
-        var gutter = SmoothStep(3.5f, 4.45f, distance);
-        var rutDepth = 0.4f + (0.6f * Noise(x, z, 0.04f, 56u));
-        var ruts = (Bump(distance, 1.35f, 0.34f) + Bump(distance, 3.15f, 0.34f)) * rutDepth;
-        return relief + (crown * crown * -0.25f) - (gutter * 0.42f) - (ruts * 0.3f) + (patched ? 0.06f : 0f);
+        var sum = (VilleCpuNoise.Value((x * 0.88f) - (z * 0.66f), (x * 0.66f) + (z * 0.88f), 51u) * 0.48f)
+            + (VilleCpuNoise.Value((x * 1.1f) + (z * 2.5f), (z * 1.1f) - (x * 2.5f), 52u) * 0.32f)
+            + (VilleCpuNoise.Value((x * 5.9f) - (z * 2.4f), (x * 2.4f) + (z * 5.9f), 53u) * 0.2f);
+        return SmoothStep(0.2f, 0.8f, sum);
     }
 
     /// <summary>Usure : sombre sur les voies (gouttes d'huile, pneus), clair et sale vers les bordures.</summary>
@@ -291,54 +231,21 @@ internal static class VilleMaterialBake
             patches[i] = new VilleMaterialPatch(x, x + width, z, z + length, random.NextSingle(), trench);
         }
 
-        return patches;
-    }
-
-    /// <summary>Remplace les hauteurs par leur rang parmi celles de la chaussée : voir <see cref="Street"/>.</summary>
-    private static void Equalize(float[] raw, int width, int length, byte[] pixels)
-    {
-        const int Bins = 4096;
-        var low = float.MaxValue;
-        var high = float.MinValue;
-        var firstRoad = (int)((StreetWidth / 2f - VilleLayout.RoadHalfWidth) / StreetWidth * width);
-        var lastRoad = width - firstRoad;
-        for (var y = 0; y < length; y++)
-        {
-            for (var x = firstRoad; x < lastRoad; x++)
-            {
-                low = MathF.Min(low, raw[(y * width) + x]);
-                high = MathF.Max(high, raw[(y * width) + x]);
-            }
-        }
-
-        var histogram = new long[Bins];
-        var span = MathF.Max(high - low, 1e-5f);
-        var total = 0L;
-        for (var y = 0; y < length; y++)
-        {
-            for (var x = firstRoad; x < lastRoad; x++)
-            {
-                histogram[Math.Clamp((int)((raw[(y * width) + x] - low) / span * Bins), 0, Bins - 1)]++;
-                total++;
-            }
-        }
-
-        var rank = new float[Bins];
-        var sum = 0L;
-        for (var i = 0; i < Bins; i++)
-        {
-            sum += histogram[i];
-            rank[i] = sum / (float)total;
-        }
-
-        Parallel.For(0, length, y =>
-        {
-            for (var x = 0; x < width; x++)
-            {
-                var bin = Math.Clamp((int)((raw[(y * width) + x] - low) / span * Bins), 0, Bins - 1);
-                pixels[((y * width) + x) * 4] = ToByte(rank[bin]);
-            }
-        });
+        // Ceux que la caméra regarde de près, posés à la main : des branchements qui coupent la rue, une longue tranchée, des reprises.
+        return
+        [
+            .. patches,
+            new VilleMaterialPatch(0.7f, 1.6f, 15.5f, 40.8f, 0.45f, true),
+            new VilleMaterialPatch(-4.1f, 4.1f, 28.4f, 29.3f, 0.2f, true),
+            new VilleMaterialPatch(-4.0f, -2.3f, 22.2f, 26.4f, 0.12f, false),
+            new VilleMaterialPatch(-3.9f, -1.7f, 34.2f, 37.6f, 0.65f, false),
+            new VilleMaterialPatch(-4.1f, 4.1f, 66.2f, 67.0f, 0.55f, true),
+            new VilleMaterialPatch(-1.6f, 1.2f, 87.6f, 92.8f, 0.1f, false),
+            new VilleMaterialPatch(-4.1f, 4.1f, 96.1f, 97.1f, 0.35f, true),
+            new VilleMaterialPatch(-2.6f, -1.6f, 99.5f, 129.0f, 0.5f, true),
+            new VilleMaterialPatch(0.4f, 2.4f, 108.2f, 113.0f, 0.16f, false),
+            new VilleMaterialPatch(1.3f, 4.0f, 119.6f, 125.4f, 0.4f, false),
+        ];
     }
 
     /// <summary>Assemble une image : normale d'après la hauteur (en mètres, donc la vraie pente), hauteur, et une valeur libre.</summary>

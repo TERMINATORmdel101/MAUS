@@ -59,9 +59,9 @@ VilleMaterial MatSidewalk(float3 world, float time, float warmth)
     float3 r2 = Hash33(float3(id, 12.0));
     int state = GroundSlabState(id);
     float4 plan = MatStreetAt(p);
-    float large = MatConcreteAt(p / 19.0 + 0.4, 1.0 / 19.0).a;
-    float blotch = MatConcreteAt(p * float2(0.83, 0.61) + 0.17, 0.83).a;
-    float torn = MatConcreteAt(p / 0.31 + 0.71, 1.0 / 0.31).a;
+    float large = GroundNoise(p, 19.0, hit.Long);
+    float blotch = GroundNoise(p + (large - 0.5) * 3.0, 1.43, hit.Long);
+    float torn = GroundNoise(p, 0.41, hit.Long);
     float near = saturate(1.6 - hit.Pixel / 0.014);
 
     float2 toEdge = min(f, 1.0 - f) * MatSlabSize;
@@ -137,7 +137,7 @@ VilleMaterial MatSidewalk(float3 world, float time, float warmth)
     float sand = filled ? 1.0 - hole : GroundSand(hit.Dirt, grain.Height * (1.0 - hole) * (1.0 - joint));
     float moss = smoothstep(0.12, 0.45, -hit.Dirt * (0.55 + torn)) * (1.0 - hole);
     albedo = lerp(albedo, float3(0.17, 0.138, 0.096) * lerp(0.7, 1.2, torn) * lerp(0.75, 1.2, grain.Height), sand * 0.86);
-    albedo = lerp(albedo, float3(0.03, 0.046, 0.013) * lerp(0.6, 1.5, torn), moss * 0.92);
+    albedo = lerp(albedo, float3(0.02, 0.03, 0.01) * lerp(0.6, 1.5, torn), moss * 0.92);
 
     VilleMaterial m;
     m.Albedo = albedo;
@@ -145,7 +145,9 @@ VilleMaterial MatSidewalk(float3 world, float time, float warmth)
     m.Metallic = 0.0;
     m.Emissive = 0.0;
     m.Wet = 0.0;
-    float2 tilt = grain.Tilt * lerp(0.9, 0.4, max(sand * 0.7, soaked * (1.0 - smoothstep(0.35, 0.7, grain.Height)) * whole));
+    // Au loin, les creux et bosses de la photo hachaient le reflet en lignes : une dalle est plate, son reflet y redevient calme.
+    float calm = saturate(1.6 - hit.Long / 0.05);
+    float2 tilt = grain.Tilt * lerp(0.75, 0.35, max(sand * 0.7, soaked * (1.0 - smoothstep(0.35, 0.7, grain.Height)) * whole)) * lerp(0.35, 1.0, calm) * (plug ? 0.55 : 1.0);
     tilt += (float2(torn, chip) - 0.5) * 0.7 * moss * near;
     m.Normal = normalize(float3(tilt.x + hit.Slope.x, 1.0, tilt.y + hit.Slope.y));
     float cavity = saturate(hit.Depth / 0.05);
@@ -158,11 +160,13 @@ VilleMaterial MatSidewalk(float3 world, float time, float warmth)
     float flood = max(PuddleAmount(depth), pool);
     float shore = max(smoothstep(0.0, 0.0003, depth), smoothstep(-0.0035, 0.0, held) * standing);
 
-    float film = 0.31 + (large - 0.5) * 0.14 + (torn - 0.5) * 0.08 - 0.07 * stain + 0.09 * sand + 0.12 * moss + (grain.Height - 0.5) * 0.18 * near;
+    float film = 0.31 + (large - 0.5) * 0.14 + (torn - 0.5) * 0.08 + (plan.a - 0.5) * 0.12 + 0.04 * (1.0 - calm);
+    film += (grain.Height - 0.5) * 0.18 * near - 0.07 * stain + 0.09 * sand + 0.12 * moss + (plug ? 0.05 : 0.0);
     film = lerp(clamp(film, 0.18, 0.52), 0.14, shore);
     MatDampen(m, saturate(0.86 + 0.14 * shore) * soaked, 0.85, film);
     m.Albedo *= lerp(1.0, 0.74, shore * (1.0 - flood));
-    float strength = 0.44 + (large - 0.5) * 0.24 + (r2.z - 0.5) * 0.18 + 0.38 * shore + 0.14 * stain - 0.2 * sand - 0.3 * moss - (fresh ? 0.12 : 0.0);
+    float strength = 0.44 + (large - 0.5) * 0.24 + (r2.z - 0.5) * 0.18 - (plan.a - 0.5) * 0.2 + 0.38 * shore + 0.14 * stain;
+    strength -= 0.2 * sand + 0.3 * moss + (fresh ? 0.12 : 0.0);
     strength -= smoothstep(0.5, 0.9, grain.Height) * 0.2 * near;
     m.Wet = wet * saturate(strength) * (1.0 - 0.7 * max(joint, crack)) * (1.0 - 0.6 * hole * cavity) * (1.0 - 0.7 * wall);
 
@@ -173,6 +177,7 @@ VilleMaterial MatSidewalk(float3 world, float time, float warmth)
     {
         m.Albedo = lerp(m.Albedo, GroundMurk(m.Albedo, max(held, 0.0) + max(depth, 0.0)), flood);
         water = MatWaterNormal(p, world, time, max(depth, held), grad, waterRoughness);
+        water = normalize(lerp(water, float3(0.0, 1.0, 0.0), 0.5 * pool));
     }
 
     MatFlood(m, flood, water);
