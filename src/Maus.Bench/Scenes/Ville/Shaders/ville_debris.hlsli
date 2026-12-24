@@ -672,12 +672,16 @@ VilleMaterial DebrisMaterial(KitPixel p)
 
     int known = clamp(material - DEBRIS_FIRST, 0, DEBRIS_LAST - DEBRIS_FIRST);
     DebrisRelief r = (DebrisRelief)0;
+    DebrisPoint fold = s;
     [loop]
     for (int i = 0; i < (Light ? 1 : 3); i++)
     {
         if (DebrisFoldForce[known][i] > 0.0)
         {
-            DebrisFold(r, s, DebrisFoldSize[known][i], DebrisFoldForce[known][i], i * 2.0);
+            DebrisFold(r, fold, DebrisFoldSize[known][i], DebrisFoldForce[known][i], i * 2.0);
+
+            // Un sac de caisse est froissé serré : ses petits plis suivent les grands, sinon leurs cases s'alignent en quadrillage.
+            fold.Local = s.Local + r.Slope * (material == DEBRIS_BAG ? 1.2 * DebrisFoldSize[known][i] : 0.0);
         }
     }
 

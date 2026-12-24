@@ -955,7 +955,7 @@ internal static class VilleDebrisMeshes
         float Outline(float a) => 0.74f + (0.5f * Noise(new Vector3(MathF.Cos(a) * 1.3f, MathF.Sin(a) * 1.3f, 6f), noise));
 
         var surface = new DebrisSurface();
-        surface.Grid(Pick(detail, 28, 12, 5), Pick(detail, 20, 9, 4), VilleDebrisMat.Bag, (s, t) =>
+        surface.Grid(Pick(detail, 26, 12, 5), Pick(detail, 17, 9, 4), VilleDebrisMat.Bag, (s, t) =>
         {
             // Du carré à l'ovale : un contour mou, sans coin.
             var q = new Vector2((2f * s) - 1f, (2f * t) - 1f);

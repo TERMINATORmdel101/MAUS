@@ -225,13 +225,14 @@ public class VilleDebrisTests
     [Fact]
     public void Every_shape_is_real_up_close_and_simple_from_afar()
     {
-        // Trois sommets par triangle au plus : jusqu'à deux mille triangles environ, vus de deux à cinq mètres. Toute la rue vue de loin pèse dix
-        // fois moins, et aucune forme ne garde de loin son maillage de près.
+        // Trois sommets par triangle au plus : deux mille triangles au plus pour un objet vu de deux à cinq mètres, un peu plus pour un tas de
+        // feuilles ou de gravier, qui en compte plusieurs. Toute la rue vue de loin pèse dix fois moins, et aucune forme ne garde de loin son
+        // maillage de près.
         var litter = Of(false);
         foreach (var piece in litter.Pieces.DistinctBy(piece => (piece.Solid, piece.Kind)))
         {
             var counts = Enumerable.Range(0, 3).Select(level => litter.Count(piece, level)).ToArray();
-            Assert.InRange(counts[0], 60, 7800);
+            Assert.InRange(counts[0], 60, piece.Solid ? 6000 : 7800);
             Assert.True(counts[1] < counts[0] && counts[2] <= counts[1] && counts[2] * 2 < counts[0], $"{piece.Shape} : {string.Join(", ", counts)} sommets");
         }
 
