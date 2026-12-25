@@ -572,11 +572,11 @@ internal sealed class VilleAlleyBuilder
             }
         }
 
-        // Fûts vides du bar, à droite de sa porte.
+        // Fûts vides du bar, à droite de sa porte : de la vieille tôle peinte, écaillée et rouillée.
         var keg = _kit.Kind(_kit.Mesh(b => VilleAlleyMeshes.Keg(b, true)), _kit.Mesh(b => VilleAlleyMeshes.Keg(b, false)), -1, casts: true);
         foreach (var (x, y, z) in new[] { (30.68f, 0f, ZMax - 0.28f), (30.26f, 0f, ZMax - 0.25f), (30.66f, 0.56f, ZMax - 0.3f), (30.7f, 0f, ZMax - 0.71f) })
         {
-            _kit.Add(keg, _groups[2], VilleInstance.Place(new Vector3(x, y, z), Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, DarkIron, new Vector4(0.42f, 0.42f, 0.41f, 3.5f), new Vector4(x * 11f, VilleMat.Trim, 0f, 0f)));
+            _kit.Add(keg, _groups[2], VilleInstance.Place(new Vector3(x, y, z), Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, DarkIron, new Vector4(0.2f, 0.21f, 0.215f, 0.8f), new Vector4(x * 11f, VilleMat.Trim, 0f, 0f)));
         }
 
         Clutter.Add((new Vector3(30.04f, 0f, ZMax - 0.92f), new Vector3(30.92f, 1.1f, ZMax - 0.05f)));
