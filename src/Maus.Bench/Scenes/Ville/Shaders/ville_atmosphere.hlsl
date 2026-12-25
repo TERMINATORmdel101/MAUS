@@ -716,7 +716,9 @@ float2 PlumeSteam(Plume plume, float3 p, float close)
             float2 fine = float2(TileNoise(q * 2.3 + float3(1.9, 6.2, 3.7)), TileNoise(q * 5.1 + float3(8.9, 2.2, 0.7)));
             float fold = sin((wide * 0.55 + fine.x * 0.3 + fine.y * 0.15) * (PI / 0.35));
             fold *= fold;
-            body += smoothstep(0.0, 0.55, n + 0.25 * fine.x + 0.1 * fine.y) * (1.0 + 2.0 * fold * fold) * inmost;
+            // Elle s'éclaircit bien avant la limite du panache, qui se verrait de si près comme une coupe droite.
+            float core = inmost * (1.0 - smoothstep(0.7, 2.1, r2));
+            body += smoothstep(0.0, 0.55, n + 0.25 * fine.x + 0.1 * fine.y) * (1.0 + 2.0 * fold * fold) * core;
             relief += (wide - TileNoise(q + float3(5.3, 1.7, 2.9) + plume.Key.xyz * 0.5)) * inmost;
         }
     }
