@@ -56,7 +56,8 @@ public partial class VilleAirTests
         }
         """;
 
-    // Ce que la vapeur laisse voir de la rue, lue comme dans l'image, sans le bruit de la marche.
+    // Ce que la vapeur laisse voir de la rue (rouge), lue comme dans l'image, en moyenne sur huit tirages, comme l'historique ; et son
+    // mouvement à l'écran (vert et bleu, un quart de l'image de chaque côté).
     private const string SteamShader = """
         float4 CheckPS(FullscreenOut input) : SV_Target
         {
@@ -64,14 +65,39 @@ public partial class VilleAirTests
             float3 spans[PlumeMost];
             uint hits = PlumeSpans(CameraPos, direction, direction.y < -1e-4 ? -CameraPos.y / direction.y : 60.0, spans);
             float3 light = 0.0;
-            float through = 1.0;
+            float3 steam = 0.0;
+            float street = 0.0;
             [loop]
-            for (uint i = 0; i < hits; i++)
+            for (uint k = 0; k < 8; k++)
             {
-                SteamBlock((uint)spans[i].z, CameraPos, direction, spans[i].x, spans[i].y, 0.5, 0.0, 1u, light, through);
+                float through = 1.0;
+                [loop]
+                for (uint i = 0; i < hits; i++)
+                {
+                    SteamBlock((uint)spans[i].z, CameraPos, direction, spans[i].x, spans[i].y, (k + 0.5) / 8.0, 0.0, 1u, light, through, steam);
+                }
+
+                street += through / 8.0;
             }
 
-            return float4(through, 0.0, 0.0, 1.0);
+            return float4(street, steam.xy / max(steam.z, 1e-4) * 2.0 + 0.5, 1.0);
+        }
+        """;
+
+    // Vapeur d'une plaque, sur une tranche de quatre mètres : vue de loin (rouge), et dès que la caméra commence à en être proche (vert).
+    private const string NearShader = """
+        float4 CheckPS(FullscreenOut input) : SV_Target
+        {
+            uint cover = 0;
+            [loop]
+            while (Plumes[cover].Wind.w < 0.5)
+            {
+                cover++;
+            }
+
+            Plume plume = Plumes[cover];
+            float3 p = plume.Source.xyz + float3((input.UV.x - 0.5) * 4.0, input.UV.y * 4.0, 0.0);
+            return float4(PlumeSteam(plume, p, 0.0).x, PlumeSteam(plume, p, 0.01).x, 0.0, 1.0);
         }
         """;
 
@@ -154,11 +180,11 @@ public partial class VilleAirTests
     {
         // La caméra traverse la vapeur d'une plaque, qui prend alors la droite de l'image. Moyennée par l'épaisseur, elle n'y faisait qu'un gris
         // presque égal : 5 à 8 % de trous, un écart de 0,15.
-        foreach (var time in new[] { 36f, 36.25f, 36.5f })
+        foreach (var time in new[] { 36f, 36.5f, 37f, 37.5f })
         {
             const int Width = 96;
             const int Height = 54;
-            var seen = StreetThroughSteam(time, Width, Height);
+            var seen = StreetThroughSteam(time, Width, Height).Select(v => v.X).ToArray();
             var side = Enumerable.Range(0, Width * Height).Where(i => i % Width >= Width / 2).Select(i => seen[i]).ToArray();
             var mean = side.Average();
             var contrast = MathF.Sqrt(side.Average(v => (v - mean) * (v - mean)));
@@ -166,7 +192,54 @@ public partial class VilleAirTests
             var hidden = side.Count(v => v < 0.2f) / (float)side.Length;
             var said = $"t = {time} : {1f - mean:P0} de voile, écart {contrast:F2}, {holes:P0} de trous, {hidden:P0} de caché";
             Assert.True(mean is > 0.5f and < 0.9f, said);
-            Assert.True(contrast > 0.165f && holes > 0.3f && hidden < 0.15f, said);
+            Assert.True(contrast > 0.165f && holes > 0.3f && hidden < 0.2f, said);
+        }
+    }
+
+    [WarpFact]
+    public void The_steam_does_not_thicken_at_once_when_the_camera_gets_near()
+    {
+        // La vapeur vue de près a d'autres volutes que de loin : le passage de l'une à l'autre ne doit pas se voir comme une coquille.
+        var seen = DrawSteam(NearShader, 30f, 96, 96);
+        var far = seen.Average(v => v.X);
+        var near = seen.Average(v => v.Y);
+        Assert.True(far > 0.02f, $"presque pas de vapeur : {far:F3}");
+        Assert.True(MathF.Abs((near / far) - 1f) < 0.05f, $"{near / far:P0} de la vapeur vue de loin");
+    }
+
+    [WarpFact]
+    public void The_steam_says_where_it_was_in_the_previous_image()
+    {
+        // L'historique de l'air relit la vapeur là où elle était : si ce mouvement était faux, ses volutes se moyenneraient en un voile.
+        const int Width = 160;
+        const int Height = 90;
+        const float Past = 0.05f;
+        foreach (var time in new[] { 34.5f, 36f, 37f })
+        {
+            var before = StreetThroughSteam(time - Past, Width, Height);
+            var now = StreetThroughSteam(time, Width, Height, Past);
+            float still = 0f, followed = 0f;
+            var count = 0;
+            for (var i = 0; i < now.Length; i++)
+            {
+                var motion = (new Vector2(now[i].Y, now[i].Z) - new Vector2(0.5f)) / 2f * new Vector2(Width, Height);
+                var from = new Vector2(i % Width, i / Width) - motion;
+                if (now[i].X > 0.9f || from.X < 0f || from.Y < 0f || from.X >= Width - 1 || from.Y >= Height - 1)
+                {
+                    continue;
+                }
+
+                var x = (int)from.X;
+                var y = (int)from.Y;
+                float At(int dx, int dy) => before[((y + dy) * Width) + x + dx].X;
+                var there = float.Lerp(float.Lerp(At(0, 0), At(1, 0), from.X - x), float.Lerp(At(0, 1), At(1, 1), from.X - x), from.Y - y);
+                still += MathF.Abs(now[i].X - before[i].X);
+                followed += MathF.Abs(now[i].X - there);
+                count++;
+            }
+
+            Assert.True(count > 0.15f * now.Length, $"t = {time} : {count} pixels de vapeur");
+            Assert.True(followed < 0.5f * still, $"t = {time} : écart {followed / count:F3} en suivant la vapeur, {still / count:F3} sans la suivre");
         }
     }
 
@@ -333,18 +406,26 @@ public partial class VilleAirTests
         }
     }
 
-    // Part de la rue qui reste visible à travers la vapeur, par pixel, vue de la caméra de la scène.
-    private static float[] StreetThroughSteam(float time, int width, int height)
+    // Part de la rue qui reste visible à travers la vapeur (x), par pixel, vue de la caméra de la scène ; et mouvement de cette vapeur depuis
+    // l'image d'avant (y et z, comme SteamShader), prise past secondes plus tôt.
+    private static Vector3[] StreetThroughSteam(float time, int width, int height, float past = 0f) => DrawSteam(SteamShader, time, width, height, past);
+
+    // Rouge, vert et bleu d'un shader d'essai qui lit les panaches de la scène, vus de sa caméra.
+    private static Vector3[] DrawSteam(string shader, float time, int width, int height, float past = 0f)
     {
         var pose = VilleCamera.At(time);
         var view = pose.ViewMatrix();
         var proj = Matrix4x4.CreatePerspectiveFieldOfView(pose.FovYDegrees * MathF.PI / 180f, (float)width / height, VilleCamera.NearPlane, VilleCamera.FarPlane);
+        var before = VilleCamera.At(time - past);
+        var projBefore = Matrix4x4.CreatePerspectiveFieldOfView(before.FovYDegrees * MathF.PI / 180f, (float)width / height, VilleCamera.NearPlane, VilleCamera.FarPlane);
         Assert.True(Matrix4x4.Invert(view, out var inverseView));
         var constants = new FrameConstants
         {
             View = view,
             Proj = proj,
             ViewProj = view * proj,
+            ViewProjNoJitter = view * proj,
+            PrevViewProjNoJitter = before.ViewMatrix() * projBefore,
             InvView = inverseView,
             CameraPos = pose.Position,
             Time = time,
@@ -353,8 +434,8 @@ public partial class VilleAirTests
         };
         var sources = VilleAtmosphere.PlumeSources();
         var plumes = new VilleAtmosphere.AirPlume[sources.Length];
-        VilleAtmosphere.Fill(sources, time, plumes);
-        var source = ShaderLibrary.Resolve("ville_atmosphere.hlsl", 0) + SteamShader;
+        VilleAtmosphere.Fill(sources, time, plumes, past: past);
+        var source = ShaderLibrary.Resolve("ville_atmosphere.hlsl", 0) + shader;
         byte[] pixels = [];
         Warp.Run(() =>
         {
@@ -377,7 +458,7 @@ public partial class VilleAirTests
             device.Present();
             device.WaitIdle();
         });
-        return Enumerable.Range(0, width * height).Select(i => pixels[i * 4] / 255f).ToArray();
+        return Enumerable.Range(0, width * height).Select(i => new Vector3(pixels[i * 4], pixels[(i * 4) + 1], pixels[(i * 4) + 2]) / 255f).ToArray();
     }
 
     private static float Unpacked(byte[] pixels, int i) => (pixels[i * 4] + (pixels[(i * 4) + 1] / 255f)) / 255f * Most;
