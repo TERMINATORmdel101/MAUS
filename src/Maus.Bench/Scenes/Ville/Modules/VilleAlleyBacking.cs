@@ -16,7 +16,7 @@ internal sealed class VilleAlleyBacking : IDisposable
 
     private readonly VilleKitBatch _kit;
     private readonly IPipeline _opaque;
-    private readonly IPipeline _mirrored;
+    private readonly IPipeline? _mirrored;
 
     public VilleAlleyBacking(VilleLoad load)
     {
@@ -26,7 +26,10 @@ internal sealed class VilleAlleyBacking : IDisposable
         _kit.Build(load.Device, name);
         var vs = load.Shader(shader, "KitVS", "vs_5_0");
         _opaque = load.Device.CreatePipeline(VilleLoad.Opaque(name, vs, load.Shader(shader, "BackingPS", "ps_5_0"), VilleKitBatch.Layout));
-        _mirrored = load.Device.CreatePipeline(VilleLoad.Mirrored(name + ", dans le sol", vs, load.Shader(shader, "BackingMirrorPS", "ps_5_0"), VilleKitBatch.Layout));
+        if (load.Light)
+        {
+            _mirrored = load.Device.CreatePipeline(VilleLoad.Mirrored(name + ", dans le sol", vs, load.Shader(shader, "BackingMirrorPS", "ps_5_0"), VilleKitBatch.Layout));
+        }
     }
 
     internal static VilleKitBatch Build()
@@ -48,9 +51,10 @@ internal sealed class VilleAlleyBacking : IDisposable
         return kit;
     }
 
+    /// <summary>L'image dans le sol (passe 3) n'existe qu'en mode léger : ailleurs, la route ne la demande pas.</summary>
     public void Draw(VilleFrame frame, in FrameConstants camera, VilleKitView view)
     {
-        frame.Commands.SetPipeline(view == VilleKitView.Mirror ? _mirrored : _opaque);
+        frame.Commands.SetPipeline(view == VilleKitView.Mirror ? _mirrored! : _opaque);
         _kit.Draw(frame, camera, view);
     }
 
@@ -58,6 +62,6 @@ internal sealed class VilleAlleyBacking : IDisposable
     {
         _kit.Dispose();
         _opaque.Dispose();
-        _mirrored.Dispose();
+        _mirrored?.Dispose();
     }
 }

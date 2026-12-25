@@ -86,7 +86,7 @@ internal static class VillePropMeshes
         b.RoundedBox(new Vector3(-0.39f, 0.14f, Front + 0.006f), new Vector3(0.19f, 0.36f, Front + 0.014f), 0.006f, 1, VilleMat.VendingCase, new Vector2(50f, 0f));
         b.RoundedBox(new Vector3(-0.12f, 0.33f, Front + 0.012f), new Vector3(-0.08f, 0.345f, Front + 0.024f), 0.004f, 1, VilleMat.VendingCase, Steel);
         b.RoundedBox(new Vector3(0.28f, 0.16f, Front - 0.004f), new Vector3(0.41f, 0.27f, Front + 0.01f), 0.008f, 1, VilleMat.VendingCase, Steel);
-        b.Box(new Vector3(0.295f, 0.175f, Front + 0.01f), new Vector3(0.395f, 0.245f, Front + 0.0105f), VilleMat.Void, BoxOmit.Back);
+        b.Box(new Vector3(0.295f, 0.175f, Front + 0.01f), new Vector3(0.395f, 0.245f, Front + 0.014f), VilleMat.Void, BoxOmit.Back);
     }
 
     // Un échantillon : la rangée du haut tient des bouteilles, celle du milieu de grandes canettes et quelques bouteilles, celle du bas

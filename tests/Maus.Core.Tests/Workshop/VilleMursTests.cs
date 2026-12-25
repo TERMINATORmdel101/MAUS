@@ -322,6 +322,7 @@ public class VilleMursTests
         Assert.Equal(VilleProps.Face.Hours, VilleMateriauxTests.Constant(props, "PaintHours"));
         Assert.Equal(VilleProps.Face.Menu, VilleMateriauxTests.Constant(props, "PaintMenu"));
         Assert.Equal(VilleProps.Face.Guard, VilleMateriauxTests.Constant(props, "PaintGuard"));
+        Assert.Equal(VilleProps.Face.Manhole, VilleMateriauxTests.Constant(props, "IronManhole"));
     }
 
     [Theory]

@@ -154,6 +154,9 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
         public const float Hours = 2f;
         public const float Menu = 3f;
         public const float Guard = 4f;
+
+        /// <summary>Tampon d'égout, sur la matière Trim. Params.x et Params.w : son centre.</summary>
+        public const float Manhole = 9f;
     }
 
     private sealed class Builder(VilleKitBatch kit, VilleLayout layout, bool light)
@@ -183,15 +186,15 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
             var box = kit.Mesh(b => b.Box(new Vector3(-0.5f), new Vector3(0.5f), VilleMat.Own));
             _box = kit.Kind(box, box, box);
             _lamp = kit.Kind(kit.Mesh(b => LampMesh(b, true)), kit.Mesh(b => LampMesh(b, false)), kit.Mesh(b => LampMesh(b, false)), casts: true);
-            _manhole = kit.Kind(kit.Mesh(b => ManholeMesh(b, true)), kit.Mesh(b => ManholeMesh(b, false)), -1);
+            _manhole = kit.Kind(kit.Mesh(b => ManholeMesh(b, 40)), kit.Mesh(b => ManholeMesh(b, 20)), -1);
             _drain = kit.Kind(kit.Mesh(b => DrainMesh(b, true)), kit.Mesh(b => DrainMesh(b, false)), -1);
             _cover = kit.Kind(kit.Mesh(CoverMesh), -1, -1);
             _bollard = kit.Kind(kit.Mesh(b => BollardMesh(b, 12)), kit.Mesh(b => BollardMesh(b, 6)), -1, casts: true);
             _disc = kit.Kind(kit.Mesh(b =>
             {
-                b.Disc(new Vector3(0f, 0f, 0.004f), Vector3.UnitZ, 0.5f, 24, VilleMat.Own);
-                b.Disc(Vector3.Zero, -Vector3.UnitZ, 0.5f, 24, VilleMat.Galvanized);
-            }), kit.Mesh(b => b.Disc(new Vector3(0f, 0f, 0.004f), Vector3.UnitZ, 0.5f, 14, VilleMat.Own)), -1);
+                b.Disc(new Vector3(0f, 0f, 0.004f), Vector3.UnitZ, 0.5f, 48, VilleMat.Own);
+                b.Disc(Vector3.Zero, -Vector3.UnitZ, 0.5f, 48, VilleMat.Galvanized);
+            }), kit.Mesh(b => b.Disc(new Vector3(0f, 0f, 0.004f), Vector3.UnitZ, 0.5f, 20, VilleMat.Own)), -1);
             _signal = kit.Kind(kit.Mesh(SignalMesh), kit.Mesh(SignalMesh), -1, casts: true);
             _signPost = kit.Kind(kit.Mesh(b => SignPostMesh(b, true)), kit.Mesh(b => SignPostMesh(b, false)), -1, casts: true);
             _mast = kit.Kind(kit.Mesh(b => MastMesh(b, true)), kit.Mesh(b => MastMesh(b, false)), -1, casts: true);
@@ -303,8 +306,9 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
                 switch (piece.Kind)
                 {
                     case VilleGroundKind.Manhole:
+                        // Params.x et w : le centre du tampon, dont le shader dessine les couronnes (ManholeCover).
                         var axisX = new Vector3(MathF.Cos(piece.Turn), 0f, MathF.Sin(piece.Turn));
-                        kit.Add(_manhole, Group(z), VilleInstance.Place(piece.At, axisX, Vector3.UnitY, Vector3.Cross(axisX, Vector3.UnitY), default, CastIron, iron with { X = z }));
+                        kit.Add(_manhole, Group(z), VilleInstance.Place(piece.At, axisX, Vector3.UnitY, Vector3.Cross(axisX, Vector3.UnitY), default, CastIron, new Vector4(z, VilleMat.Trim, Face.Manhole, piece.At.X)));
                         break;
                     case VilleGroundKind.Drain:
                         var (x, zAxis) = TowardRoad(piece.Side);
@@ -938,29 +942,13 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
             b.Quad(new Vector3(1.1f, 6.195f, -0.14f), new Vector3(1.72f, 6.195f, -0.14f), new Vector3(1.72f, 6.195f, 0.14f), new Vector3(1.1f, 6.195f, 0.14f), -Vector3.UnitY, VilleMat.Emissive);
         }
 
-        // Plaque d'égout de 72 cm, à fleur de la chaussée : son bord dépasse à peine, son motif de deux millimètres de plus. Vue de loin et en
-        // rasant, ces deux millimètres en font plus de quarante le long du regard : la profondeur les sépare toujours.
-        private static void ManholeMesh(VilleMeshBuilder b, bool near)
+        // Plaque d'égout de 78 cm avec son cadre, à fleur de la chaussée : un disque plat, haut de deux millimètres et demi. Cadre, joint et plots
+        // sont dessinés par le shader (ManholeCover, ville_props.hlsl) : en volume, ils n'étaient plus rien à quelques mètres.
+        private static void ManholeMesh(VilleMeshBuilder b, int sides)
         {
             const float top = 0.0025f;
-            const float raised = 0.0045f;
-            var sides = near ? 28 : 12;
-            b.Tube(Vector3.Zero, new Vector3(0f, top, 0f), 0.36f, 0.36f, sides, VilleMat.Own);
-            b.Disc(new Vector3(0f, top, 0f), Vector3.UnitY, 0.36f, sides, VilleMat.Own);
-            if (!near)
-            {
-                return;
-            }
-
-            b.Ring(new Vector3(0f, raised, 0f), Vector3.UnitY, 0.3f, 0.015f, sides, VilleMat.Own);
-            b.Ring(new Vector3(0f, raised, 0f), Vector3.UnitY, 0.17f, 0.012f, 20, VilleMat.Own);
-            for (var k = 0; k < 8; k++)
-            {
-                var a = MathF.Tau * k / 8f;
-                var d = new Vector3(MathF.Cos(a), 0f, MathF.Sin(a));
-                var n = new Vector3(-d.Z, 0f, d.X) * 0.012f;
-                b.Box(Vector3.Min((d * 0.18f) - n, (d * 0.29f) + n) + new Vector3(0f, top, 0f), Vector3.Max((d * 0.18f) - n, (d * 0.29f) + n) + new Vector3(0f, raised, 0f), VilleMat.Own, BoxOmit.Bottom);
-            }
+            b.Tube(Vector3.Zero, new Vector3(0f, top, 0f), 0.39f, 0.39f, sides, VilleMat.Own);
+            b.Disc(new Vector3(0f, top, 0f), Vector3.UnitY, 0.39f, sides, VilleMat.Own);
         }
 
         // Avaloir contre la bordure : grille de 90 x 36 cm sur un trou noir. X vers la chaussée, z le long du caniveau.

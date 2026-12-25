@@ -24,6 +24,9 @@ static const float PaintHours = 2.0;
 static const float PaintMenu = 3.0;
 static const float PaintGuard = 4.0;    // gaine jaune et noire au pied d'un poteau
 
+// Même nombre, sur la matière Trim : un tampon d'égout (VilleProps.Face.Manhole). Les cerclages d'une lanterne, en Trim aussi, portent 1.
+static const float IronManhole = 9.0;
+
 // Ce qu'un panneau garde toujours de son encre, sous la crasse et la pluie : illisible, il n'avertirait plus personne.
 static const float SignKept = 0.6;
 
@@ -633,6 +636,61 @@ VilleMaterial VendingGlass(KitPixel p)
     return m;
 }
 
+#ifndef MAUS_RAYS
+// Un tampon d'égout et son cadre, dessinés sur un disque plat de 78 cm (VilleProps.ManholeMesh) : le cadre scellé au ras de la chaussée, le
+// joint noir par où sort la vapeur, un anneau lisse, puis des couronnes de plots. Même fonte que les plaques peintes sur le sol
+// (MatCastIron) : les pneus polissent les plots, la rouille et la terre restent entre eux. Son centre est en (Extra.y, Seed).
+VilleMaterial ManholeCover(KitPixel p)
+{
+    const float joint = 0.342;
+    const float row = 0.043;
+    const float rows = 7.0;
+    float2 d = p.World.xz - float2(p.Extra.y, p.Seed);
+    float r = max(length(d), 1e-3);
+    float2 away = d / r;
+    // Largeur du pixel le long du rayon, puis en travers : vu en rasant, l'une vaut dix fois l'autre.
+    float4 g = MatGrad(p.World.xz);
+    float2 pixel = max(float2(abs(dot(g.xy, away)) + abs(dot(g.zw, away)), abs(g.x * away.y - g.y * away.x) + abs(g.z * away.y - g.w * away.x)), 3e-4);
+
+    // Chaque couronne a son nombre de plots, d'environ 7 cm, décalés d'un demi d'une couronne à l'autre ; au milieu, un rond plein.
+    float ring = floor(r / row);
+    float around = TAU * (ring + 0.5) * row;
+    float count = max(floor(around / 0.07 + 0.5), 1.0);
+    float2 size = float2(row, around / count);
+    float2 at = float2(r / row, (atan2(d.y, d.x) / TAU + 0.5) * count + 0.5 * ring);
+    float2 seen = saturate(1.5 - 2.0 * pixel / size);
+    // Les arêtes sont mangées : aucune rainure n'a la même largeur d'un bout à l'autre.
+    float cloud = MatConcreteGrad(p.World.xz / 0.7, g, 1.0 / 0.7).a;
+    float fine = MatConcreteGrad(p.World.xz / 0.17, g, 1.0 / 0.17).a;
+    float2 studs = lerp(1.0 - 0.012 / size, saturate(((0.5 - abs(frac(at) - 0.5)) * size - 0.006 - (fine - 0.5) * 0.009) / pixel + 0.5), seen);
+    float raised = studs.x * (ring < 0.5 ? 1.0 : studs.y);
+    float plain = saturate((r - rows * row) / pixel.x + 0.5);
+    raised = lerp(raised, 0.75, plain);
+
+    // Deux trous de levage, face à face.
+    float turn = p.Seed * 1.7;
+    float2 axis = float2(cos(turn), sin(turn));
+    float2 lift = float2(abs(dot(d, axis)) - 0.258, dot(d, float2(-axis.y, axis.x)));
+    float blur = max(pixel.x, pixel.y);
+    float hole = saturate((0.011 - max(abs(lift.x), abs(lift.y) * 0.5)) / blur + 0.5) * min(1.0, 0.022 / blur);
+    hole = max(hole, WallLine(abs(r - joint), 0.0045, pixel.x));
+
+    // Noire partout ; grise seulement où les roues passent.
+    float relief = raised * lerp(0.08, 0.42, smoothstep(0.4, 0.7, cloud * 0.65 + fine * 0.35));
+    // Aucun plot n'est resté tout à fait droit : chacun prend la lumière à son tour.
+    float3 lean = (Hash33(float3(ring, floor(at.y), p.Seed)) - 0.5) * float3(0.1, 0.0, 0.1) * min(seen.x, seen.y) * (1.0 - plain);
+
+    VilleMaterial m = (VilleMaterial)0;
+    MatCastIron(m, 1.0, relief, hole, lean, frac(p.Seed));
+    m.Albedo *= lerp(0.6, 1.2, fine);
+    float rust = lerp(1.0, 0.25, raised) * smoothstep(0.42, 0.64, fine * 0.55 + (1.0 - cloud) * 0.45) * (1.0 - hole);
+    m.Albedo = lerp(m.Albedo, float3(0.075, 0.031, 0.014), rust * 0.75);
+    m.Metallic *= 1.0 - rust;
+    m.Roughness = lerp(m.Roughness, 0.72, rust);
+    return m;
+}
+#endif
+
 VilleMaterial PropMaterial(KitPixel input)
 {
     KitPixel p = input;
@@ -696,6 +754,12 @@ VilleMaterial PropMaterial(KitPixel input)
         menu.Wet = max(menu.Wet, 0.5 * Weather.y);
         return menu;
     }
+#ifndef MAUS_RAYS
+    else if (material == MAT_TRIM && input.Extra.x == IronManhole)
+    {
+        return ManholeCover(input);
+    }
+#endif
 
     VilleMaterial m = KitMaterial(p);
 
