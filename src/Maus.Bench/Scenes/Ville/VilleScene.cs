@@ -60,13 +60,14 @@ internal sealed class VilleScene : BenchScene
             _cpu = StartCpu(context.Light);
         }
 
-        // Ordre d'appel à l'intérieur de chaque passe : lumières, ruelle, reflets, atmosphère ; puis objectif, pluie, film. Tous les modules
-        // de PLAN.md sont là : aucun n'a à toucher ce tableau, la route les trouve d'après les interfaces qu'ils portent.
+        // Ordre d'appel à l'intérieur de chaque passe : lumières, ruelle, reflets, atmosphère ; puis eau au sol, objectif, pluie, film. Tous les
+        // modules de PLAN.md sont là : aucun n'a à toucher ce tableau, la route les trouve d'après les interfaces qu'ils portent.
+        var rain = new VilleRain();
         IVilleModule[] all =
         [
             new VilleStreet(), new VilleBuildings(), new VilleProps(), new VilleDebris(), new VilleSigns(),
             new VilleLighting(), new VilleAlley(), new VilleReflections(), new VilleAtmosphere(),
-            new VilleLensBlur(), new VilleRain(), new VilleLensFilm(),
+            rain.Water, new VilleLensBlur(), rain, new VilleLensFilm(),
         ];
         foreach (var module in all)
         {
