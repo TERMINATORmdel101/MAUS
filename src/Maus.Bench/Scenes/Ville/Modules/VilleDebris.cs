@@ -99,7 +99,7 @@ internal sealed class VilleDebris : IVilleModule, IVilleOpaque, IVilleMirrored, 
         // Ce qui est à plat ne change pas l'image d'ensemble : ses maillages se simplifient plus tôt.
         var flat = new VilleKitBatch(light ? 6f : 13f, light ? 20f : 34f);
         // En mode léger aussi, un sac vu à six mètres garde une silhouette ronde.
-        var solid = new VilleKitBatch(light ? 14f : 16f, light ? 30f : 55f);
+        var solid = new VilleKitBatch(light ? 14f : 24f, light ? 30f : 55f);
         var pieces = new VilleDebrisPlacer(layout, light, flat, solid).All();
         return (flat, solid, pieces);
     }
