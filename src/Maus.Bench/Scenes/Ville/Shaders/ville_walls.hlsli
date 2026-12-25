@@ -602,20 +602,76 @@ static const float4 WallTiles[8] =
     float4(0.115, 0.066, 0.5, 0.0065), float4(0.1015, 0.1015, 0.0, 0.0035), float4(0.3, 0.15, 0.5, 0.005), float4(0.10048, 0.05024, 0.0, 0.0),
 };
 
+// Ce que le temps a fait à un carreau tout seul : fendu, écorné, changé, sorti du rang.
+struct WallTileFate
+{
+    float3 Tint;
+    float Crack;        // trait de la fente
+    float Chip;         // coin parti : la terre cuite se voit
+    float Loose;        // 1 : il a bougé, son joint est ouvert
+    float2 Tilt;
+};
+
+// c : place dans le carreau depuis son milieu (m) ; often : combien de carreaux y passent (1 en vingt environ pour 1) ; k et r : ses tirages.
+WallTileFate WallTileOdd(float2 c, float2 size, float often, float pixel, float3 k, float3 r)
+{
+    WallTileFate o;
+    o.Tint = 1.0;
+    o.Crack = 0.0;
+    o.Chip = 0.0;
+    o.Loose = 0.0;
+    o.Tilt = 0.0;
+    if (r.y < 0.045 * often)
+    {
+        // Fendu d'un bord à l'autre : les deux morceaux ne sont plus tout à fait à plat.
+        float2 across = float2(cos(r.x * PI), sin(r.x * PI));
+        float side = dot(c, across) - (k.z - 0.5) * 0.5 * min(size.x, size.y) + 0.0012 * sin(dot(c, float2(-across.y, across.x)) * 420.0);
+        o.Crack = WallLine(abs(side), 0.0007, pixel);
+        o.Tilt = across * (side > 0.0 ? 0.03 : -0.03);
+        o.Tint = side > 0.0 ? 0.9 : 1.0;
+    }
+    else if (r.y < 0.1 * often)
+    {
+        float2 corner = size * 0.5 * float2(k.x < 0.5 ? -1.0 : 1.0, k.y < 0.5 ? -1.0 : 1.0);
+        float2 d = c - corner;
+        float away = length(d * float2(1.0, 0.7 + 0.7 * r.x)) + 0.0015 * sin(d.x * 1300.0 + 9.0 * k.z) - lerp(0.006, 0.02, k.z * k.z);
+        o.Chip = saturate(0.5 - away / max(pixel, 0.0006));
+    }
+
+    if (r.z < 0.04 * often)
+    {
+        // Changé par un autre, faute d'avoir retrouvé le même : plus clair et plus froid, ou d'une cuisson plus sombre.
+        o.Tint *= k.z < 0.45 ? float3(1.45, 1.42, 1.34) : float3(0.6, 0.58, 0.6);
+    }
+    else if (r.z < 0.11 * often)
+    {
+        o.Loose = 1.0;
+        o.Tilt += (k.xy - 0.5) * 0.17;
+    }
+
+    return o;
+}
+
 // Carrelage : émail lisse ou grès, chaque carreau un peu de travers et d'une autre cuisson. Des groupes entiers sont tombés et montrent le
-// mortier ; d'autres ont été remplacés sans retrouver la teinte.
+// mortier ; d'autres ont été remplacés sans retrouver la teinte. Posé à la main : les rangs ondulent, aucun joint n'a tout à fait la largeur
+// du suivant, et par-ci par-là un carreau seul manque, s'est fendu, écorné ou décollé.
 WallFace WallTiling(float2 p, float4 grad, float pixel, WallRecipe w, WallSite s, float seed, float salt, float3 tint, float medium)
 {
     float4 shape = WallTiles[w.Skin];
+    bool photo = w.Skin == 7;
+    p += photo ? 0.0 : float2(0.0024 * sin(p.y * 1.7 + salt * 1.3), 0.003 * sin(p.x * 1.9 + salt) + 0.0016 * sin(p.x * 4.7 + salt * 2.0));
     float2 q = p / shape.xy;
     float row = floor(q.y);
     q.x += shape.z * (row - 2.0 * floor(row * 0.5));
     float2 cell = floor(q);
     float2 c = (q - cell - 0.5) * shape.xy;
-    float2 e = shape.xy * 0.5 - abs(c);
-    float edge = min(e.x, e.y);
     float2 at = p - c;
     float3 h = Hash33(float3(cell, seed));
+    float3 k = Hash33(float3(cell, seed + 71.0));
+    float3 r = Hash33(float3(cell, seed + 113.0));
+    c -= (k.xy - 0.5) * shape.w * 0.5;
+    float2 e = shape.xy * 0.5 - abs(c);
+    float edge = min(e.x, e.y);
     float seen = saturate(1.7 - pixel * 2.4 / min(shape.x, shape.y));
 
     // L'usure se lit au milieu du carreau : il tient ou il est tombé, jamais à moitié.
@@ -624,7 +680,11 @@ WallFace WallTiling(float2 p, float4 grad, float pixel, WallRecipe w, WallSite s
     float tight = MatConcreteMap.SampleLevel(AnisoWrap, slipped / 1.9 + salt, 2.0).a;
     float worn = WallWorn(at, w, s, cluster, tight);
     float loose = worn * 0.52 + (tight - 0.5) * 0.62 + (h.x - 0.5) * 0.24;
-    bool fallen = loose > 0.52;
+    // Un carreau seul tombe aussi, ou un petit paquet de quatre : la colle a lâché derrière eux.
+    float often = photo ? 0.0 : lerp(0.9, 1.8, worn) * saturate(shape.x * shape.y / 0.0045);
+    float pack = Hash31(float3(floor(cell * 0.5), seed + 151.0));
+    bool fallen = loose > 0.52 || r.x < 0.009 * often * seen || (pack < 0.006 * often * seen && h.y < 0.8);
+    WallTileFate fate = WallTileOdd(c, shape.xy, often * step(WallLite, 0.5) * step(0.01, seen), pixel, k, r);
 
     // Remplacés : une bande de mur reprise d'un coup, dans la teinte du marchand d'à côté.
     float2 repair = floor(at / float2(2.3, 1.7) + WallPick(salt, 3.0));
@@ -636,7 +696,7 @@ WallFace WallTiling(float2 p, float4 grad, float pixel, WallRecipe w, WallSite s
     float joint = 1.0 - smoothstep(shape.w * 0.5 - max(pixel, 0.0004), shape.w * 0.5 + max(pixel, 0.0009), edge);
     joint = lerp(shape.w / min(shape.x, shape.y) * 1.6, joint, seen);
     float3 glaze = tint;
-    if (w.Skin == 7)
+    if (photo)
     {
         // Le carrelage de la photo : noir, brun et crème par bandes, avec ses éclats. Chaque mur en lit une autre bande.
         ScanTexel t = ScanRead(SCAN_FACADETILES, p + floor(float2(WallPick(salt, 1.0), WallPick(salt, 2.0)) * 20.0) * shape.xy, grad);
@@ -671,12 +731,24 @@ WallFace WallTiling(float2 p, float4 grad, float pixel, WallRecipe w, WallSite s
         o.Rough = lerp(o.Rough, 0.25, 0.6);
     }
 
+    o.Color *= lerp(1.0, fate.Tint, seen);
+    o.Tilt += fate.Tilt * seen;
+    o.Color = lerp(o.Color, float3(0.36, 0.23, 0.15) * lerp(0.7, 1.15, medium), fate.Chip * seen);
+    o.Rough = lerp(o.Rough, 0.9, fate.Chip * seen);
+    o.Porous = lerp(o.Porous, 0.9, max(fate.Chip, fate.Crack) * seen);
+    o.Color *= lerp(1.0, 0.22, fate.Crack * seen);
+
     // Bord bombé : il accroche une ligne de lumière au ras du joint.
     float2 bevel = smoothstep(0.006, 0.0005, e - shape.w * 0.5) * sign(c) * saturate(1.5 - pixel / 0.003);
-    o.Tilt += bevel * (w.Skin == 7 ? 0.0 : 0.45);
+    o.Tilt += bevel * (photo ? 0.0 : 0.45);
 
+    // Le joint : noir de suie par endroits, et la suie déborde sur le bord des carreaux ; ailleurs, blanchi par la chaux qui en sort. Celui d'un
+    // carreau décollé s'est ouvert.
     float3 bed = float3(0.33, 0.32, 0.3) * lerp(0.62, 1.1, medium);
     float3 grout = lerp(bed, tint * 0.6, 0.25) * lerp(0.35, 0.85, saturate(1.15 - w.Dirt));
+    float black = photo ? 0.0 : smoothstep(0.46, 0.64, medium * 0.7 + tight * 0.3);
+    grout = lerp(grout * lerp(1.0, 0.2, max(black, fate.Loose * 0.8)), float3(0.4, 0.4, 0.38), photo ? 0.0 : smoothstep(0.4, 0.26, medium) * 0.4);
+    o.Color *= 1.0 - 0.45 * black * smoothstep(0.013, 0.0, edge - shape.w * 0.5) * seen;
     o.Color = lerp(o.Color, grout, joint);
     o.Rough = lerp(o.Rough, 0.9, joint);
     o.Porous = lerp(o.Porous, 0.95, joint);
