@@ -19,9 +19,13 @@ uint GlyphCode(uint4 text, uint i)
 
 struct TextHit
 {
-    float Distance;     // mètres jusqu'au tracé le plus proche
+    float Distance;     // mètres jusqu'au tracé le plus proche, dans sa case
+    float Around;       // la même, prolongée hors des cases : une lueur ne s'arrête pas au bord d'une case
     float Index;        // signe le plus proche (-1 : aucun)
 };
+
+// Jusqu'où Around suit un texte hors de ses cases (m) : une lueur de néon y est sous un niveau d'image.
+static const float TextAround = 0.35;
 
 // Distance d'un point de la face (mètres) au tracé d'une ligne. Trois cases : celle du point et ses voisines, car un signe latin déborde
 // de son pas. dx, dy : dérivées du point à l'écran, prises hors des branches.
@@ -29,6 +33,7 @@ TextHit TextDistance(Texture2D<float4> map, float2 p, float4 row, uint4 codes, f
 {
     TextHit hit;
     hit.Distance = 1e3;
+    hit.Around = 1e3;
     hit.Index = -1.0;
     if (count < 0.5 || row.z <= 0.0)
     {
@@ -38,7 +43,7 @@ TextHit TextDistance(Texture2D<float4> map, float2 p, float4 row, uint4 codes, f
     float cell = row.z;
     float pitch = row.w;
     float2 q = p - row.xy;
-    float i0 = round((vertical ? -q.y : q.x) / pitch);
+    float i0 = clamp(round((vertical ? -q.y : q.x) / pitch), 0.0, count - 1.0);
     // Pente divisée par deux : un niveau plus fin, sinon la moyenne des distances efface les traits fins au loin.
     float2 gx = 0.5 * dx / (cell * GlyphGrid);
     float2 gy = 0.5 * dy / (cell * GlyphGrid);
@@ -49,7 +54,9 @@ TextHit TextDistance(Texture2D<float4> map, float2 p, float4 row, uint4 codes, f
         float2 local = vertical ? float2(q.x, q.y + i * pitch) : float2(q.x - i * pitch, q.y);
         local.x -= local.y * slant;
         float2 uv = local / cell + 0.5;
-        if (i < 0.0 || i >= count || any(uv <= 0.0) || any(uv >= 1.0))
+        float2 nearest = saturate(uv);
+        float beyond = length(uv - nearest) * cell;
+        if (i < 0.0 || i >= count || beyond > TextAround)
         {
             continue;
         }
@@ -60,12 +67,13 @@ TextHit TextDistance(Texture2D<float4> map, float2 p, float4 row, uint4 codes, f
             continue;
         }
 
-        float2 atlas = (float2(code % 16u, code / 16u) + clamp(float2(uv.x, 1.0 - uv.y), 0.004, 0.996)) / GlyphGrid;
+        float2 atlas = (float2(code % 16u, code / 16u) + clamp(float2(nearest.x, 1.0 - nearest.y), 0.004, 0.996)) / GlyphGrid;
         float2 d = map.SampleGrad(LinearClamp, atlas, gx, gy).rg;
         float distance = (d.x < 0.99 ? d.x * GlyphFine : max(d.y * GlyphBroad, GlyphFine)) * cell;
-        if (distance < hit.Distance)
+        hit.Distance = beyond <= 0.0 ? min(hit.Distance, distance) : hit.Distance;
+        if (distance + beyond < hit.Around)
         {
-            hit.Distance = distance;
+            hit.Around = distance + beyond;
             hit.Index = i;
         }
     }

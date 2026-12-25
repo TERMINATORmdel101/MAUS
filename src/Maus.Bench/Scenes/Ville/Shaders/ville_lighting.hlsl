@@ -69,6 +69,22 @@ float ContactShadow(float3 world, float3 n, float3 l, float run, float jitter, f
     return 1.0 - shadow;
 }
 
+// Part de l'éclat des sources que garde une vitre, en mode normal : les rayons y montrent déjà chaque lampe, à sa place et avec sa forme.
+static const float GlassGloss = 0.1;
+
+// À quel point une surface est une vitre mouillée de la rue (MatGlass) : dans une façade et face à la chaussée, noire, trempée et très
+// lisse. La poussière éclaircit une vitre et la ternit à la fois : aussi terne que sa couleur le dit, elle reste une vitre. Un mur, une
+// tôle, et le mobilier jusqu'à ses filets d'eau gardent tout leur éclat.
+float IsGlass(Surface s, float3 world)
+{
+    float dark = smoothstep(0.06, 0.045, max(s.Albedo.r, max(s.Albedo.g, s.Albedo.b)));
+    float dust = saturate((s.Albedo.g - 0.012) / 0.03);
+    float dull = s.Roughness - lerp(0.05, 0.14, dust * dust);
+    float smooth = smoothstep(0.02, 0.0, dull - lerp(0.035, 0.01, dust)) * (1.0 - s.Metallic);
+    float facade = smoothstep(0.4, 0.7, abs(s.Normal.x)) * step(OpeningFaceX, abs(world.x));
+    return dark * smooth * smoothstep(0.5, 0.55, s.Wet) * facade;
+}
+
 // Une source vue d'un point de l'image, force déjà lue (reach, vers l) : ombre de l'atlas, ombre de contact pour une source qui éclaire
 // nettement ce point (au plus ContactSources par pixel, comptées dans contacts), puis la surface.
 float3 ResolveSource(VilleLight light, float3 reach, float3 l, float3 albedo, float roughness, float metallic, float3 n, float3 v, float3 world,
@@ -123,7 +139,8 @@ float3 ShadeResolve(float3 albedo, float roughness, float metallic, float3 n, fl
         float3 reach = LightReach(light, world, l);
         if (dot(reach, reach) > 1e-12 && dot(n, l) > 0.0)
         {
-            direct += ResolveSource(light, reach, l, albedo, roughness, metallic, n, v, world, distance, soft, contactFade, ContactLength, turn, jitter, specularKeep, contacts);
+            float gloss = PanelRoughness(light, world, roughness);
+            direct += ResolveSource(light, reach, l, albedo, gloss, metallic, n, v, world, distance, soft, contactFade, ContactLength, turn, jitter, specularKeep, contacts);
         }
     }
 
@@ -164,6 +181,11 @@ float4 ResolvePS(FullscreenOut input) : SV_Target
     float roughness;
     float specularKeep;
     WetSpecular(s.Roughness, s.Wet, s.Normal.y, roughness, specularKeep);
+    if (!Light)
+    {
+        specularKeep *= lerp(1.0, GlassGloss, IsGlass(s, world));
+    }
+
     float occlusion = ContactOcclusion(input.Position.xy, world, s.Normal, distance, 0.45) * CurbContact(world, s.Normal);
     return float4(ShadeResolve(s.Albedo, roughness, s.Metallic, s.Normal, world, distance, occlusion, input.Position.xy, specularKeep), 1.0);
 }

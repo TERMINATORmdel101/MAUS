@@ -124,13 +124,13 @@ float3 SignNeonRadiance(float3 color, float power, float distance01)
 // peine. Assez pour qu'on lise la lettre morte, pas assez pour la croire allumée.
 static const float SignGhost = 0.035;
 
-// Un tube peint sur la face, d'après sa distance d (m) : lumière sur la tôle tout autour, et le tube lui-même quand il n'est plus en
-// relief (paintCore), élargi au pixel avec la même énergie au loin pour ne pas scintiller.
-void PaintTube(float d, float radius, float3 color, float power, float on, float lit, float meter, float paintCore, inout float3 light, inout float dead)
+// Un tube peint sur la face, d'après sa distance d (m) : lumière sur la tôle tout autour (d'après around, qui ne s'arrête pas à la case du
+// texte), et le tube lui-même quand il n'est plus en relief (paintCore), élargi au pixel avec la même énergie au loin pour ne pas scintiller.
+void PaintTube(float d, float around, float radius, float3 color, float power, float on, float lit, float meter, float paintCore, inout float3 light, inout float dead)
 {
     float3 gas = pow(max(color, 1e-3), 1.3);
     float reach = max(0.014, meter);
-    light += gas * power * on * (0.07 * exp(-max(d - radius, 0.0) / reach) * (0.014 / reach) + 0.008 * exp(-d / 0.06));
+    light += gas * power * on * (0.07 * exp(-max(around - radius, 0.0) / reach) * (0.014 / reach) + 0.008 * exp(-around / 0.06));
 
     float width = max(radius, meter * 0.7);
     float x = d / width;
@@ -254,18 +254,21 @@ VilleMaterial NeonFace(KitPixel p, SignInfo s, float2 dx, float2 dy, float flick
     float rust = saturate((runs * 1.6 - 0.75) * 2.0) * s.Wear.z;
     float3 paint = s.Ground.rgb * lerp(1.0, 0.7, grime * s.Wear.y);
     VilleMaterial m = KitFlat(p, lerp(paint, float3(0.14, 0.06, 0.025), rust), lerp(0.5, 0.75, max(grime * s.Wear.y, rust)), 0.0, 0.15);
+    // Peinture mate : l'eau l'assombrit sans en faire un miroir, une lampe voisine n'y pose jamais un éclat sur les lettres.
+    m.Roughness = max(m.Roughness, 0.7);
     float meter = max(length(dx), length(dy));
     float on = flicker * s.Band.w;
     float3 light = 0.0;
     float dead = 0.0;
 
     TextHit main = TextDistance(GlyphMap, uv, s.Main, s.Text, s.Style.x, s.Style.z > 0.5, s.Style.w, dx, dy);
-    PaintTube(main.Distance, s.Stroke.x, s.Ink.rgb, s.Ink.a, on * LetterLight(s, main.Index, Time), s.Band.w, meter, paintCore, light, dead);
+    PaintTube(main.Distance, main.Around, s.Stroke.x, s.Ink.rgb, s.Ink.a, on * LetterLight(s, main.Index, Time), s.Band.w, meter, paintCore, light, dead);
     TextHit sub = TextDistance(GlyphMap, uv, s.SubLine, s.Sub, s.Style.y, false, 0.0, dx, dy);
-    PaintTube(sub.Distance, min(s.Stroke.x, 0.0045), s.Accent.rgb, s.Accent.a, on, s.Band.w, meter, paintCore, light, dead);
+    PaintTube(sub.Distance, sub.Around, min(s.Stroke.x, 0.0045), s.Accent.rgb, s.Accent.a, on, s.Band.w, meter, paintCore, light, dead);
     if (s.Band.z > 0.0)
     {
-        PaintTube(FrameDistance(uv, s.Face.xy, s.Band.z), min(s.Stroke.x, 0.005), s.Accent.rgb, s.Accent.a, on, s.Band.w, meter, paintCore, light, dead);
+        float frame = FrameDistance(uv, s.Face.xy, s.Band.z);
+        PaintTube(frame, frame, min(s.Stroke.x, 0.005), s.Accent.rgb, s.Accent.a, on, s.Band.w, meter, paintCore, light, dead);
     }
 
     m.Albedo = lerp(m.Albedo, 0.22.xxx, dead * 0.6);
@@ -372,6 +375,16 @@ struct HaloPixel
     nointerpolation uint Sign : TEXCOORD0;
 };
 
+// Part de sa lueur que garde une enseigne. À plat en haut d'un immeuble et vue de loin, donc par la tranche, toute sa lueur se serrerait en une
+// tache plus claire que l'enseigne, posée au bord du toit comme une lune : il n'en reste presque rien, sur le mur comme devant le ciel, pour
+// qu'aucun bord ne la coupe. Basse à l'horizon, au bout de la rue où les lueurs se mêlent, ou debout, une enseigne garde toute la sienne.
+float HaloShare(HaloInfo h, float3 toCenter)
+{
+    float away = length(toCenter);
+    float edgeOn = abs(dot(toCenter, h.AxisSoft.xyz)) / (away * length(h.AxisSoft.xyz));
+    return lerp(1.0, 0.05, smoothstep(0.7, 0.9, edgeOn) * smoothstep(60.0, 90.0, away) * smoothstep(0.1, 0.2, toCenter.y / away));
+}
+
 HaloPixel HaloVS(uint id : SV_VertexID, uint instance : SV_InstanceID)
 {
     static const float2 Corners[6] = { float2(-1, -1), float2(1, -1), float2(1, 1), float2(-1, -1), float2(1, 1), float2(-1, 1) };
@@ -395,7 +408,7 @@ HaloPixel HaloVS(uint id : SV_VertexID, uint instance : SV_InstanceID)
 
     // De tout près, elle s'efface : ce serait un voile sur toute l'image. La pluie l'épaissit.
     float near = smoothstep(whole * 0.55, whole * 1.7, away);
-    o.Color = h.ColorSeed.rgb * VilleSignFlicker((uint)h.ColorSeed.w, Time) * near * lerp(0.5, 1.0, Weather.x);
+    o.Color = h.ColorSeed.rgb * VilleSignFlicker((uint)h.ColorSeed.w, Time) * near * lerp(0.5, 1.0, Weather.x) * HaloShare(h, toCenter);
     o.Sign = instance;
     return o;
 }

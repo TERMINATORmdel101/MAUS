@@ -184,6 +184,25 @@ public class VilleSolTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void The_alley_floor_keeps_the_trail_of_the_bar_sign_until_the_walk_stops()
+    {
+        // Le sol reprend la lumière du néon et le hublot de la porte : ceux de la ruelle, pas une copie qui aurait vieilli.
+        var source = ShaderLibrary.Resolve("ville_alley.hlsl", 0);
+        float[] Numbers(string pattern) =>
+            [.. Regex.Match(source, pattern).Groups.Values.Skip(1).Select(group => float.Parse(group.Value, CultureInfo.InvariantCulture))];
+        var bar = VilleAlley.Lights[^1];
+        var light = Numbers(@"AlleyBarLight = float4\(([\d.]+), ([\d.]+), ([\d.]+), ([\d.]+)\)");
+        Assert.Equal([VilleAlley.XEnd - bar.Position.X, bar.Position.Y, bar.Intensity, bar.Flicker], light);
+        Assert.Equal(VilleAlleySigns.Palette[0], bar.Color);
+        Assert.Equal(0.13f + VilleAlleyMeshes.PortholeHeight, Numbers(@"AlleyPorthole = float3\([\d.]+, ([\d.]+),")[0], 3);
+
+        // Tant que les rayons montrent le néon dans le sol, rien ne s'y ajoute ; à l'arrêt, la traînée est entière.
+        var reach = Numbers(@"near = smoothstep\(([\d.]+), ([\d.]+), CameraPos\.x\)");
+        Assert.InRange(VilleCamera.At(90.5).Position.X, 0f, reach[0]);
+        Assert.InRange(VilleCamera.At(94).Position.X, reach[1], VilleAlley.XEnd);
+    }
+
+    [Fact]
     public void A_ray_that_hits_the_ground_can_shade_it()
     {
         if (!OperatingSystem.IsWindows())

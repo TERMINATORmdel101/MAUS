@@ -220,7 +220,9 @@ void MatRainOnWall(inout VilleMaterial m, MatFrame f, float4 grad, float3 world,
     float tongue = MatSlide(q, grad, float2(0.83, 5.3), salt * 0.47).a;
     tongue = lite ? tongue : tongue * 0.65 + MatSlide(q, grad, float2(0.31, 3.7), salt * 0.71).a * 0.35;
     float open = 1.0 - shelter;
-    float flow = smoothstep(0.5, 0.66, tongue * 0.5 + veil * 0.5);
+    // Son bord suit le grain du mur, s'y accroche et s'y déchire : jamais une ligne droite.
+    float grain = lite ? 0.5 : MatConcreteGrad(f.P / 0.9 + salt * 0.37, grad, 1.0 / 0.9).a;
+    float flow = smoothstep(0.42, 0.74, tongue * 0.5 + veil * 0.5 + (grain - 0.5) * 0.35);
     flow = saturate(flow * open + sheet);
     float wave = 0.5;
     [branch]
@@ -296,7 +298,8 @@ void MatRainOnFace(inout VilleMaterial m, MatFrame f, float4 grad, float3 world,
 
 // Grille des baies d'une façade, telle que VilleBuildings la donne à ses pièces (même codage que la façade peinte de ville_buildings.hlsl) :
 // trim = pas, hauteur d'étage, travées × 10 + rez-de-chaussée ; extra.x = origine le long du mur (+10 000 si le sens est inverse) ;
-// |extra.y| = 100 + largeur × 10 + hauteur / 10. Un extra.y négatif donne la grille seule, sans peindre de baies.
+// |extra.y| = 100 + largeur × 10 + hauteur / 10 ; ses dernières décimales portent le retrait de la vitre et son montant, que rien ici ne lit.
+// Un extra.y négatif donne la grille seule, sans peindre de baies.
 struct MatOpenings
 {
     float Pitch;

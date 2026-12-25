@@ -845,13 +845,15 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
             b.Tube(new Vector3(0f, 7.1f, 0f), new Vector3(0f, 7.35f, 0f), 0.15f, 0.15f, sides, VilleMat.Galvanized);
             if (near)
             {
-                // Feuillards d'anciennes plaques, et une gaine qui descend du réseau jusqu'au trottoir.
+                // Feuillards d'anciennes plaques. Une gaine descend du réseau jusqu'au trottoir, derrière le fût : devant, elle suivrait la limite de
+                // l'ombre et couperait le poteau en deux. D'une plus ancienne, devant, il ne reste que le pied, coupé à ras.
                 foreach (var (y, high) in new[] { (1.72f, 0.02f), (2.06f, 0.02f), (3.4f, 0.035f), (5.2f, 0.035f) })
                 {
                     b.Tube(new Vector3(0f, y, 0f), new Vector3(0f, y + high, 0f), 0.1725f - (0.0055f * y), 0.1725f - (0.0055f * y), sides, VilleMat.Galvanized);
                 }
 
-                b.Tube(new Vector3(0.06f, 0f, -0.185f), new Vector3(0.05f, 7.1f, -0.15f), 0.024f, 0.024f, 8, VilleMat.Galvanized);
+                b.Tube(new Vector3(-0.14f, 0f, 0.1f), new Vector3(-0.111f, 7.1f, 0.08f), 0.024f, 0.024f, 8, VilleMat.Galvanized);
+                b.Tube(new Vector3(0.06f, 0f, -0.185f), new Vector3(0.06f, 0.14f, -0.184f), 0.024f, 0.024f, 8, VilleMat.Galvanized, caps: true);
                 foreach (var (across, y) in new[] { (0.7f, 9.7f), (0.35f, 9.7f), (-0.7f, 9.7f), (0.5f, 10.43f), (-0.5f, 10.43f) })
                 {
                     b.Tube(new Vector3(across, y, 0f), new Vector3(across, y + 0.12f, 0f), 0.035f, 0.03f, 8, VilleMat.Plastic, caps: true);

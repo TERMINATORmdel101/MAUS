@@ -373,7 +373,7 @@ internal sealed class VilleLayout
         var shops = new List<VilleShop>();
         for (var i = 0; i < finalLots.Length; i++)
         {
-            AddShops(shops, i, finalLots[i], new Random(finalLots[i].Seed ^ 0x5A17));
+            AddShops(shops, i, finalLots[i], new Random(finalLots[i].Seed ^ 0x5A17), light);
         }
 
         return new VilleLayout(finalLots, [.. lamps], finalSigns, [.. shops], PlaceFixtures());
@@ -409,8 +409,14 @@ internal sealed class VilleLayout
         return [.. fixtures];
     }
 
+    /// <summary>
+    /// Mode léger : places (z) du trottoir de la caméra où la boutique est ouverte, et de ce genre, quel que soit son tirage. Fermées, ces deux
+    /// longues façades laisseraient le bord de l'image noir au début de la marche, puis devant la ruelle.
+    /// </summary>
+    internal static readonly (float Z, int Kind)[] AlwaysOpenLight = [(42f, 2), (115f, 1)];
+
     /// <summary>Découpe le rez-de-chaussée en une à trois boutiques, en gardant de la place pour la porte des étages.</summary>
-    private static void AddShops(List<VilleShop> shops, int index, in VilleLot lot, Random random)
+    private static void AddShops(List<VilleShop> shops, int index, in VilleLot lot, Random random, bool light)
     {
         var width = lot.ZMax - lot.ZMin;
         const float margin = 0.45f;
@@ -444,6 +450,14 @@ internal sealed class VilleLayout
             var b = cuts[k + 1] - (k < units - 1 ? 0.2f : 0f);
             var open = random.NextSingle() < 0.68f;
             var kind = random.Next(tones.Length);
+            foreach (var chosen in AlwaysOpenLight)
+            {
+                if (light && lot.Side > 0f && chosen.Z > a && chosen.Z < b)
+                {
+                    (open, kind) = (true, chosen.Kind);
+                }
+            }
+
             var size = new Vector2(b - a, ShopTop);
             var center = new Vector3(lot.Side * FacadeX, ShopTop / 2f, (a + b) / 2f);
             shops.Add(new VilleShop(index, center, new Vector3(-lot.Side, 0f, 0f), size, open ? tones[kind] : Vector3.Zero, kind, open, random.Next() & SeedMask));
