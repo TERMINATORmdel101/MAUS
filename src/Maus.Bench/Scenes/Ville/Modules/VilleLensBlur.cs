@@ -16,8 +16,10 @@ internal sealed class VilleLensBlur : IVilleModule, IVilleOverlay
     private const float MaxRadiusAt1440 = 9f;
 
     private ITexture? _sharp;
+    private ITexture? _smoothed;
     private IPipeline? _prefilter;
     private IPipeline? _gather;
+    private IPipeline? _smooth;
     private IPipeline? _compose;
     private float _maxRadius;
     private float _spiralStep;
@@ -27,9 +29,13 @@ internal sealed class VilleLensBlur : IVilleModule, IVilleOverlay
     public void Load(VilleLoad load)
     {
         var size = load.Targets.Size;
+        var half = load.Targets.HalfSize;
         _sharp = load.Device.CreateTexture(TextureDesc.Target(size.Width, size.Height, PixelFormat.Rgba16Float, "Ville : image avant l'objectif"));
+        _smoothed = load.Device.CreateTexture(TextureDesc.Target(half.Width, half.Height, PixelFormat.Rgba16Float, "Ville : flou adouci"));
         _prefilter = load.Device.CreatePipeline(load.Resolve("Ville : objectif, préparation", load.Shader("ville_lens_blur.hlsl", "PrefilterPS", "ps_5_0"), BlendMode.Opaque));
         _gather = load.Device.CreatePipeline(load.Resolve("Ville : objectif, flou", load.Shader("ville_lens_blur.hlsl", "GatherPS", "ps_5_0"), BlendMode.Opaque));
+        _smooth = load.Device.CreatePipeline(
+            load.Resolve("Ville : objectif, flou adouci", load.Shader("ville_lens_blur.hlsl", "SmoothPS", "ps_5_0"), BlendMode.Opaque));
         _compose = load.Device.CreatePipeline(load.Resolve("Ville : objectif, composition", load.Shader("ville_lens_blur.hlsl", "ComposePS", "ps_5_0"), BlendMode.Opaque));
         _maxRadius = MathF.Max(3f, MaxRadiusAt1440 * size.Height / 1440f);
 
@@ -63,11 +69,17 @@ internal sealed class VilleLensBlur : IVilleModule, IVilleOverlay
         cmd.SetTexture(0, frame.Targets.HalfA);
         cmd.Draw(3);
 
+        // Les dents de la spirale adoucies, dans une demi-image à part : la composition relit encore l'image préparée.
+        cmd.SetRenderTarget(_smoothed!);
+        cmd.SetPipeline(_smooth!);
+        cmd.SetTexture(0, frame.Targets.HalfB);
+        cmd.SetTexture(2, frame.Targets.HalfA);
+        cmd.Draw(3);
+
         cmd.SetRenderTarget(target);
         cmd.SetPipeline(_compose!);
         cmd.SetTexture(0, _sharp);
-        cmd.SetTexture(1, frame.Targets.HalfB);
-        cmd.SetTexture(2, frame.Targets.HalfA);
+        cmd.SetTexture(1, _smoothed);
         cmd.Draw(3);
 
         // Le module suivant retrouve les constantes communes de la ville.
@@ -77,8 +89,10 @@ internal sealed class VilleLensBlur : IVilleModule, IVilleOverlay
     public void Dispose()
     {
         _sharp?.Dispose();
+        _smoothed?.Dispose();
         _prefilter?.Dispose();
         _gather?.Dispose();
+        _smooth?.Dispose();
         _compose?.Dispose();
     }
 
@@ -116,5 +130,5 @@ internal sealed class VilleLensBlur : IVilleModule, IVilleOverlay
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private readonly record struct LensConstants(Matrix4x4 ShutterOpen, Matrix4x4 ShutterClose, Vector4 Lens, Vector4 Sizes, Vector4 Air);
+    internal readonly record struct LensConstants(Matrix4x4 ShutterOpen, Matrix4x4 ShutterClose, Vector4 Lens, Vector4 Sizes, Vector4 Air);
 }

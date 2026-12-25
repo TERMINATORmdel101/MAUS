@@ -45,7 +45,7 @@ internal static class ShaderManifest
         .. Both("fractal.hlsl", "ps_5_0", "FractalPS"),
 
         // Objectif et pellicule : fichiers de la ville, employés aussi par d'autres scènes du benchmark 2.0.
-        .. Both("ville_lens_blur.hlsl", "ps_5_0", "PrefilterPS", "GatherPS", "ComposePS"),
+        .. Both("ville_lens_blur.hlsl", "ps_5_0", "PrefilterPS", "GatherPS", "SmoothPS", "ComposePS"),
         .. Both("ville_lens_film.hlsl", "ps_5_0", "DownFirstPS", "DownNextPS", "FlarePS", "FilmPS"),
         .. Both("ville_lens_film.hlsl", "ps_5_0", "GhostSourcePS", "SoftFlarePS"),
 
@@ -90,7 +90,7 @@ internal static class ShaderManifest
         .. Same("ville_rays_debris.hlsl", "cs_5_0", "TouchedCS"),
         .. Same("ville_rays_alley.hlsl", "cs_5_0", "TouchedCS"),
         .. Same("ville_rays_resolve.hlsl", "ps_5_0", "GatherPS", "ComposePS"),
-        .. Both("ville_atmosphere.hlsl", "ps_5_0", "ResolvePS"),
+        .. Light("ville_atmosphere.hlsl", "ps_5_0", "ResolvePS"),
         .. Same("ville_atmosphere.hlsl", "ps_5_0", "MarchPS", "SettlePS", "ComposePS"),
         .. Both("ville_rain.hlsl", "cs_5_0", "SimulateCS", "SimulateHitsCS"),
         .. Both("ville_rain.hlsl", "vs_5_0", "StreakVS", "CrownVS", "SpatterVS"),

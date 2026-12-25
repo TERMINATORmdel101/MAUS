@@ -120,15 +120,20 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
 
     public void Load(VilleLoad load)
     {
+        // Lumière volumique : pas en mode léger (cartes intégrées), ni avec MAUS_VILLE_SANS=volume (pour mesurer son coût).
+        _volume = !load.Light && !VilleDevelopment.IsRemoved("volume");
         var lamps = Lamps(load.Layout);
         _lampCount = lamps.Length;
         _lamps = load.Device.CreateBuffer(new BufferDesc(lamps.Length * 32L, BufferUsage.Structured, 32, "Ville : lampes dans la brume"), MemoryMarshal.AsBytes(lamps.AsSpan()));
         _streetLamps = load.Layout.Lamps.Count;
-        _grid = CreateGrid(load.Device, GridCells(load.Layout), "Ville : lumière dans la brume");
         _noise = CreateNoiseTile(load.Device);
-
-        // Même format pour l'image et pour l'image dans le sol (VilleTargets.MirrorFormat) : un seul pipeline.
-        _resolve = load.Device.CreatePipeline(load.Resolve("Ville : atmosphère", load.Shader("ville_atmosphere.hlsl", "ResolvePS", "ps_5_0"), BlendMode.Premultiplied));
+        if (!_volume)
+        {
+            // Même format pour l'image et pour l'image dans le sol (VilleTargets.MirrorFormat) : un seul pipeline.
+            _grid = CreateGrid(load.Device, GridCells(load.Layout), "Ville : lumière dans la brume");
+            _resolve = load.Device.CreatePipeline(
+                load.Resolve("Ville : atmosphère", load.Shader("ville_atmosphere.hlsl", "ResolvePS", "ps_5_0"), BlendMode.Premultiplied));
+        }
 
         // Lueur des enseignes : sans elles (MAUS_VILLE_SANS=enseignes), rien à faire luire.
         var halos = VilleDevelopment.IsRemoved("enseignes") ? [] : VilleSigns.Halos(VilleSignDesign.For(load.Layout));
@@ -141,8 +146,6 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
                 BlendMode.Additive, DepthMode.None, CullMode.None, [PixelFormat.Rgba16Float]));
         }
 
-        // Lumière volumique : pas en mode léger (cartes intégrées), ni avec MAUS_VILLE_SANS=volume (pour mesurer son coût).
-        _volume = !load.Light && !VilleDevelopment.IsRemoved("volume");
         if (_volume)
         {
             var march = MarchSize(load.Targets.Size);

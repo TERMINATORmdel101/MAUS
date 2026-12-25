@@ -63,7 +63,7 @@ float4 GatherPS(FullscreenOut input) : SV_Target
     float total = 1.0;
     float nearCover = 0.0;
 
-    // Spirale décalée d'un pixel à l'autre, d'un motif fixe : le grain du film recouvre le reste.
+    // Spirale décalée d'un pixel à l'autre, d'un motif fixe. Le grain du film le recouvre, sauf au bord d'une lampe très vive (SmoothPS).
     float2 p = input.Position.xy;
     float angle = TAU * frac(52.9829189 * frac(dot(p, float2(0.06711056, 0.00583715))));
     float radius = Sizes.y;
@@ -92,6 +92,34 @@ float4 GatherPS(FullscreenOut input) : SV_Target
 
     // alpha : rayon dont tient compte la composition ; un plan proche flou recouvre aussi les pixels nets autour de lui.
     return float4(color / total, max(centerRadius, Sizes.x * saturate(nearCover / total * 3.0)));
+}
+
+// Image rassemblée, adoucie : au bord d'une lampe très vive, le motif de la spirale y découpe des dents blanches. Moyenne du pixel et des
+// huit autour, ceux de même flou seulement (alpha de l'image préparée) : rien ne déborde sur un objet plus net, ni de lui. L'alpha reste
+// celui du pixel : la composition s'en sert. Le désert, qui partage ce fichier, n'a pas cette passe.
+float4 SmoothPS(FullscreenOut input) : SV_Target
+{
+    int2 pixel = int2(input.Position.xy);
+    int2 last = int2(1.0 / Sizes.zw + 0.5) - 1;
+    float4 center = Sharp.Load(int3(pixel, 0));
+    float own = Prefiltered.Load(int3(pixel, 0)).a;
+    float3 sum = center.rgb;
+    float total = 1.0;
+    [unroll]
+    for (int k = 0; k < 9; k++)
+    {
+        if (k == 4)
+        {
+            continue;
+        }
+
+        int2 beside = clamp(pixel + int2(k % 3, k / 3) - 1, int2(0, 0), last);
+        float same = abs(Prefiltered.Load(int3(beside, 0)).a - own) < 0.5 ? 1.0 : 0.0;
+        sum += Sharp.Load(int3(beside, 0)).rgb * same;
+        total += same;
+    }
+
+    return float4(sum / total, center.a);
 }
 
 // Petit flou à pleine définition : un disque approché par huit lectures bilinéaires sur un cercle et le centre. La demi-image
