@@ -140,7 +140,7 @@ public class VilleSolTests(ITestOutputHelper output)
     [Fact]
     public void The_processor_gathers_water_in_the_holes_and_does_not_flood_around_them()
     {
-        using var pool = new VilleCpuPool(4, new VilleCpuLoad());
+        using var pool = new VilleCpuPool(4, new VilleCpuLoad()) { LimitSeconds = 60 };
         var water = new VilleCpuStreetWater();
         var frame = new VilleCpuFrame();
         water.Prepare(pool);

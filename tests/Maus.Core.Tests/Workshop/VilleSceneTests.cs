@@ -87,7 +87,7 @@ public class VilleSceneTests
 
     private static VilleCpuFrame StepOnce(double time, Vector3 camera)
     {
-        using var pool = new VilleCpuPool(2, new VilleCpuLoad());
+        using var pool = new VilleCpuPool(2, new VilleCpuLoad()) { LimitSeconds = 60 };
         var workload = new VilleCpuWorkload();
         var output = new VilleCpuFrame();
         var tick = VilleCpuThread.TickOf(time);
@@ -119,7 +119,7 @@ public class VilleSceneTests
     /// <summary>Mêmes pas : l'empreinte du résultat.</summary>
     private static ulong RunSteps(int workers)
     {
-        using var pool = new VilleCpuPool(workers, new VilleCpuLoad());
+        using var pool = new VilleCpuPool(workers, new VilleCpuLoad()) { LimitSeconds = 60 };
         var workload = new VilleCpuWorkload();
         var output = new VilleCpuFrame();
         const long First = 3600;

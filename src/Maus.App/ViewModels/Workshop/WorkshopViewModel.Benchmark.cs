@@ -173,8 +173,10 @@ public sealed partial class WorkshopViewModel
     /// <summary>La suite livrée a des scènes à regarder sans score : leur bouton se montre.</summary>
     public bool HasBenchmarkDemonstration { get; } = BenchmarkSuite.Current.Demonstrations.Any();
 
+    // En 1080p, la ville prend près de 2 Go de mémoire sur la carte (compté) : une carte de 2 Go ne suffit pas.
     public string BenchmarkDemonstrationText { get; } = T(
-        "Démonstration, sans score : {0}. Environ {1} minutes en plein écran ; rien n'est ajouté à l'historique.",
+        "Démonstration, sans score : {0}. Puce graphique intégrée ou carte de moins de 3 Go : choisissez d'abord « 720p léger ». " +
+        "Environ {1} minutes en plein écran ; rien n'est ajouté à l'historique.",
         string.Join(", ", BenchmarkSuite.Current.Demonstrations.Select(i => BenchmarkTexts.Name(i.Id))),
         BenchmarkSuite.Minutes(BenchmarkSuite.Current.Demonstrations).ToString("0", Texts.Culture));
 
@@ -700,6 +702,7 @@ public sealed partial class WorkshopViewModel
         BenchmarkOutcome.Interrupted => InterruptedText(outcome.Report ?? lastRun(), startedAt),
         BenchmarkOutcome.NoGraphicsCard => T("Le benchmark n'a pas démarré : MAUS n'a trouvé aucune carte graphique utilisable. Le pilote de la carte manque peut-être : installez celui du fabricant de la carte ou du PC, puis relancez le benchmark. Le test du processeur seul en a besoin aussi, pour s'afficher."),
         BenchmarkOutcome.MissingFiles => T("Le benchmark n'a pas démarré. {0}", BenchmarkTexts.MissingFiles),
+        BenchmarkOutcome.MemoryFull => T("Le benchmark s'est arrêté avant la fin. {0}", BenchmarkTexts.MemoryFull),
         var code => T("Le benchmark s'est arrêté sur une erreur (code {0}). Le détail est dans l'Observateur d'événements de Windows, journal Application, source « .NET Runtime ».", code),
     };
 

@@ -44,6 +44,10 @@ public static partial class BenchmarkProgram
     {
         _ = SetProcessDpiAwarenessContext(-4);
 
+        // Sur un PC lent, une scène se charge plusieurs secondes sans que la fenêtre réponde : Windows la remplacerait par une copie
+        // blanchie, « Ne répond pas ». Seul ce processus est concerné ; Alt+Tab et le Gestionnaire des tâches marchent toujours.
+        DisableProcessWindowsGhosting();
+
         // Une passe dure une douzaine de minutes sans clavier ni souris : l'écran et le PC restent éveillés, jusqu'au bilan (AllowSleep).
         _ = SetThreadExecutionState(0x80000003);
         if (!BenchOptions.TryParse(args, out var options, out var invalid))
@@ -84,7 +88,7 @@ public static partial class BenchmarkProgram
         using (var runner = new BenchmarkRunner(options))
         {
             report = runner.Run();
-            exitCode = ExitCode(runner.StoppedForSafety, runner.DeviceWasLost, runner.Interrupted, report.Error);
+            exitCode = ExitCode(runner.StoppedForSafety, runner.DeviceWasLost, runner.Interrupted, report.Error, runner.MemoryWasFull);
         }
 
         if (options.ResultFile is { } file)
@@ -97,7 +101,8 @@ public static partial class BenchmarkProgram
 
     /// <summary>
     /// Code de sortie d'une panne avant la passe : 3 = carte perdue, 7 = aucune carte graphique utilisable, 8 = image des
-    /// scènes absente, illisible ou abîmée, 4 = autre refus de Direct3D ou de Windows ; <c>null</c> : une erreur du programme, laissée à Windows.
+    /// scènes absente, illisible ou abîmée, 9 = mémoire pleine, 4 = autre refus de Direct3D ou de Windows ; <c>null</c> : une erreur du
+    /// programme, laissée à Windows.
     /// </summary>
     internal static int? StartFailureCode(Exception exception) => exception switch
     {
@@ -105,17 +110,22 @@ public static partial class BenchmarkProgram
         SharpGen.Runtime.SharpGenException ex when DeviceLost.IsLoss(ex) => 3,
         NoGraphicsCardException => BenchmarkOutcome.NoGraphicsCard,
         SceneFileException => BenchmarkOutcome.MissingFiles,
+        _ when IsMemoryFull(exception) => BenchmarkOutcome.MemoryFull,
         SharpGen.Runtime.SharpGenException or InvalidOperationException or IOException or UnauthorizedAccessException => 4,
         _ => null,
     };
 
     /// <summary>
     /// Code de sortie d'une passe : 5 = arrêt de sécurité (chaleur, ou température qui n'est plus lue), 3 = carte perdue, et elle
-    /// seule, 6 = mesure interrompue (PC mis en veille, par exemple), 4 = toute autre panne (la raison est dans la passe),
-    /// 0 = passe finie ou arrêtée par Échap.
+    /// seule, 6 = mesure interrompue (PC mis en veille, par exemple), 9 = mémoire pleine, 4 = toute autre panne (la raison est dans
+    /// la passe), 0 = passe finie ou arrêtée par Échap.
     /// </summary>
-    internal static int ExitCode(bool stoppedForSafety, bool deviceLost, bool interrupted, string? error) =>
-        stoppedForSafety ? 5 : deviceLost ? 3 : interrupted ? BenchmarkOutcome.Interrupted : error is null ? 0 : 4;
+    internal static int ExitCode(bool stoppedForSafety, bool deviceLost, bool interrupted, string? error, bool memoryFull = false) =>
+        stoppedForSafety ? 5
+        : deviceLost ? 3
+        : interrupted ? BenchmarkOutcome.Interrupted
+        : memoryFull ? BenchmarkOutcome.MemoryFull
+        : error is null ? 0 : 4;
 
     /// <summary>
     /// La raison d'une panne ordinaire, gardée avec la passe et montrée par la page Benchmark : une phrase traduite, sans message
@@ -125,13 +135,11 @@ public static partial class BenchmarkProgram
     /// </summary>
     internal static string FailureText(Exception exception)
     {
-        var grouped = exception as AggregateException;
-        var first = grouped?.Flatten().InnerExceptions.FirstOrDefault() ?? exception;
+        var first = First(exception);
         return first switch
         {
-            SharpGen.Runtime.SharpGenException { ResultCode.Code: OutOfMemory } =>
-                Maus.Core.Localization.Texts.T("Plus assez de mémoire. Que faire : fermez des programmes puis réessayez."),
-            InvalidOperationException when grouped is not null =>
+            _ when IsMemoryFull(exception) => BenchmarkTexts.MemoryFull,
+            InvalidOperationException when exception is AggregateException =>
                 Maus.Core.Localization.Texts.T("Un calcul du benchmark s'est arrêté sur une erreur. Que faire : relancez le benchmark ; si cela continue, réinstallez MAUS."),
             // Une image des scènes illisible arrive aussi par là : d'où la réinstallation.
             SharpGen.Runtime.SharpGenException or InvalidOperationException =>
@@ -139,6 +147,14 @@ public static partial class BenchmarkProgram
             _ => Maus.Core.Diagnostics.ErrorText.For(first),
         };
     }
+
+    /// <summary>La mémoire a manqué, que l'erreur vienne de .NET, de Direct3D ou du lecteur d'images de Windows.</summary>
+    internal static bool IsMemoryFull(Exception exception) =>
+        First(exception) is OutOfMemoryException or SharpGen.Runtime.SharpGenException { ResultCode.Code: OutOfMemory };
+
+    /// <summary>La première des erreurs groupées d'un calcul fait sur plusieurs cœurs ; sinon, l'erreur elle-même.</summary>
+    private static Exception First(Exception exception) =>
+        (exception as AggregateException)?.Flatten().InnerExceptions.FirstOrDefault() ?? exception;
 
     /// <summary>
     /// Toutes les scènes du programme : celles des deux suites (<see cref="BenchmarkSuite"/>), et celles qui ne viennent que si on les
@@ -293,6 +309,9 @@ public static partial class BenchmarkProgram
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetProcessDpiAwarenessContext(nint value);
+
+    [LibraryImport("user32.dll")]
+    private static partial void DisableProcessWindowsGhosting();
 }
 
 /// <summary>Options de la ligne de commande du benchmark.</summary>
