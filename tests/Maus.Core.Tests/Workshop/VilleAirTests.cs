@@ -8,7 +8,10 @@ using Maus.Bench.Scenes.Ville;
 
 namespace Maus.Core.Tests.Workshop;
 
-/// <summary>L'air de la ville : vapeur qui fuit des plaques, bruit bleu de la marche, lueur des enseignes jusqu'au mur, eau profonde.</summary>
+/// <summary>
+/// L'air de la ville : vapeur qui fuit des plaques, bruit bleu de la marche, lueur des enseignes jusqu'au mur, eau profonde, pluie que le vent
+/// pousse et ses voiles, flou de l'objectif au bord d'une lampe.
+/// </summary>
 [Collection(WarpAlone.Name)]
 public partial class VilleAirTests
 {
@@ -101,6 +104,19 @@ public partial class VilleAirTests
         }
         """;
 
+    // Tous les panaches sur une grille de 24 points de côté, qui dépasse leur boîte d'un mètre partout : un panache sous l'autre, une tranche à
+    // côté de l'autre. Là où il y a de la vapeur, vue de loin (rouge) et de près (vert).
+    private const string GridShader = """
+        float4 CheckPS(FullscreenOut input) : SV_Target
+        {
+            uint2 pixel = (uint2)input.Position.xy;
+            Plume plume = Plumes[pixel.y / 24];
+            float3 cell = (float3(pixel.x % 24, pixel.y % 24, pixel.x / 24) + 0.5) / 24.0;
+            float3 p = lerp(plume.Low.xyz - 1.0, plume.High.xyz + 1.0, cell);
+            return float4(PlumeSteam(plume, p, 0.0).x > 1e-5 ? 1.0 : 0.0, PlumeSteam(plume, p, 1.0).x > 1e-5 ? 1.0 : 0.0, 0.0, 1.0);
+        }
+        """;
+
     // Une lampe de 5 m derrière l'œil à 60 m devant lui (de gauche à droite), à 10 m du rayon au plus (de haut en bas), et une surface à 45 m :
     // écart avec la somme exacte de sa lumière, à trois points (rouge) et à six (vert).
     private const string LampShader = """
@@ -172,6 +188,42 @@ public partial class VilleAirTests
             var most = mass.MaxBy(m => m.Steam);
             Assert.True(mass[0].Steam < 0.05f * most.Steam, $"au ras de la plaque : {mass[0].Steam / most.Steam:P0} de la vapeur la plus dense");
             Assert.InRange(most.Height, 0.5f, 2.5f);
+        }
+    }
+
+    [WarpFact]
+    public void The_steam_drawn_never_leaves_the_envelope_nor_the_box_that_csharp_gives_it()
+    {
+        // Le shader et C# suivent chacun la même vapeur (PlumeCenter ; Fill et PlumeEnvelope). Une formule changée d'un seul côté dessinerait de
+        // la vapeur là où C# n'en attend pas : sa boîte la couperait net.
+        const int Side = 24;
+        var sources = VilleAtmosphere.PlumeSources();
+        var plumes = new VilleAtmosphere.AirPlume[sources.Length];
+        foreach (var time in new[] { 5f, 36.5f, 90f })
+        {
+            VilleAtmosphere.Fill(sources, time, plumes);
+            var seen = DrawSteam(GridShader, time, Side * Side, Side * plumes.Length);
+            var steam = 0;
+            for (var i = 0; i < seen.Length; i++)
+            {
+                if (seen[i].X + seen[i].Y == 0f)
+                {
+                    continue;
+                }
+
+                var (x, y) = (i % (Side * Side), i / (Side * Side));
+                var plume = plumes[y / Side];
+                var low = new Vector3(plume.Low.X, plume.Low.Y, plume.Low.Z);
+                var high = new Vector3(plume.High.X, plume.High.Y, plume.High.Z);
+                var cell = (new Vector3(x % Side, y % Side, x / Side) + new Vector3(0.5f)) / Side;
+                var p = low - Vector3.One + ((high - low + new Vector3(2f)) * cell);
+                var said = $"t = {time}, {sources[y / Side].What}, vapeur en {p}";
+                Assert.True(VilleAtmosphere.PlumeEnvelope(plume, time, p) > 0f, said + " : hors de son enveloppe");
+                Assert.True(Vector3.Min(p, low) == low && Vector3.Max(p, high) == high, said + " : hors de sa boîte");
+                steam++;
+            }
+
+            Assert.True(steam > 500, $"t = {time} : {steam} points de vapeur seulement");
         }
     }
 
@@ -406,12 +458,158 @@ public partial class VilleAirTests
         }
     }
 
+    [Fact]
+    public void The_wind_carries_the_rain_without_a_step_back()
+    {
+        // Le chemin du vent pousse toutes les gouttes à la fois : il part de zéro et grandit comme le vent, image après image. Un pas de travers,
+        // et toute la pluie saute d'un coup.
+        const float Step = 1f / 60f;
+        Assert.Equal(Vector2.Zero, VilleRain.WindTravel(0f));
+        var before = Vector2.Zero;
+        for (var i = 1; i <= 96 * 60; i++)
+        {
+            var travel = VilleRain.WindTravel(i * Step);
+            var weather = VilleWeather.At(i * Step);
+            var jump = (travel - before - (new Vector2(weather.Z, weather.W) * Step)).Length();
+            Assert.True(jump < 0.03f, $"t = {i * Step:F2} : {jump * 100f:F1} cm de trop en une image");
+            before = travel;
+        }
+    }
+
+    [WarpFact]
+    public void A_thin_cable_in_the_lit_rain_never_breaks_into_dots()
+    {
+        // Un câble d'un pixel, à 20 m, devant les voiles de pluie : il descend d'une ligne toutes les six colonnes. Le voile se calcule en
+        // demi-image : sous chaque colonne, le câble doit lui prendre un demi-pixel, jamais tout un pixel puis rien.
+        const int Width = 96;
+        const int Height = 48;
+        var frame = Eye(5f, Width, Height);
+        var near = Vector4.Transform(new Vector4(0f, 0f, -20f, 1f), frame.Proj);
+        var sky = new float[Width * Height];
+        Array.Fill(sky, 1f);
+        var cable = (float[])sky.Clone();
+        for (var x = 0; x < Width; x++)
+        {
+            cable[((15 + (x / 6)) * Width) + x] = near.Z / near.W;
+        }
+
+        const string Shader = "float4 CheckPS(FullscreenOut input) : SV_Target { return VeilPS(input) * 400.0; }";
+        var shared = default(VilleShared) with { Module0 = Vector4.UnitX };
+        byte[] Veil(float[] depth) => DrawOver(
+            ShaderLibrary.Resolve("ville_rain_veil.hlsl", 0) + Shader, Width / 2, Height / 2, frame, shared,
+            (1, 1, PixelFormat.Rgba8Unorm, [255, 255, 255, 255]),
+            (8, Width, PixelFormat.R32Float, MemoryMarshal.AsBytes(depth.AsSpan()).ToArray()));
+        var open = Veil(sky);
+        var crossed = Veil(cable);
+        for (var x = 0; x < Width / 2; x++)
+        {
+            var lost = 0f;
+            for (var y = 0; y < Height / 2; y++)
+            {
+                var i = ((y * Width / 2) + x) * 4;
+                Assert.InRange(open[i], 60, 250);
+                lost += 1f - (crossed[i] / (float)open[i]);
+            }
+
+            Assert.True(lost is > 0.4f and < 0.6f, $"colonne {x} : le câble prend {lost:F2} pixel de pluie au lieu d'un demi");
+        }
+    }
+
+    [WarpFact]
+    public void A_post_takes_from_the_splash_mist_only_the_share_it_hides()
+    {
+        // Un, deux, puis trois des quatre pixels d'un bloc cachés par un mât, à mi-chemin du sol : il reste trois quarts, la moitié, puis un quart
+        // de la brume au ras du sol. Si un seul en ôtait plus que sa part, le pied des mâts serait cerné d'un trait sombre.
+        const int Width = 64;
+        const int Height = 36;
+        const string Shader = """
+            float4 CheckPS(FullscreenOut input) : SV_Target
+            {
+                float3 ray = ViewRayDirection(input.UV);
+                float ground = CameraPos.y / max(-ray.y, 1e-3);
+                float whole = GroundSpray(ray, ground.xxxx).x;
+                if (whole <= 0.0 || ground > 30.0 || abs(CameraPos.x + ray.x * ground) > 8.0)
+                {
+                    return 0.0;
+                }
+
+                float post = ground * 0.5;
+                float one = GroundSpray(ray, float4(post, ground.xxx)).x;
+                float two = GroundSpray(ray, float4(post.xx, ground.xx)).x;
+                float three = GroundSpray(ray, float4(post.xxx, ground)).x;
+                return float4(one / whole, two / whole, three / whole, 1.0);
+            }
+            """;
+        var pixels = DrawOver(
+            ShaderLibrary.Resolve("ville_rain_veil.hlsl", 0) + Shader, Width, Height, Eye(5f, Width, Height), default(VilleShared),
+            (2, 1, PixelFormat.Rgba8Unorm, [255, 255, 255, 255]));
+        var seen = 0;
+        for (var i = 0; i < Width * Height; i++)
+        {
+            if (pixels[(i * 4) + 3] == 0)
+            {
+                continue;
+            }
+
+            seen++;
+            var (one, two, three) = (pixels[i * 4] / 255f, pixels[(i * 4) + 1] / 255f, pixels[(i * 4) + 2] / 255f);
+            Assert.True(
+                MathF.Abs(one - 0.75f) < 0.02f && MathF.Abs(two - 0.5f) < 0.02f && MathF.Abs(three - 0.25f) < 0.02f,
+                $"colonne {i % Width}, ligne {i / Width} : il reste {one:P0}, {two:P0} et {three:P0} de la brume");
+        }
+
+        Assert.True(seen > 200, $"{seen} pixels de brume seulement");
+    }
+
+    [WarpFact]
+    public void The_blur_around_a_bright_lamp_has_no_teeth_and_keeps_to_its_own_side()
+    {
+        // Une lampe blanche en haut à gauche et un mât gris à droite, nets tous deux, devant un fond flou et noir. Juste sous la lampe, le fond est
+        // blanc là où la première lecture de la spirale (GatherPS) tombe dans la lampe, selon l'angle du pixel : des dents.
+        const int Width = 64;
+        const int Height = 16;
+        const int LampWidth = 40;
+        const int LampHeight = 6;
+        const int Mast = 48;
+        var blurred = new byte[Width * Height * 4];
+        var prepared = new byte[blurred.Length];
+        for (var i = 0; i < Width * Height; i++)
+        {
+            var (x, y) = (i % Width, i / Width);
+            var noise = ((x + 0.5f) * 0.06711056f) + ((y + 0.5f) * 0.00583715f);
+            var angle = MathF.Tau * 52.9829189f * (noise - MathF.Floor(noise));
+            var tooth = y == LampHeight && MathF.Sin(angle) * 81f / 64f < -0.5f;
+            blurred[i * 4] = x >= Mast ? (byte)40 : x < LampWidth && (y < LampHeight || tooth) ? (byte)255 : (byte)0;
+            blurred[(i * 4) + 3] = (byte)(x * 4);
+            prepared[(i * 4) + 3] = x >= Mast || (x < LampWidth && y < LampHeight) ? (byte)0 : (byte)255;
+        }
+
+        const string Shader = "float4 CheckPS(FullscreenOut input) : SV_Target { return SmoothPS(input); }";
+        var lens = new VilleLensBlur.LensConstants(default, default, default, new Vector4(9f, 1.27f, 1f / Width, 1f / Height), default);
+        var pixels = DrawOver(
+            ShaderLibrary.Resolve("ville_lens_blur.hlsl", 0) + Shader, Width, Height, Eye(50f, Width, Height), lens,
+            (0, Width, PixelFormat.Rgba8Unorm, blurred),
+            (2, Width, PixelFormat.Rgba8Unorm, prepared));
+        for (var i = 0; i < Width * Height; i++)
+        {
+            // Lampe et mât ne reçoivent rien et ne donnent rien. Sous la lampe, de une à trois dents parmi cinq pixels : jamais un trou, et une de
+            // plus ou de moins d'un pixel au suivant.
+            var (x, y) = (i % Width, i / Width);
+            var sharp = prepared[(i * 4) + 3] == 0;
+            var under = (y is LampHeight or LampHeight + 1) && (x is >= 2 and < LampWidth - 2);
+            Assert.True(!sharp || pixels[i * 4] == blurred[i * 4], $"colonne {x}, ligne {y} : {pixels[i * 4]} au lieu de {blurred[i * 4]}");
+            Assert.True(!under || pixels[i * 4] is >= 17 and <= 77, $"colonne {x}, ligne {y} : {pixels[i * 4]} sous la lampe");
+            Assert.True(!under || Math.Abs(pixels[i * 4] - pixels[(i - 1) * 4]) <= 26, $"colonne {x}, ligne {y} : une dent");
+            Assert.Equal(blurred[(i * 4) + 3], pixels[(i * 4) + 3]);
+        }
+    }
+
     // Part de la rue qui reste visible à travers la vapeur (x), par pixel, vue de la caméra de la scène ; et mouvement de cette vapeur depuis
     // l'image d'avant (y et z, comme SteamShader), prise past secondes plus tôt.
     private static Vector3[] StreetThroughSteam(float time, int width, int height, float past = 0f) => DrawSteam(SteamShader, time, width, height, past);
 
-    // Rouge, vert et bleu d'un shader d'essai qui lit les panaches de la scène, vus de sa caméra.
-    private static Vector3[] DrawSteam(string shader, float time, int width, int height, float past = 0f)
+    // Constantes de l'image vue de la caméra de la scène ; l'image d'avant, prise past secondes plus tôt.
+    private static FrameConstants Eye(float time, int width, int height, float past = 0f)
     {
         var pose = VilleCamera.At(time);
         var view = pose.ViewMatrix();
@@ -419,11 +617,13 @@ public partial class VilleAirTests
         var before = VilleCamera.At(time - past);
         var projBefore = Matrix4x4.CreatePerspectiveFieldOfView(before.FovYDegrees * MathF.PI / 180f, (float)width / height, VilleCamera.NearPlane, VilleCamera.FarPlane);
         Assert.True(Matrix4x4.Invert(view, out var inverseView));
-        var constants = new FrameConstants
+        Assert.True(Matrix4x4.Invert(view * proj, out var inverse));
+        return new FrameConstants
         {
             View = view,
             Proj = proj,
             ViewProj = view * proj,
+            InvViewProj = inverse,
             ViewProjNoJitter = view * proj,
             PrevViewProjNoJitter = before.ViewMatrix() * projBefore,
             InvView = inverseView,
@@ -432,6 +632,54 @@ public partial class VilleAirTests
             Resolution = new Vector2(width, height),
             InvResolution = new Vector2(1f / width, 1f / height),
         };
+    }
+
+    // Un shader de la ville en plein cadre, sur des images toutes faites : registre, largeur, format (quatre octets par pixel) et pixels.
+    private static byte[] DrawOver<T>(
+        string source,
+        int width,
+        int height,
+        FrameConstants frame,
+        T module,
+        params (int Slot, int Width, PixelFormat Format, byte[] Pixels)[] images)
+        where T : unmanaged
+    {
+        byte[] pixels = [];
+        Warp.Run(() =>
+        {
+            var vs = Warp.Compile(source, "FullscreenVS", "vs_5_0");
+            var ps = Warp.Compile(source, "CheckPS", "ps_5_0");
+            using var device = Warp.Device(GpuApi.Direct3D11, width, height);
+            using var pipeline = device.CreatePipeline(PostProcess.Fullscreen("Essai", vs, ps, PixelFormat.Rgba8Unorm, BlendMode.Opaque));
+            device.BeginFrame();
+            var cmd = device.Commands;
+            cmd.SetRenderTarget(device.BackBuffer);
+            cmd.SetPipeline(pipeline);
+            cmd.SetConstants(0, frame);
+            cmd.SetConstants(1, module);
+            var textures = new List<ITexture>();
+            foreach (var image in images)
+            {
+                var pitch = image.Width * 4;
+                var texture = device.CreateTexture(TextureDesc.Image(image.Width, image.Pixels.Length / pitch, image.Format, "Image de l'essai"));
+                textures.Add(texture);
+                device.UploadTexture(texture, 0, image.Pixels, pitch);
+                cmd.SetTexture(image.Slot, texture);
+            }
+
+            cmd.Draw(3);
+            pixels = device.ReadTexture(device.BackBuffer);
+            device.Present();
+            device.WaitIdle();
+            textures.ForEach(texture => texture.Dispose());
+        });
+        return pixels;
+    }
+
+    // Rouge, vert et bleu d'un shader d'essai qui lit les panaches de la scène, vus de sa caméra.
+    private static Vector3[] DrawSteam(string shader, float time, int width, int height, float past = 0f)
+    {
+        var constants = Eye(time, width, height, past);
         var sources = VilleAtmosphere.PlumeSources();
         var plumes = new VilleAtmosphere.AirPlume[sources.Length];
         VilleAtmosphere.Fill(sources, time, plumes, past: past);

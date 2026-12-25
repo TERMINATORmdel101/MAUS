@@ -2,8 +2,8 @@
 // les façades. Rien n'est dessiné sur une géométrie propre : chaque pixel retrouve sa surface par la profondeur. Ces passes tournent sans
 // profondeur attachée, puisqu'elles la lisent.
 // Règle : au sol, seule l'eau d'une flaque déforme l'image, où l'on ne voit presque qu'un reflet. Déformer le sol lui-même (marquages,
-// bordures, pieds des poteaux) le fait voir comme sous une eau profonde, et la rue a l'air inondée. Les rides du film d'eau sont dans la
-// passe des reflets (GroundPS), qui ne déplace qu'eux.
+// bordures, pieds des poteaux) le fait voir comme sous une eau profonde, et la rue a l'air inondée. Les rides du film d'eau sont dans les
+// reflets (RippledNormal, passe 6), qui ne déplacent qu'eux.
 #include "ville_rain_common.hlsli"
 #include "ville_lights.hlsli"
 #include "ville_water.hlsli"

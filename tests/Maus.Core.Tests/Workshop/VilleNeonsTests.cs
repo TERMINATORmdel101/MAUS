@@ -29,6 +29,28 @@ public class VilleNeonsTests(ITestOutputHelper output)
         Assert.All(signs.Skip(signs.Count - chosen), sign => Assert.InRange(sign.Center.X, -VilleLayout.FacadeX, -VilleLayout.RoadHalfWidth));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void No_chosen_sign_goes_through_a_drawn_one(bool light)
+    {
+        // Le mode léger tire une autre rue : un grand caisson y tient la place de deux des six, qui ne s'y posent pas. En mode normal, toutes y
+        // sont.
+        var signs = VilleLayout.Create(light).Signs;
+        var chosen = signs.Where(sign => sign.Choice is not null).ToArray();
+        Assert.True(light || chosen.Length == 6, $"{chosen.Length} enseignes choisies au lieu de six");
+        foreach (var sign in chosen)
+        {
+            foreach (var drawn in signs.Where(other => other.Choice is null))
+            {
+                var gap = Vector3.Abs(sign.Center - drawn.Center) - sign.HalfExtents(0.3f) - drawn.HalfExtents(0.3f);
+                Assert.True(
+                    MathF.Max(gap.X, MathF.Max(gap.Y, gap.Z)) >= 0f,
+                    $"{sign.Choice!.Text}, à z = {sign.Center.Z:F1}, traverse l'enseigne tirée de z = {drawn.Center.Z:F1}");
+            }
+        }
+    }
+
     [Fact]
     public void The_chosen_signs_are_those_of_a_street_not_of_a_fair()
     {

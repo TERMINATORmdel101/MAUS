@@ -75,23 +75,23 @@ float VeilPhase(float3 p, float3 ray)
 
 // Brume d'éclaboussures : au ras du sol, sur 25 cm, l'averse soulève une poussière d'eau qui prend la lumière des lampes. Le rayon la
 // traverse entre la caméra et ce qu'il touche.
-float3 GroundSpray(float3 ray, float3 scene)
+float3 GroundSpray(float3 ray, float4 reach)
 {
     const float top = 0.25;
-    float3 sceneHere = scene;
-    float far = min(length(sceneHere - CameraPos), 80.0);
     if (ray.y > -0.002 || CameraPos.y <= top)
     {
         return 0.0.xxx;
     }
 
+    // Trajet de chacun des quatre pixels dans la couche, puis leur moyenne : un mât devant le sol n'ôte au bloc que sa part de brume. Une
+    // moyenne des distances la lui ôterait presque toute.
     float enter = (CameraPos.y - top) / -ray.y;
-    if (enter >= far)
+    float inside = dot(clamp(min(reach, 80.0) - enter, 0.0, top / -ray.y), 0.25);
+    if (inside <= 0.0)
     {
         return 0.0.xxx;
     }
 
-    float inside = min(far, CameraPos.y / -ray.y) - enter;
     float3 p = CameraPos + ray * (enter + inside * 0.5);
     p.y = 0.12;
     float3 light = ReadAirLight(AirAtlas, p + float3(0.0, 0.4, 0.0)) * VeilPhase(p + float3(0.0, 0.4, 0.0), ray);
@@ -100,7 +100,7 @@ float3 GroundSpray(float3 ray, float3 scene)
 }
 
 // Un plan de pluie perpendiculaire à l'axe donné (x ou z du monde, signé dans le sens du regard), à la coordonnée planeAt sur cet axe.
-float3 VeilPlane(float planeAt, float3 axis, float3 ray, float3 scene, float weight, float3 tint, uint planeId)
+float3 VeilPlane(float planeAt, float3 axis, float3 ray, float4 reach, float weight, float3 tint, uint planeId)
 {
     float facing = dot(ray, axis);
     if (weight <= 0.0 || facing < 0.05)
@@ -108,7 +108,8 @@ float3 VeilPlane(float planeAt, float3 axis, float3 ray, float3 scene, float wei
         return 0.0.xxx;
     }
 
-    float visible = saturate((dot(scene, axis) - planeAt) / 5.0);
+    // Part des quatre pixels du bloc qui sont derrière ce plan.
+    float visible = dot(saturate((dot(CameraPos, axis) + reach * facing - planeAt) / 5.0), 0.25);
     if (visible <= 0.0)
     {
         return 0.0.xxx;
@@ -146,7 +147,7 @@ float3 VeilPlane(float planeAt, float3 axis, float3 ray, float3 scene, float wei
 
 // Une famille de plans fixes dans la ville, perpendiculaires à un axe : proches tous les 9 m, relayés par des plans éloignés tous les
 // 32 m. Ils défilent avec la caméra.
-float3 VeilFamily(float3 axis, uint salt, float3 ray, float3 scene, float3 tint, float share)
+float3 VeilFamily(float3 axis, uint salt, float3 ray, float4 reach, float3 tint, float share)
 {
     float3 sum = 0.0.xxx;
     if (share < 0.02)
@@ -170,7 +171,7 @@ float3 VeilFamily(float3 axis, uint salt, float3 ray, float3 scene, float3 tint,
         float at = cell * 9.0;
         float d = at - here;
         float weight = smoothstep(24.0, 34.0, d) * (1.0 - smoothstep(52.0, 64.0, d));
-        sum += VeilPlane(at, axis, ray, scene, weight, tint, (uint)(int)cell + salt);
+        sum += VeilPlane(at, axis, ray, reach, weight, tint, (uint)(int)cell + salt);
     }
 
     float baseFar = floor(here / 32.0);
@@ -181,7 +182,7 @@ float3 VeilFamily(float3 axis, uint salt, float3 ray, float3 scene, float3 tint,
         float at = cell * 32.0;
         float d = at - here;
         float weight = smoothstep(32.0, 60.0, d) * (1.0 - smoothstep(110.0, 150.0, d)) * 1.7;
-        sum += VeilPlane(at, axis, ray, scene, weight, tint, (uint)(int)cell + salt + 1000u);
+        sum += VeilPlane(at, axis, ray, reach, weight, tint, (uint)(int)cell + salt + 1000u);
     }
 
     return sum * share;
@@ -193,17 +194,27 @@ float3 VeilFamily(float3 axis, uint salt, float3 ray, float3 scene, float3 tint,
 float4 VeilPS(FullscreenOut input) : SV_Target
 {
     float3 ray = ViewRayDirection(input.UV);
-    float depth = SceneDepth.Load(int3(input.Position.xy * 2.0, 0));
-    float3 scene = depth >= 1.0 ? CameraPos + ray * 1.0e5 : WorldFromDepth(input.UV, depth);
+
+    // À quelle distance le rayon touche la ville, d'après les quatre pixels de l'image entière que couvre celui de la demi-image. Avec un
+    // seul, un câble pris un bloc sur deux se découperait en pointillés dans la pluie éclairée, et le bord d'un mât en marches.
+    int2 corner = int2(input.Position.xy) * 2;
+    float4 reach;
+    [unroll]
+    for (int q = 0; q < 4; q++)
+    {
+        float depth = SceneDepth.Load(int3(corner + int2(q & 1, q >> 1), 0));
+        reach[q] = depth >= 1.0 ? 1.0e5 : length(WorldFromDepth(input.UV, depth) - CameraPos);
+    }
+
     float3 tint = BlurWide.SampleLevel(LinearClamp, input.UV, 0.0).rgb;
     tint /= 1.0 + Luminance(tint) * 0.6;
 
     float2 ahead = ViewAhead();
     float3 alongZ = float3(0.0, 0.0, ahead.y >= 0.0 ? 1.0 : -1.0);
     float3 alongX = float3(ahead.x >= 0.0 ? 1.0 : -1.0, 0.0, 0.0);
-    float3 sum = VeilFamily(alongZ, 0u, ray, scene, tint, ahead.y * ahead.y);
-    sum += VeilFamily(alongX, 5000u, ray, scene, tint, ahead.x * ahead.x);
-    sum += GroundSpray(ray, scene);
+    float3 sum = VeilFamily(alongZ, 0u, ray, reach, tint, ahead.y * ahead.y);
+    sum += VeilFamily(alongX, 5000u, ray, reach, tint, ahead.x * ahead.x);
+    sum += GroundSpray(ray, reach);
     return float4(sum * Module0.x, 0.0);
 }
 

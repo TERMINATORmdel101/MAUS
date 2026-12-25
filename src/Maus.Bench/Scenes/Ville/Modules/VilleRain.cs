@@ -394,12 +394,14 @@ internal sealed class VilleRain : IVilleModule, IVilleCompute, IVilleOverlay
     /// Chemin parcouru avec le vent depuis le début de la scène (méthode de Simpson) : multiplier le vent du moment par le temps ferait
     /// sauter toute la pluie à chaque rafale. Ne dépend que du temps.
     /// </summary>
-    private static Vector2 WindTravel(float time)
+    internal static Vector2 WindTravel(float time)
     {
         const float step = 0.25f;
         var count = (int)(time / step) & ~1;
         var sum = Vector2.Zero;
-        for (var i = 0; i <= count; i++)
+
+        // Avant la première demi-seconde, rien à sommer : le vent du moment suffit.
+        for (var i = 0; count > 0 && i <= count; i++)
         {
             var weather = VilleWeather.At(i * step);
             var factor = i == 0 || i == count ? 1f : (i % 2 == 1 ? 4f : 2f);
