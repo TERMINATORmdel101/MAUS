@@ -78,21 +78,20 @@ float VeilPhase(float3 p, float3 ray)
 float3 GroundSpray(float3 ray, float4 reach)
 {
     const float top = 0.25;
-
-    // Bornées avant la moyenne : sinon, un seul point de ciel parmi les quatre l'emporterait.
-    float far = dot(min(reach, 80.0), 0.25);
     if (ray.y > -0.002 || CameraPos.y <= top)
     {
         return 0.0.xxx;
     }
 
+    // Trajet de chacun des quatre pixels dans la couche, puis leur moyenne : un mât devant le sol n'ôte au bloc que sa part de brume. Une
+    // moyenne des distances la lui ôterait presque toute.
     float enter = (CameraPos.y - top) / -ray.y;
-    if (enter >= far)
+    float inside = dot(clamp(min(reach, 80.0) - enter, 0.0, top / -ray.y), 0.25);
+    if (inside <= 0.0)
     {
         return 0.0.xxx;
     }
 
-    float inside = min(far, CameraPos.y / -ray.y) - enter;
     float3 p = CameraPos + ray * (enter + inside * 0.5);
     p.y = 0.12;
     float3 light = ReadAirLight(AirAtlas, p + float3(0.0, 0.4, 0.0)) * VeilPhase(p + float3(0.0, 0.4, 0.0), ray);

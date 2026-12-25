@@ -516,6 +516,52 @@ public partial class VilleAirTests
     }
 
     [WarpFact]
+    public void A_post_takes_from_the_splash_mist_only_the_share_it_hides()
+    {
+        // Un, deux, puis trois des quatre pixels d'un bloc cachés par un mât, à mi-chemin du sol : il reste trois quarts, la moitié, puis un quart
+        // de la brume au ras du sol. Si un seul en ôtait plus que sa part, le pied des mâts serait cerné d'un trait sombre.
+        const int Width = 64;
+        const int Height = 36;
+        const string Shader = """
+            float4 CheckPS(FullscreenOut input) : SV_Target
+            {
+                float3 ray = ViewRayDirection(input.UV);
+                float ground = CameraPos.y / max(-ray.y, 1e-3);
+                float whole = GroundSpray(ray, ground.xxxx).x;
+                if (whole <= 0.0 || ground > 30.0 || abs(CameraPos.x + ray.x * ground) > 8.0)
+                {
+                    return 0.0;
+                }
+
+                float post = ground * 0.5;
+                float one = GroundSpray(ray, float4(post, ground.xxx)).x;
+                float two = GroundSpray(ray, float4(post.xx, ground.xx)).x;
+                float three = GroundSpray(ray, float4(post.xxx, ground)).x;
+                return float4(one / whole, two / whole, three / whole, 1.0);
+            }
+            """;
+        var pixels = DrawOver(
+            ShaderLibrary.Resolve("ville_rain_veil.hlsl", 0) + Shader, Width, Height, Eye(5f, Width, Height), default(VilleShared),
+            (2, 1, PixelFormat.Rgba8Unorm, [255, 255, 255, 255]));
+        var seen = 0;
+        for (var i = 0; i < Width * Height; i++)
+        {
+            if (pixels[(i * 4) + 3] == 0)
+            {
+                continue;
+            }
+
+            seen++;
+            var (one, two, three) = (pixels[i * 4] / 255f, pixels[(i * 4) + 1] / 255f, pixels[(i * 4) + 2] / 255f);
+            Assert.True(
+                MathF.Abs(one - 0.75f) < 0.02f && MathF.Abs(two - 0.5f) < 0.02f && MathF.Abs(three - 0.25f) < 0.02f,
+                $"colonne {i % Width}, ligne {i / Width} : il reste {one:P0}, {two:P0} et {three:P0} de la brume");
+        }
+
+        Assert.True(seen > 200, $"{seen} pixels de brume seulement");
+    }
+
+    [WarpFact]
     public void The_blur_around_a_bright_lamp_has_no_teeth_and_keeps_to_its_own_side()
     {
         // Une lampe blanche en haut à gauche et un mât gris à droite, nets tous deux, devant un fond flou et noir. Juste sous la lampe, le fond est
