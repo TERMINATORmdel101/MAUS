@@ -235,9 +235,9 @@ static const float WaterSoft = 0.0022;
 // en lames. Un néon, vif et teinté, garde sa netteté et son éclat.
 static const float WaterPaleCore = 0.25;
 static const float WaterPaleHalf = 0.15;
-static const float WaterPaleCut = 0.68;
+static const float WaterPaleCut = 0.6;
 static const float WaterPaleRings = 3.0;
-static const float3 WaterPaleChop = float3(5.0, 7.5, 3.0);
+static const float3 WaterPaleChop = float3(2.5, 5.0, 3.0);
 
 // Une crête de pente 0,1 dévie le regard de onze degrés, l'enseigne n'en fait que deux : elle renvoie autre chose. Le flanc tourné vers nous
 // montre plus haut, la façade noire ; l'autre, plus bas, la lumière d'à côté. Déplacer le reflet ne suffisait pas : du blanc donne du blanc.
