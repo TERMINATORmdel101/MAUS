@@ -10,7 +10,7 @@ RWStructuredBuffer<uint4> BounceRows : register(u0);
 RWStructuredBuffer<uint> Counts : register(u1);
 RWStructuredBuffer<uint> Shaded : register(u2);
 
-// Module0 : comme pour ville_rays_sort.hlsl ; x = largeur des images de rayons, w = premier groupe de cette bande.
+// Module0 : comme pour ville_rays_sort.hlsl ; x = largeur des images de rayons, w = bande (BandLine).
 groupshared uint GroupCount[SORT_COUNT];
 
 [numthreads(64, 1, 1)]
@@ -22,8 +22,8 @@ void BounceCS(uint3 id : SV_DispatchThreadID, uint local : SV_GroupIndex)
     }
 
     GroupMemoryBarrierWithGroupSync();
-    uint i = id.x + (uint)Module0.w * 64u;
-    if (i < Counts[COUNT_BOUNCES])
+    uint i;
+    if (BandLine(id.x, Counts[COUNT_BOUNCES], Module0.w, i))
     {
         uint pixel = Bounces[i];
         uint width = (uint)Module0.x;

@@ -41,7 +41,7 @@ internal sealed class VilleReflections : IVilleModule, IVilleCompute, IVilleReso
         _mirror = load.Light ? new VilleMirrorReflections(load) : null;
         _lamps = load.Device.CreatePipeline(new GraphicsPipelineDesc(
             "Ville : reflets des feux", load.Shader("ville_reflections_lamps.hlsl", "LampVS", "vs_5_0"), load.Shader("ville_reflections_lamps.hlsl", "LampPS", "ps_5_0"),
-            [], BlendMode.Additive, DepthMode.None, CullMode.None, [PixelFormat.Rgba16Float]));
+            [], BlendMode.Additive, DepthMode.None, CullMode.None, load.Light ? [PixelFormat.Rgba16Float] : [PixelFormat.Rgba16Float, VilleRayReflections.LampMotionFormat]));
 
         // Vasques au début du tampon, une fois pour toutes ; les feux des voitures après elles, à chaque image.
         var fixedSources = _withLamps ? LampSources(load.Layout, load.Light) : [];
@@ -93,14 +93,23 @@ internal sealed class VilleReflections : IVilleModule, IVilleCompute, IVilleReso
     {
         _mirror?.Resolve(frame);
         _rays?.Resolve(frame);
+        DrawLamps(frame);
+        _rays?.Compose(frame);
+    }
+
+    /// <summary>
+    /// Une tache par source, dans l'image HDR. En mode normal, son mouvement va à part, pesé par sa lumière : la pose des rayons en fait une
+    /// moyenne avec le leur. En mode léger, il reste celui du sol.
+    /// </summary>
+    private void DrawLamps(VilleFrame frame)
+    {
         if (_lampCount == 0)
         {
             return;
         }
 
-        // Une tache par source, dans l'image HDR seule : le mouvement reste celui du sol.
         var cmd = frame.Commands;
-        cmd.SetRenderTarget(frame.Post.HdrColor);
+        cmd.SetRenderTargets(_rays is null ? [frame.Post.HdrColor] : [frame.Post.HdrColor, _rays.LampMotion], null);
         cmd.SetPipeline(_lamps!);
         frame.SetModuleConstants();
         cmd.SetTexture(frame.Light ? 0 : 3, frame.Targets.Albedo);

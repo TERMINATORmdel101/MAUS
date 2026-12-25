@@ -72,18 +72,24 @@ TraceOut Follow(float3 origin, float3 direction, float3 along, float before, flo
     else
     {
         float3 normal = float3(0.0, 1.0, 0.0);
-        bool lamp = false;
+        uint marks = 0u;
         what = 1u;
         if (hit.Triangle != RAY_GROUND)
         {
             uint i = RayData[0].y + hit.Triangle * 3u;
             normal = normalize(cross(asfloat(RayData[i + 1u].xyz), asfloat(RayData[i + 2u].xyz)));
-            lamp = (RayData[i + 2u].w & RAY_LAMP) != 0u;
+            marks = RayData[i + 2u].w;
             what = 2u + hit.Triangle;
         }
 
-        // Une vasque : reflétée à part sur le sol, noyée dans la brillance d'une surface rugueuse ; une vitre la montre.
-        lit = lamp ? !calm : ReadOnScreen(at, normal, along * hit.Distance, width, InterleavedNoise(pixel), light);
+        // Une vasque : reflétée à part sur le sol, noyée dans la brillance d'une surface rugueuse ; une vitre la montre. Une fenêtre : l'image
+        // montre sa pièce vue de la caméra, le reflet la montre vue d'ici ; elle est toujours éclairée à part.
+        lit = (marks & RAY_LAMP) != 0u && !calm;
+        [branch]
+        if ((marks & (RAY_LAMP | RAY_GLASS)) == 0u)
+        {
+            lit = ReadOnScreen(at, normal, along * hit.Distance, width, InterleavedNoise(pixel), light);
+        }
     }
 
     o.Hit = float4(at, PackHit(what, width, lit));

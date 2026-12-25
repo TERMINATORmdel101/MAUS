@@ -17,7 +17,7 @@ StructuredBuffer<uint4> Lines : register(t8);
 RWStructuredBuffer<uint> Shaded : register(u0);     // lumière rendue à chaque rayon (PackLight)
 RWStructuredBuffer<uint> Counts : register(u1);
 
-// Module0 : comme pour ville_rays_sort.hlsl ; z = lignes de la liste, w = premier groupe de cette bande.
+// Module0 : comme pour ville_rays_sort.hlsl ; z = lignes que la liste peut contenir, w = bande (BandLine).
 
 // Dérivées d'écran des shaders de pièces (fenêtres, textes, façades peintes) : elles n'ont pas de sens entre deux rayons voisins. La
 // largeur du rayon les remplace ; toutes ces places sont en mètres.
@@ -45,17 +45,19 @@ float2 RayStepY(float2 value)
 #define ddx(value) RayStepX(value)
 #define ddy(value) RayStepY(value)
 
-// La ligne de ce fil, parmi les points des sortes first à last ; faux au bout de la liste.
+// La ligne de ce fil, parmi les points des sortes first à last ; faux au bout de cette bande de la liste.
 bool ReadLine(uint3 id, uint first, uint last, out uint4 row)
 {
     row = 0u;
-    uint i = Counts[COUNT_START + first] + id.x + (uint)Module0.w * 64u;
-    if (i >= min(Counts[COUNT_START + last + 1u], (uint)Module0.z))
+    uint start = Counts[COUNT_START + first];
+    uint end = min(Counts[COUNT_START + last + 1u], (uint)Module0.z);
+    uint place;
+    if (!BandLine(id.x, max(end, start) - start, Module0.w, place))
     {
         return false;
     }
 
-    row = Lines[i];
+    row = Lines[start + place];
     MatRayFootprint = LineWidth(row);
     return true;
 }
