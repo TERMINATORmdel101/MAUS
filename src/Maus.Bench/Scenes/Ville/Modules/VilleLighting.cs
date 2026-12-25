@@ -376,6 +376,12 @@ internal static class VilleLightList
         // Plafonnier de chaque porte d'immeuble : il éclaire le renfoncement, et un peu le trottoir devant.
         foreach (var door in Doors(layout))
         {
+            // Mode léger : seulement le long du trajet de la caméra.
+            if (light && door.Y is < -10f or > 140f)
+            {
+                continue;
+            }
+
             var side = MathF.Sign(door.X);
             lights.Add(new VilleLightData(
                 new Vector4(side * (VilleLayout.FacadeX + 0.5f), 2.52f, door.Y, 6f),
@@ -449,12 +455,6 @@ internal static class VilleLightList
                 new Vector4(VilleLightKind.Panel, -1f, 0.2f, 0f)));
         }
 
-        // Mode léger : les sources faibles et lointaines du centre de la rue disparaissent en premier, les lampadaires restent.
-        if (light)
-        {
-            lights.RemoveAll(l => l.Kind.X == VilleLightKind.Opening && l.Strength < 2f);
-        }
-
         return ([.. lights], [.. eyes]);
     }
 
@@ -480,7 +480,7 @@ internal static class VilleLightList
 
     /// <summary>
     /// Centres des portes d'immeuble (x = côté de la façade, y = z) : même règle que VilleBuildings, la porte prend le plus large des deux
-    /// bouts de la parcelle laissés par les boutiques, s'il fait plus de 1,7 m.
+    /// bouts de la parcelle laissés par les boutiques, s'il fait plus de 1,7 m. Sans boutique, elle est au milieu de la parcelle.
     /// </summary>
     public static IEnumerable<Vector2> Doors(VilleLayout layout)
     {
@@ -488,14 +488,10 @@ internal static class VilleLightList
         {
             var lot = layout.Lots[i];
             var shops = layout.Shops.Where(s => s.Lot == i).Select(s => (Min: s.Center.Z - (s.Size.X / 2f), Max: s.Center.Z + (s.Size.X / 2f))).OrderBy(s => s.Min).ToArray();
-            if (shops.Length == 0)
-            {
-                continue;
-            }
 
             // Ordre de la façade (VilleFacadeFrame) : z croissant côté x positif, décroissant de l'autre côté. À largeur égale, le premier gagne.
-            var low = (A: lot.ZMin, B: shops[0].Min);
-            var high = (A: shops[^1].Max, B: lot.ZMax);
+            var low = (A: lot.ZMin, B: shops.Length > 0 ? shops[0].Min : lot.ZMax);
+            var high = (A: shops.Length > 0 ? shops[^1].Max : lot.ZMin, B: lot.ZMax);
             var first = lot.Side > 0f ? low : high;
             var last = lot.Side > 0f ? high : low;
             var door = last.B - last.A > first.B - first.A ? last : first;

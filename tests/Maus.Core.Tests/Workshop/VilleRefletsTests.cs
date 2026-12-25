@@ -277,6 +277,27 @@ public class VilleRefletsTests
             string.Create(CultureInfo.InvariantCulture, $"float4({row.X:F5}, {row.Y:F5}, {row.Z:F5}, {row.W:F5})");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_lit_door_lamp_gives_its_light_all_along_the_walk(bool light)
+    {
+        // Le plafonnier est dessiné allumé dans les deux modes : sa lumière est là, et sa zone du sol la garde parmi les plus fortes.
+        var layout = VilleLayout.Create(light);
+        var (lights, _) = VilleLightList.Create(layout, light);
+        var grid = VilleLightGrid.Create(lights, light ? VilleLightGrid.LightPerCell : VilleLightGrid.FullPerCell);
+        var doors = VilleLightList.Doors(layout).Where(door => door.Y is > -10f and < 140f).ToArray();
+        Assert.True(doors.Length > 10);
+        foreach (var door in doors)
+        {
+            var lamp = Array.FindIndex(lights, l => l.Kind.X == VilleLightKind.Opening && l.Position.Z == door.Y && l.Position.X * door.X > 0f);
+            Assert.True(lamp >= 0, $"porte sans lumière à z = {door.Y:F1}");
+            var cell = VilleLightGrid.CellOf(door.X * 1.06f, door.Y);
+            var (start, count) = ((int)grid.Cells[cell * 2], (int)grid.Cells[(cell * 2) + 1]);
+            Assert.Contains((uint)lamp, grid.Indices.Skip(start).Take(count));
+        }
+    }
+
     [WarpTheory]
     [InlineData(5.0)]
     [InlineData(60.0)]
