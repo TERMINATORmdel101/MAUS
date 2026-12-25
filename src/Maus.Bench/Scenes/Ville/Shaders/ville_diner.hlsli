@@ -165,7 +165,7 @@ float3 DinerRadiance(float3 o, float3 dir, float2 trace, float halfWidth, float 
         float side = abs(e.x);
         float seen = step(tr, trace.x) * step(abs(q.x), halfWidth - 0.1);
         float chair = max(DinerBox(float2(side, e.y), float2(0.61, 0.0), float2(0.645, 0.9), b), max(DinerBox(float2(side, e.y), float2(0.36, 0.43), float2(0.64, 0.465), b), DinerBox(float2(side, e.y), float2(0.365, 0.0), float2(0.39, 0.43), b)));
-        c = lerp(c, float3(0.09, 0.045, 0.022) * lit * lerp(0.35, 1.0, saturate(e.y)), chair * seen);
+        c = lerp(c, float3(0.24, 0.13, 0.065) * lit * lerp(0.35, 1.0, saturate(e.y)), chair * seen);
         c = lerp(c, float3(0.02, 0.018, 0.016) * lit, DinerBox(e, float2(-0.03, 0.0), float2(0.03, 0.72), b) * seen);
         float3 set = Hash33(float3(floor(s), r + 5.0, seed + 3.0));
         float3 dye = Hash33(float3(floor(s), r + 9.0, seed + 8.0));

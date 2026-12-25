@@ -222,17 +222,51 @@ struct PropSheet
     float Wet;
 };
 
-// Un distributeur qui marche est entretenu : sa peinture ne s'écaille qu'au pied, aux angles et autour des trappes, plus loin par endroits.
-// edge : distance à l'arête ou à la trappe la plus proche (m).
-PropSheet VendingSheet(KitPixel p, float3 coat, float edge)
+// Les chocs d'une tôle peinte : un éclat par-ci par-là, de 2 à 15 mm, son bord mangé, l'apprêt autour, et la rouille qui en a coulé.
+// at : place sur la face (m) ; often : part des cases qui en portent un ; pixel : sa taille (m). La coulure tient dans la case du choc.
+float3 SheetChips(float3 coat, float2 at, float seed, float often, float pixel)
 {
-    float old = frac(p.Trim.a);
+    const float2 cell = float2(0.13, 0.31);
+    float column = floor(at.x / cell.x);
+    float2 q = float2(at.x / cell.x, at.y / cell.y + Hash31(float3(column, seed, 31.0)));
+    float3 h = Hash33(float3(column, floor(q.y), seed + 57.0));
+    float3 k = Hash33(float3(column, floor(q.y), seed + 91.0));
+    float2 d = (frac(q) - float2(0.14 + 0.72 * h.x, 0.56 + 0.36 * h.y)) * cell;
+    float seen = step(k.y, often) * saturate(1.6 - pixel / 0.005);
+    float size = lerp(0.002, 0.014, k.x * k.x);
+    float away = size - length(d * float2(1.0, 0.7 + 0.6 * h.z)) + (ValueNoise(float3(at * 240.0, seed)) - 0.5) * size * 1.3;
+    float blur = max(pixel, 0.0006);
+    float down = -d.y;
+    float run = smoothstep(0.004 + pixel, 0.0008, abs(d.x + 0.0025 * sin(down * 90.0 + seed))) * saturate(1.0 - down / lerp(0.03, 0.17, k.z)) * step(0.0, down);
+    coat = lerp(coat, coat * float3(0.5, 0.33, 0.2) + float3(0.022, 0.008, 0.002), run * seen * saturate(size / 0.006) * 0.85);
+    coat = lerp(coat, float3(0.3, 0.29, 0.27), saturate((away + 0.0022) / blur + 0.5) * seen * 0.8);
+    return lerp(coat, float3(0.1, 0.037, 0.014) * (0.6 + 0.8 * h.y), saturate(away / blur + 0.5) * seen);
+}
+
+// Un distributeur qui marche est entretenu : sa peinture ne s'écaille qu'au pied, aux angles et autour des trappes, plus loin par endroits.
+// Ailleurs, des chocs isolés ; l'eau sale descend des joints et des trappes, la boue remonte du trottoir. at : place sur la face (m) ; edge :
+// distance à l'arête ou à la trappe la plus proche (m) ; below : ce qui sépare ce point du joint d'où l'eau descend (m) ; keep : 1 sur ce qui
+// doit rester lisible.
+PropSheet VendingSheet(KitPixel p, float3 coat, float2 at, float edge, float below, float keep)
+{
+    float old = lerp(0.3, 1.0, frac(p.Trim.a));
+    float pixel = 0.5 * (MatWidth(p.World.x, 1.0) + MatWidth(p.World.y, 1.0) + MatWidth(p.World.z, 1.0));
+    float fine = saturate(1.6 - pixel / 0.006);
     float ragged = ValueNoise(p.World * 7.0 + p.Seed) * 0.6 + ValueNoise(p.World * 23.0 + p.Seed) * 0.4;
     float foot = smoothstep(0.34, 0.03, p.World.y - 0.14);
-    float used = max(foot, smoothstep(0.075, 0.0, edge));
+    // La rouille mord les bords par endroits, d'un coup : des bouts d'arête sains, d'autres mangés sur trois doigts.
+    float bite = max(foot, smoothstep(0.08, 0.0, edge)) * lerp(0.3, 1.05, ValueNoise(p.World * 2.7 + p.Seed + 5.0)) + ragged * 0.7;
+
+    float runs = ValueNoise(float3(at.x * 83.0, at.y * 1.7, p.Seed + 4.0)) * 0.6 + ValueNoise(float3(at.x * 31.0, at.y * 2.9, p.Seed + 8.0)) * 0.4;
+    runs = lerp(0.22, smoothstep(0.46, 0.76, runs), fine) * smoothstep(0.5 * ragged + 0.12, 0.0, below);
+    coat = lerp(coat, coat * float3(0.52, 0.42, 0.32) + float3(0.012, 0.006, 0.002), runs * old * (1.0 - 0.6 * keep));
+    coat = SheetChips(coat, at, p.Seed, 0.5 * old * (1.0 - keep), pixel);
+    float mud = smoothstep(0.34, 0.0, p.World.y - 0.14 - (ragged - 0.4) * 0.35);
+    coat = lerp(coat, float3(0.043, 0.036, 0.028), mud * 0.5 * old);
+
     PropSheet s;
     s.Coat = coat;
-    s.Age = lerp(0.05, 0.2 + 0.7 * old, smoothstep(0.55, 1.1, used * 0.8 + ragged * 0.7) * saturate(old * 1.6));
+    s.Age = lerp(0.05, 0.25 + 0.65 * old, smoothstep(0.76, 0.96, bite) * saturate(old * 1.4) * (1.0 - 0.7 * keep));
     s.Edge = edge;
     s.Foot = foot * 0.7;
     s.Kept = 0.0;
@@ -291,17 +325,22 @@ PropSheet VendingPanelSheet(KitPixel p)
         color = lerp(color, float3(0.97, 0.95, 0.9), KitLabelInk(hq, LabelHot, 3.0, 1.0, false, 0.08) * hot);
     }
 
-    // Les bords de la porte, et ceux des deux trappes et du monnayeur (VillePropMeshes.Vending).
+    // Les bords de la porte, et ceux des deux trappes et du monnayeur (VillePropMeshes.Vending). L'eau descend du joint de la vitrine, et de
+    // sous le monnayeur.
     float edge = 50.0;
+    float below = 50.0;
+    float keep = 0.0;
     if (front)
     {
         edge = min(min(uv.x, 1.0 - uv.x), uv.y - 0.05);
         edge = min(edge, RectDistance(uv, float2(0.09, 0.12), float2(0.71, 0.38)) + 0.02);
         edge = min(edge, RectDistance(uv, float2(0.78, 0.16), float2(0.91, 0.27)) + 0.02);
         edge = min(edge, RectDistance(uv, float2(0.77, 0.5), float2(0.92, 0.79)) + 0.03);
+        below = uv.y < 0.5 && abs(uv.x - 0.845) < 0.075 ? 0.5 - uv.y : 0.845 - uv.y;
+        keep = RoundRect(uv, float2(0.75, 0.41), float2(0.94, 0.49), 0.01);
     }
 
-    return VendingSheet(p, color, max(edge, 0.0));
+    return VendingSheet(p, color, uv, max(edge, 0.0), below, keep);
 }
 
 // Habillage d'un flanc, comme une photo publicitaire sans marque : fond en dégradé avec la lumière du studio, une grande canette
@@ -412,7 +451,16 @@ PropSheet VendingCaseSheet(KitPixel p)
         coat = lerp(coat, float3(0.6, 0.6, 0.56), recycle);
     }
 
-    PropSheet s = VendingSheet(p, coat, max(edge, 0.0));
+    // Un montant de la vitrine : sa hauteur part de son pied, ses deux bords sont à 17 cm sur le flanc.
+    float below = q.x < 5.0 ? 1.83 - q.y : 50.0;
+    if (abs(p.Normal.y) < 0.5 && q.x > 9.5)
+    {
+        q.x -= 10.0;
+        edge = min(min(q.x, q.x > 0.07 ? 0.174 - q.x : 50.0), min(q.y, 0.83 - q.y));
+        below = 0.83 - q.y;
+    }
+
+    PropSheet s = VendingSheet(p, coat, q, max(edge, 0.0), below, 0.0);
     s.Smooth = lerp(1.0, 0.2, printed);
     return s;
 }
@@ -468,7 +516,18 @@ PropSheet SignSheet(KitPixel p, float3 ink, float2 at, float edge, float bolts)
 {
     float old = frac(p.Trim.a);
     float ragged = ValueNoise(float3(at * 31.0, p.Seed)) * 0.6 + ValueNoise(float3(at * 90.0, p.Seed)) * 0.4;
-    float rusty = smoothstep(lerp(0.004, 0.034, smoothstep(0.35, 0.85, ragged) * old), 0.0, edge);
+    // La pluie y laisse des traînées ternes, plus longues avec l'âge.
+    float stain = ValueNoise(float3(at.x * 41.0, at.y * 4.3, p.Seed + 6.0)) * 0.6 + ValueNoise(float3(at * 13.0, p.Seed + 7.0)) * 0.4;
+    ink *= lerp(1.0.xxx, float3(0.66, 0.6, 0.53), smoothstep(0.42, 0.78, stain) * lerp(0.35, 0.9, old));
+
+    // Un liseré, et des éclats de un à trois centimètres là où une échelle ou un rétroviseur l'ont touché : la rouille au milieu, l'apprêt autour.
+    float rusty = smoothstep(lerp(0.004, 0.02, smoothstep(0.35, 0.85, ragged) * old), 0.0, edge);
+    float bite = 0.036 * old * smoothstep(0.5, 0.74, ragged) - edge;
+    float blur = max(0.5 * (MatWidth(at.x, 1.0) + MatWidth(at.y, 1.0)), 0.0006);
+    ink = lerp(ink, float3(0.3, 0.29, 0.27), saturate(bite / blur + 0.5) * 0.8);
+    float bare = saturate((bite - 0.003) / blur + 0.5);
+    ink = lerp(ink, float3(0.13, 0.048, 0.018), bare);
+    rusty = max(rusty, bare);
     if (bolts > 0.0)
     {
         float2 d = float2(at.x, abs(at.y) - bolts);
@@ -526,23 +585,58 @@ PropSheet PaintedSheet(KitPixel p)
     return SignSheet(p, SignInk(at, p.Extra.y, max(fwidth(at.y), 1e-4)), at, 0.3 - length(at), 0.252);
 }
 
-// Ardoise d'un chevalet : craie blanche et jaune, mal effacée.
+// Une ligne écrite à la main sur l'ardoise : à peine penchée, jamais tout à fait de la même taille. at : son début (m) ; size : hauteur d'un
+// signe (m) ; h : tirage de la ligne.
+float2 ChalkLine(float2 uv, float2 at, float size, float3 h)
+{
+    float2 d = uv - at - (h.xy - 0.5) * float2(0.02, 0.012);
+    return float2(d.x, d.y - d.x * (h.z - 0.5) * 0.13) / (size * lerp(0.92, 1.08, h.x));
+}
+
+// Un prix à la craie, trois chiffres et « 円 ».
+float ChalkPrice(float2 q, float price)
+{
+    return max(KitInk(KitNumberDistance(q, LabelDigits, price, 3.0, 0.5), q, 0.07), KitLabelInk(q - float2(1.64, 0.0), LabelYen, 1.0, 1.0, false, 0.07));
+}
+
+// Ardoise d'un chevalet : trois cartes selon la maison, ses prix à elle, un bol ou une tasse qui fume. La craie est mal effacée, et la pluie
+// l'a fait couler.
 float3 MenuBoard(KitPixel p)
 {
     float2 uv = p.UV;
+    float3 house = Hash33(float3(p.Seed, 164.0, 3.0));
+    float3 a = Hash33(float3(p.Seed, 165.0, 3.0));
+    float3 b = Hash33(float3(p.Seed, 166.0, 3.0));
+    float kind = floor(house.x * 2.999);
+
     float3 slate = float3(0.035, 0.04, 0.038) * (0.8 + 0.4 * ValueNoise(float3(uv * 9.0, p.Seed)));
     float smear = smoothstep(0.55, 0.9, ValueNoise(float3(uv.x * 4.0, uv.y * 14.0, p.Seed + 3.0)));
-    slate += smear * 0.05;
+    float run = smoothstep(0.6, 0.95, ValueNoise(float3(uv.x * 95.0, uv.y * 4.0, p.Seed + 4.0))) * saturate(1.4 - uv.y / 0.55);
+    slate += (smear + run) * 0.05;
     float chalk = 0.6 + 0.4 * ValueNoise(float3(uv * 180.0, p.Seed));
-    float title = KitLabelInk((uv - float2(0.05, 0.56)) / 0.1, LabelRamen, 4.0, 1.0, false, 0.07);
-    float line1 = KitInk(KitNumberDistance((uv - float2(0.12, 0.44)) / 0.07, LabelDigits, 800.0, 3.0, 0.5), (uv - float2(0.12, 0.44)) / 0.07, 0.07);
-    line1 = max(line1, KitLabelInk((uv - float2(0.235, 0.44)) / 0.07, LabelYen, 1.0, 1.0, false, 0.07));
-    float line2 = KitLabelInk((uv - float2(0.05, 0.28)) / 0.075, LabelCoffee, 4.0, 1.0, false, 0.07);
-    float line3 = KitInk(KitNumberDistance((uv - float2(0.12, 0.18)) / 0.07, LabelDigits, 350.0, 3.0, 0.5), (uv - float2(0.12, 0.18)) / 0.07, 0.07);
-    line3 = max(line3, KitLabelInk((uv - float2(0.235, 0.18)) / 0.07, LabelYen, 1.0, 1.0, false, 0.07));
-    float rule = KitStroke(abs(uv.y - 0.53), 0.003, max(fwidth(uv.y), 1e-4)) * step(0.06, uv.x) * step(uv.x, 0.38);
-    float3 color = lerp(slate, float3(0.85, 0.85, 0.8), saturate(title + line2 + rule) * chalk);
-    return lerp(color, float3(0.9, 0.8, 0.35), saturate(line1 + line3) * chalk);
+
+    // 0 : ramen et saké ; 1 : gâteau et café ; 2 : café et boisson chaude.
+    float2 first = kind == 0.0 ? float2(LabelRamen, 4.0) : kind == 1.0 ? float2(LabelCake, 3.0) : float2(LabelCoffee, 4.0);
+    float2 second = kind == 0.0 ? float2(LabelSakeV, 1.0) : kind == 1.0 ? float2(LabelCoffee, 4.0) : float2(LabelHot, 3.0);
+    float white = KitLabelInk(ChalkLine(uv, float2(0.05, 0.6), 0.095, a), first.x, first.y, 1.0, false, 0.07);
+    white = max(white, KitLabelInk(ChalkLine(uv, float2(kind == 0.0 ? 0.17 : 0.06, 0.35), 0.08, b), second.x, second.y, 1.0, false, kind == 0.0 ? 0.035 : 0.07));
+    float yellow = ChalkPrice(ChalkLine(uv, float2(0.16, 0.49), 0.07, a.zxy), 600.0 + 50.0 * floor(a.y * 6.0) - 150.0 * kind);
+    yellow = max(yellow, ChalkPrice(ChalkLine(uv, float2(0.16, 0.25), 0.07, b.zxy), 300.0 + 30.0 * floor(b.y * 7.0)));
+
+    // Le dessin : un bol, ou une tasse et son anse, sous trois filets de vapeur.
+    float blur = max(fwidth(uv.y), 1e-4);
+    float2 d = uv - float2(0.235 + (house.y - 0.5) * 0.1, 0.115);
+    float round = kind == 0.0 ? 0.062 : 0.04;
+    float side = d.y < 0.0 ? abs(length(d * float2(1.0, kind == 0.0 ? 1.15 : 0.75)) - round) : 1.0;
+    side = min(side, max(abs(d.y), abs(d.x) - round));
+    side = min(side, kind == 0.0 ? 1.0 : abs(length(d - float2(0.05, -0.02)) - 0.013));
+    float steam = min(min(abs(d.x + 0.018 + 0.004 * sin(d.y * 160.0)), abs(d.x + 0.004 * sin(d.y * 160.0 + 1.0))), abs(d.x - 0.018 + 0.004 * sin(d.y * 160.0 + 2.0)));
+    side = min(side, max(steam, abs(d.y - 0.027) - 0.015));
+    white = max(white, KitStroke(side, 0.002, blur) * saturate(1.6 - blur / 0.004));
+    white = max(white, KitStroke(abs(uv.y - 0.46 - 0.01 * (house.z - 0.5)), 0.0025, blur) * step(0.06, uv.x) * step(uv.x, 0.38));
+
+    float3 color = lerp(slate, float3(0.85, 0.85, 0.8), white * chalk);
+    return lerp(color, lerp(float3(0.9, 0.8, 0.35), float3(0.9, 0.5, 0.5), step(0.7, house.y)), yellow * chalk);
 }
 
 // Le dedans d'un buis : deux semis de feuilles couchées sur sa surface, la plus haute cache les autres, et du noir entre elles. Mat : l'eau
@@ -692,9 +786,9 @@ VilleMaterial ManholeCover(KitPixel p)
     hole = max(hole, WallLine(abs(r - joint), 0.0045, pixel.x));
 
     // Noire partout ; grise seulement où les roues passent.
-    float relief = raised * lerp(0.08, 0.42, smoothstep(0.4, 0.7, cloud * 0.65 + fine * 0.35));
-    // Aucun plot n'est resté tout à fait droit : chacun prend la lumière à son tour.
-    float3 lean = (Hash33(float3(ring, floor(at.y), p.Seed)) - 0.5) * float3(0.1, 0.0, 0.1) * min(seen.x, seen.y) * (1.0 - plain);
+    float relief = raised * lerp(0.08, 0.25, smoothstep(0.4, 0.7, cloud * 0.65 + fine * 0.35));
+    // Aucun plot n'est resté tout à fait droit, mais de si peu que l'eau les couvre d'un seul reflet.
+    float3 lean = (Hash33(float3(ring, floor(at.y), p.Seed)) - 0.5) * float3(0.04, 0.0, 0.04) * min(seen.x, seen.y) * (1.0 - plain);
 
     return CastIronWorn(raised, relief, hole, lean, p.Seed, cloud, fine);
 }
@@ -812,8 +906,9 @@ VilleMaterial PropMaterial(KitPixel input)
     }
     else if (painted)
     {
-        VilleMaterial menu = KitFlat(p, MenuBoard(input), 0.75, 0.0, 0.0);
-        menu.Wet = max(menu.Wet, 0.5 * Weather.y);
+        // L'ardoise et sa craie boivent l'eau et restent mates : l'éclat d'un lampadaire effacerait le texte.
+        VilleMaterial menu = KitFlat(p, MenuBoard(input), 0.85, 0.0, 1.0);
+        menu.Roughness = lerp(menu.Roughness, 0.8, 0.6);
         return menu;
     }
 #ifndef MAUS_RAYS

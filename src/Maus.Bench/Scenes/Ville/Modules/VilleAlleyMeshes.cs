@@ -822,7 +822,7 @@ internal static class VilleAlleyMeshes
         }
     }
 
-    /// <summary>Fût de bière en inox : deux cercles de roulage, poignées au col. Origine : milieu du sol. Métal de l'instance (Trim).</summary>
+    /// <summary>Fût de bière : deux cercles de roulage, poignées au col. Origine : milieu du sol. Métal de l'instance (Trim).</summary>
     public static void Keg(VilleMeshBuilder b, bool near)
     {
         var sides = near ? 18 : 8;

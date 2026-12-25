@@ -179,6 +179,9 @@ internal sealed class VilleAlleyBuilder
         var placed = VilleInstance.Place(frame.At(u0, 0f, front), frame.Along, Vector3.UnitY, frame.Out, wall, trim, own);
         // De loin, on ne voit que le premier mètre des murs de l'entrée, entre deux immeubles : eux seuls restent.
         _kit.Add(_kit.Kind(face, face, group == 0 ? face : -1), _groups[group], placed);
+
+        // Un tableau de baie, un bout de mur : trop étroits pour une affiche.
+        placed.Trim.W = (recipe with { Posters = false }).Code(dirt);
         _kit.Add(_kit.Kind(returns, returns, group == 0 ? returns : -1, casts: true), _groups[group], placed);
     }
 
@@ -336,7 +339,7 @@ internal sealed class VilleAlleyBuilder
 
         // Mur nord : un paquet de câbles qui pend de crochet en crochet, jamais de la même longueur.
         var cable = new Vector4(0.018f, 0.018f, 0.02f, 0f);
-        foreach (var (x0, x1, front) in new[] { (8.7f, 13.6f, 0f), (13.98f, 22.3f, NorthMiddle), (22.5f, 30.6f, 0f) })
+        foreach (var (x0, x1, front) in new[] { (8.7f, 13.6f, 0f), (13.98f, 22.3f, NorthMiddle), (22.3f, 30.6f, 0f) })
         {
             var z = ZMax - front;
             var hooks = Math.Max(2, (int)MathF.Round((x1 - x0) / 1.45f));
@@ -569,11 +572,11 @@ internal sealed class VilleAlleyBuilder
             }
         }
 
-        // Fûts vides du bar, à droite de sa porte.
+        // Fûts vides du bar, à droite de sa porte : de la vieille tôle peinte, écaillée et rouillée.
         var keg = _kit.Kind(_kit.Mesh(b => VilleAlleyMeshes.Keg(b, true)), _kit.Mesh(b => VilleAlleyMeshes.Keg(b, false)), -1, casts: true);
         foreach (var (x, y, z) in new[] { (30.68f, 0f, ZMax - 0.28f), (30.26f, 0f, ZMax - 0.25f), (30.66f, 0.56f, ZMax - 0.3f), (30.7f, 0f, ZMax - 0.71f) })
         {
-            _kit.Add(keg, _groups[2], VilleInstance.Place(new Vector3(x, y, z), Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, DarkIron, new Vector4(0.42f, 0.42f, 0.41f, 3.5f), new Vector4(x * 11f, VilleMat.Trim, 0f, 0f)));
+            _kit.Add(keg, _groups[2], VilleInstance.Place(new Vector3(x, y, z), Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, DarkIron, new Vector4(0.2f, 0.21f, 0.215f, 0.8f), new Vector4(x * 11f, VilleMat.Trim, 0f, 0f)));
         }
 
         Clutter.Add((new Vector3(30.04f, 0f, ZMax - 0.92f), new Vector3(30.92f, 1.1f, ZMax - 0.05f)));
