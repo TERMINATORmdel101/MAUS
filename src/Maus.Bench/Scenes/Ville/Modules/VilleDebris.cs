@@ -179,7 +179,7 @@ internal sealed class VilleDebrisGround
             _path.Add(new Vector2(p.X, p.Z));
         }
 
-        ReadFronts(layout);
+        ReadFronts(layout, light);
         ReadProps(layout, light);
 
         // Une descente d'eau tient à 14 cm d'un des deux bouts de chaque façade ; VilleBuildings tire lequel, aucun des deux n'est libre.
@@ -320,7 +320,7 @@ internal sealed class VilleDebrisGround
     private void AddBox(float x0, float x1, float z0, float z1) =>
         _blocks.Add(new Block(new Vector2((x0 + x1) / 2f, (z0 + z1) / 2f), Vector2.UnitX, new Vector2((x1 - x0) / 2f, (z1 - z0) / 2f), true));
 
-    private void ReadFronts(VilleLayout layout)
+    private void ReadFronts(VilleLayout layout, bool light)
     {
         for (var i = 0; i < layout.Lots.Count; i++)
         {
@@ -328,7 +328,9 @@ internal sealed class VilleDebrisGround
             var shops = layout.Shops.Where(s => s.Lot == i).Select(s => (A: s.Center.Z - (s.Size.X / 2f), B: s.Center.Z + (s.Size.X / 2f), s.Open)).OrderBy(s => s.A).ToArray();
             foreach (var (a, b, open) in shops)
             {
-                (open ? _open : Shutters).Add((lot.Side, a, b));
+                // Une vitrine ouverte d'office en mode léger garde les déchets que son rideau baissé retenait : ils ne suivent que les tirages.
+                var forced = light && lot.Side > 0f && VilleLayout.AlwaysOpenLight.Any(o => o.Z > a && o.Z < b);
+                (open && !forced ? _open : Shutters).Add((lot.Side, a, b));
             }
 
             // La porte d'immeuble est au milieu du plus large des deux bouts de la façade, s'il dépasse 1,7 m (VilleBuildings).
