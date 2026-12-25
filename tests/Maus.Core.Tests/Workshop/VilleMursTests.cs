@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Maus.Bench.Gpu;
 using Maus.Bench.Render;
@@ -100,6 +101,32 @@ public class VilleMursTests
             MatRayFootprint = 0.004;
             VilleMaterial m = KitMaterial(p);
             Result[id.x] = float4(m.Albedo + m.Emissive + m.Normal, m.Roughness + m.Wet + m.Metallic);
+        }
+        """;
+
+    /// <summary>Lumière de chaque fenêtre dont la lampe est allumée, peinte ou vraie, sur deux octets ; bleu : sa case sur la façade.</summary>
+    private const string BayShader = """
+
+        // Params1 : normale de la façade ; Params2 : début et pas (signé) des travées, plancher du premier étage, hauteur d'étage.
+        float4 BayPS(KitPixel p) : SV_Target
+        {
+            VilleMaterial m = (VilleMaterial)0;
+            m.Normal = p.Normal;
+            [branch]
+            if ((int)(p.Material + 0.5) == MAT_GLASS)
+            {
+                m = MatGlass(p.World, p.Normal, p.Seed, RoomRadiance(p, p.UV, p.Color.xy, p.Color.z, p.Extra.x, p.Extra.y), Time);
+            }
+            else
+            {
+                PaintFacade(m, p);
+            }
+
+            float along = abs(p.Normal.x) >= abs(p.Normal.z) ? p.World.z : p.World.x;
+            float2 cell = floor((float2(p.World.y, along) - Params2.zx) / Params2.wy);
+            bool lamp = dot(p.Normal, Params1.xyz) > 0.9 && cell.x >= 0.0 && RoomState(p.Seed, cell.x, cell.y).x == 1.0;
+            uint light = (uint)round(sqrt(saturate(Luminance(m.Emissive) / 8.0)) * 65535.0);
+            return float4(light & 255u, light >> 8, lamp ? cell.x * 16.0 + cell.y + 1.0 : 0.0, 255.0) / 255.0;
         }
         """;
 
@@ -256,6 +283,128 @@ public class VilleMursTests
             static const uint Expected[{Count}] = {List(keys.Select(k => BitConverter.SingleToUInt32Bits(VilleBuildings.Hash01(k.Seed, k.A, k.B, k.Salt)) + "u"))};
             """;
         NoRed(Warp.Draw(ShaderLibrary.Resolve("ville_materials.hlsli", 0) + tables + DrawShader, Count, 2), Count);
+    }
+
+    [WarpTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_painted_facade_shines_like_the_windows_that_take_its_place(bool light)
+    {
+        // Au loin, un immeuble n'est qu'une boîte peinte ; quand la caméra approche, ses vraies baies la remplacent en une seule image. Chaque
+        // façade du trajet est dessinée des deux façons à cet instant : ses fenêtres allumées donnent la même lumière, à un quart près.
+        const int Side = 512;
+        var shape = VilleBuildings.Build(VilleLayout.Create(light), light, out _, out var parts).Shape();
+        var pieces = Array.ConvertAll(shape.Pieces, p => p.Instance);
+        var limit = VilleBuildings.MidDistance * (light ? 0.7f : 1f);
+        var path = VilleRayGeometry.CameraPath();
+        var facades = new List<(float Z, float Time, int Lamps, double Painted, double Real)>();
+        Warp.Run(() =>
+        {
+            var source = (light ? "#define MAUS_LIGHT\n" : "") + ShaderLibrary.Resolve("ville_buildings.hlsl", 0) + BayShader;
+            var (vs, ps) = (Warp.Compile(source, "KitVS", "vs_5_0"), Warp.Compile(source, "BayPS", "ps_5_0"));
+            using var device = Warp.Device(GpuApi.Direct3D11, Side, Side);
+            using var pipeline = device.CreatePipeline(new GraphicsPipelineDesc("Baies", vs, ps, VilleKitBatch.Layout,
+                BlendMode.Opaque, DepthMode.TestWrite, CullMode.Back, [PixelFormat.Rgba8Unorm], PixelFormat.D32Float));
+            using var depth = device.CreateTexture(TextureDesc.DepthTarget(Side, Side, "Profondeur"));
+            using var vertices = Upload(device, shape.Vertices, BufferUsage.Vertex, 36);
+            using var indices = Upload(device, shape.Indices, BufferUsage.Index, 4);
+            using var instances = Upload(device, pieces, BufferUsage.Vertex, VilleInstance.Stride);
+            foreach (var group in Enumerable.Range(0, pieces.Length).GroupBy(i => shape.Pieces[i].Group))
+            {
+                var (min, max) = shape.Groups[group.Key];
+                var time = Array.FindIndex(path, at => Vector3.Distance(at, Vector3.Clamp(at, min, max)) < limit);
+                var box = group.Where(i => shape.Pieces[i].Kind == parts.Proxy).ToArray();
+                if (time < 1 || box.Length == 0)
+                {
+                    continue;
+                }
+
+                var (eye, wall) = (path[time], pieces[box[0]]);
+                var (along, up, outward) = (Axis(wall.AxisX), Axis(wall.AxisY), Axis(wall.AxisZ));
+                var center = new Vector3(wall.AxisX.W, wall.AxisY.W, wall.AxisZ.W) + (outward / 2f);
+                if (Vector3.Dot(eye - center, outward) <= 0f)
+                {
+                    continue;
+                }
+
+                // L'image ne montre que cette façade, si étroite qu'elle paraisse de biais.
+                var view = Matrix4x4.CreateLookAt(eye, center, Vector3.UnitY);
+                var half = Vector2.Zero;
+                foreach (var corner in new[] { along + up, along - up, up - along, -along - up })
+                {
+                    var at = Vector3.Transform(center + (corner / 2f), view);
+                    half = Vector2.Max(half, Vector2.Abs(new Vector2(at.X, at.Y) / at.Z));
+                }
+
+                var proj = Matrix4x4.CreatePerspective(60f * half.X, 60f * half.Y, 30f, 1000f);
+                var grid = BayGrid.Of(wall);
+                var constants = new FrameConstants
+                {
+                    Proj = proj,
+                    ViewProj = view * proj,
+                    CameraPos = eye,
+                    Params1 = new Vector4(Vector3.Normalize(outward), 0f),
+                    Params2 = new Vector4(grid.Origin, grid.Pitch * grid.Direction, grid.Ground, grid.Floor),
+                };
+
+                // La boîte peinte, puis les vraies baies et leurs murs : ni balcon, ni escalier, ni climatiseur devant elles.
+                var bays = group.Where(i => IsBay(pieces[i]) && pieces[i].Params.X == wall.Params.X).ToArray();
+                var painted = Lamps(box, kind => kind.Far);
+                var real = Lamps([.. bays, .. group.Where(i => shape.Pieces[i].Kind == parts.Facade)], kind => kind.Mid);
+                var lit = bays.Select(i => (int)((pieces[i].Params.Z * 16f) + pieces[i].Params.W + 1f)).Where(real.ContainsKey).ToArray();
+                facades.Add((center.Z, time * 0.25f, lit.Length, lit.Sum(painted.GetValueOrDefault), lit.Sum(real.GetValueOrDefault)));
+
+                Dictionary<int, double> Lamps(int[] drawn, Func<(int Near, int Mid, int Far), int> level)
+                {
+                    device.BeginFrame();
+                    var cmd = device.Commands;
+                    cmd.SetRenderTarget(device.BackBuffer, depth);
+                    cmd.Clear(device.BackBuffer, ColorF.Transparent);
+                    cmd.ClearDepth(depth, 1f);
+                    cmd.SetPipeline(pipeline);
+                    cmd.SetConstants(0, constants);
+                    cmd.SetConstants(1, new VilleShared { Weather = new Vector4(1f, 1f, 1f, 0f) });
+                    cmd.SetVertexBuffer(0, vertices, 36);
+                    cmd.SetVertexBuffer(1, instances, VilleInstance.Stride);
+                    cmd.SetIndexBuffer(indices);
+                    foreach (var i in drawn)
+                    {
+                        var (first, count) = shape.Meshes[level(shape.Kinds[shape.Pieces[i].Kind])];
+                        cmd.DrawIndexed(count, 1, first, 0, i);
+                    }
+
+                    var pixels = device.ReadTexture(device.BackBuffer);
+                    device.Present();
+                    device.WaitIdle();
+                    var sums = new Dictionary<int, double>();
+                    for (var i = 0; i < pixels.Length; i += 4)
+                    {
+                        if (pixels[i + 2] is var bay and not 0)
+                        {
+                            var root = (pixels[i] + (pixels[i + 1] * 256.0)) / 65535.0;
+                            sums[bay] = sums.GetValueOrDefault(bay) + (root * root * 8.0 / (Side * Side));
+                        }
+                    }
+
+                    return sums;
+                }
+            }
+        });
+
+        // Avec peu de fenêtres, le hasard d'une seule pièce compte trop ; vues de trop biais, elles ne montrent plus rien.
+        var bright = facades.Where(f => f.Lamps >= 6 && f.Real > 1e-4).ToArray();
+        Assert.True(bright.Length > 8, $"{bright.Length} façades seulement");
+        Assert.All(bright, f => Assert.InRange(f.Painted / f.Real, 0.75, 1.25));
+        Assert.InRange(facades.Sum(f => f.Painted) / facades.Sum(f => f.Real), 0.9, 1.1);
+
+        static Vector3 Axis(Vector4 axis) => new(axis.X, axis.Y, axis.Z);
+
+        static IBuffer Upload<T>(IGpuDevice device, T[] data, BufferUsage usage, int stride)
+            where T : unmanaged
+        {
+            var bytes = MemoryMarshal.AsBytes(data.AsSpan());
+            return device.CreateBuffer(new BufferDesc(bytes.Length, usage, stride, "Pièces"), bytes);
+        }
     }
 
     [WarpFact]
@@ -516,6 +665,24 @@ public class VilleMursTests
         [.. Regex.Match(source, $@"static const float {name}\[\d+\] = \{{([^}}]*)\}}").Groups[1].Value.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture))];
 
     private static string List(IEnumerable<string> values) => "{ " + string.Join(", ", values) + " }";
+
+    /// <summary>Une vraie baie : Color porte sa largeur, sa hauteur et la profondeur de sa pièce, Params.zw son étage et sa travée.</summary>
+    private static bool IsBay(in VilleInstance i) =>
+        i.Params.W < 100f && i.Params.Y is VilleMat.Stone or VilleMat.Concrete or VilleMat.Trim && i.Color.W > 5f && i.Color.Z is >= 3f and <= 6.6f;
+
+    /// <summary>La grille des baies d'une façade, relue de ce que porte sa boîte peinte (comme MatReadOpenings).</summary>
+    private readonly record struct BayGrid(float Pitch, float Floor, float Ground, int Bays, float Origin, float Direction, float Width, float Sill)
+    {
+        public static BayGrid Of(in VilleInstance wall)
+        {
+            var (bays, turned) = (MathF.Floor((wall.Trim.Z / 10f) + 0.001f), wall.Params.Z > 5000f);
+            var code = wall.Params.W - 100f;
+            var width = MathF.Floor(code + 0.001f);
+            var sill = VilleBuildings.SillRise(wall.Trim.Y, MathF.Round((code - width) * 100f) / 10f);
+            var origin = wall.Params.Z - (turned ? 10000f : 0f);
+            return new(wall.Trim.X, wall.Trim.Y, wall.Trim.Z - (bays * 10f), (int)bays, origin, turned ? -1f : 1f, width / 10f, sill);
+        }
+    }
 
     private static int Define(string source, string name)
     {

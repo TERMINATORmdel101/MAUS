@@ -503,7 +503,9 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
             var margin = (depth - (bays * pitch)) / 2f;
             var floors = Math.Max(0, (int)((plot.Height - ground - 1.2f) / floorHeight));
             var sill = SillRise(floorHeight, h);
-            var plate = side.Place(depth / 2f, plot.Height / 2f, 0f, new Vector3(depth, plot.Height, 1f), wall, new Vector4(Painted(-pitch, floorHeight, ground, bays), (recipe with { FacesZ = !recipe.FacesZ, Posters = false }).Code(dirt)), new Vector4(seed, recipe.Material, PaintOrigin(side, margin), Encode(w, h)));
+            var plate = side.Place(depth / 2f, plot.Height / 2f, 0f, new Vector3(depth, plot.Height, 1f), wall,
+                new Vector4(Painted(-pitch, floorHeight, ground, bays), (recipe with { FacesZ = !recipe.FacesZ, Posters = false }).Code(dirt)),
+                new Vector4(seed, recipe.Material, PaintOrigin(side, margin), Encode(w, h, 0f, style)));
             kit.Add(parts.Plate, group, plate);
             var window = parts.Window(style, w, h, 0.03f);
             for (var k = 0; k < floors; k++)
@@ -645,7 +647,8 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
             }
 
             // Au loin : la même façade, peinte sur une boîte.
-            kit.Add(parts.Proxy, group, f.Box(0f, plot.Width, 0f, plot.Height, -plot.Depth, 0f, wall, painted, new Vector4(seed, material, paintOrigin, Encode(w, h))));
+            kit.Add(parts.Proxy, group, f.Box(0f, plot.Width, 0f, plot.Height, -plot.Depth, 0f, wall, painted,
+                new Vector4(seed, material, paintOrigin, Encode(w, h, reveal, windowStyle))));
 
             // Piles entre les baies et allèges entre les étages, du plan du mur jusqu'au fond du tableau.
             var upperFrom = ground - 0.02f;
@@ -1208,8 +1211,15 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
     /// <summary>Façade peinte : pas des travées, hauteur d'étage, rez-de-chaussée et nombre de travées (0 : sans limite).</summary>
     private static Vector3 Painted(float pitch, float floor, float ground, int bays) => new(pitch, floor, (bays * 10f) + ground);
 
-    /// <summary>Largeur et hauteur des baies peintes en un seul nombre, au-dessus de 100 : le shader y reconnaît une façade peinte.</summary>
-    private static float Encode(float w, float h) => 100f + MathF.Round(w * 10f) + (MathF.Round(h * 10f) / 100f);
+    /// <summary>
+    /// Largeur et hauteur des baies peintes en un seul nombre, au-dessus de 100 : le shader y reconnaît une façade peinte. Les dernières décimales
+    /// disent ce qui cache la vitre vue de biais : son retrait (m, moins de 0,25), plus 0,25 si un montant la coupe en deux.
+    /// </summary>
+    private static float Encode(float w, float h, float recess = 0f, VilleWindowStyle style = VilleWindowStyle.Picture)
+    {
+        var post = style is VilleWindowStyle.French or VilleWindowStyle.Sliding or VilleWindowStyle.Transom ? 0.25f : 0f;
+        return 100f + MathF.Round(w * 10f) + ((MathF.Round(h * 10f) + recess + post) / 100f);
+    }
 
     // Coordonnée le long du mur que lit MatMakeFrame (z pour un mur tourné vers x, x sinon), au début de la première travée.
     // Le signe dit si u croît avec elle : le shader retrouve ainsi le numéro des travées de près.
