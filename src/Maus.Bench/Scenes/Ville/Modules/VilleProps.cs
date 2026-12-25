@@ -155,8 +155,10 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
         public const float Menu = 3f;
         public const float Guard = 4f;
 
-        /// <summary>Tampon d'égout, sur la matière Trim. Params.x et Params.w : son centre.</summary>
+        /// <summary>Fontes posées au sol, sur la matière Trim : tampon d'égout, avaloir, regard. Params.w et Params.x : leur centre.</summary>
         public const float Manhole = 9f;
+        public const float Drain = 10f;
+        public const float Cover = 11f;
     }
 
     private sealed class Builder(VilleKitBatch kit, VilleLayout layout, bool light)
@@ -187,8 +189,9 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
             _box = kit.Kind(box, box, box);
             _lamp = kit.Kind(kit.Mesh(b => LampMesh(b, true)), kit.Mesh(b => LampMesh(b, false)), kit.Mesh(b => LampMesh(b, false)), casts: true);
             _manhole = kit.Kind(kit.Mesh(b => ManholeMesh(b, 40)), kit.Mesh(b => ManholeMesh(b, 20)), -1);
-            _drain = kit.Kind(kit.Mesh(b => DrainMesh(b, true)), kit.Mesh(b => DrainMesh(b, false)), -1);
-            _cover = kit.Kind(kit.Mesh(CoverMesh), -1, -1);
+            var drain = kit.Mesh(b => PlateMesh(b, 0.2f, 0.47f));
+            _drain = kit.Kind(drain, drain, -1);
+            _cover = kit.Kind(kit.Mesh(b => PlateMesh(b, 0.3f, 0.3f)), -1, -1);
             _bollard = kit.Kind(kit.Mesh(b => BollardMesh(b, 12)), kit.Mesh(b => BollardMesh(b, 6)), -1, casts: true);
             _disc = kit.Kind(kit.Mesh(b =>
             {
@@ -298,25 +301,24 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
         // de _random (rien ne le lit avant dans All), dans le même ordre qu'autrefois ; le reste du mobilier ne bouge pas.
         private void Ground()
         {
-            // Fonte noire, polie par les roues, qui rouille dans ses creux.
-            var iron = new Vector4(0f, VilleMat.Trim, 0f, 0f);
+            // Fonte noire, polie par les roues, qui rouille dans ses creux. Params.w et x : le centre de la pièce, que le shader dessine.
             foreach (var piece in GroundPieces(_random))
             {
                 var z = piece.At.Z;
+                var iron = new Vector4(z, VilleMat.Trim, 0f, piece.At.X);
                 switch (piece.Kind)
                 {
                     case VilleGroundKind.Manhole:
-                        // Params.x et w : le centre du tampon, dont le shader dessine les couronnes (ManholeCover).
                         var axisX = new Vector3(MathF.Cos(piece.Turn), 0f, MathF.Sin(piece.Turn));
-                        kit.Add(_manhole, Group(z), VilleInstance.Place(piece.At, axisX, Vector3.UnitY, Vector3.Cross(axisX, Vector3.UnitY), default, CastIron, new Vector4(z, VilleMat.Trim, Face.Manhole, piece.At.X)));
+                        kit.Add(_manhole, Group(z), VilleInstance.Place(piece.At, axisX, Vector3.UnitY, Vector3.Cross(axisX, Vector3.UnitY), default, CastIron, iron with { Z = Face.Manhole }));
                         break;
                     case VilleGroundKind.Drain:
                         var (x, zAxis) = TowardRoad(piece.Side);
-                        kit.Add(_drain, Group(z), VilleInstance.Place(piece.At, x, Vector3.UnitY, zAxis, default, CastIron, iron with { X = z + 0.5f }));
+                        kit.Add(_drain, Group(z), VilleInstance.Place(piece.At, x, Vector3.UnitY, zAxis, default, CastIron, iron with { Z = Face.Drain }));
                         break;
                     default:
                         var (coverX, coverZ) = TowardRoad(piece.Side);
-                        kit.Add(_cover, Group(z), VilleInstance.Place(piece.At, coverX, Vector3.UnitY, coverZ, default, CastIron with { W = 2.55f }, iron with { X = z }));
+                        kit.Add(_cover, Group(z), VilleInstance.Place(piece.At, coverX, Vector3.UnitY, coverZ, default, CastIron, iron with { Z = Face.Cover }));
                         break;
                 }
             }
@@ -952,31 +954,9 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
             b.Disc(new Vector3(0f, top, 0f), Vector3.UnitY, 0.39f, sides, VilleMat.Own);
         }
 
-        // Avaloir contre la bordure : grille de 90 x 36 cm sur un trou noir. X vers la chaussée, z le long du caniveau.
-        private static void DrainMesh(VilleMeshBuilder b, bool near)
-        {
-            b.Quad(new Vector3(-0.18f, 0.001f, -0.45f), new Vector3(0.18f, 0.001f, -0.45f), new Vector3(0.18f, 0.001f, 0.45f), new Vector3(-0.18f, 0.001f, 0.45f), Vector3.UnitY, VilleMat.Void);
-            b.Box(new Vector3(-0.2f, 0f, -0.47f), new Vector3(0.2f, 0.008f, -0.43f), VilleMat.Own, BoxOmit.Bottom);
-            b.Box(new Vector3(-0.2f, 0f, 0.43f), new Vector3(0.2f, 0.008f, 0.47f), VilleMat.Own, BoxOmit.Bottom);
-            b.Box(new Vector3(-0.2f, 0f, -0.43f), new Vector3(-0.16f, 0.008f, 0.43f), VilleMat.Own, BoxOmit.Bottom);
-            b.Box(new Vector3(0.16f, 0f, -0.43f), new Vector3(0.2f, 0.008f, 0.43f), VilleMat.Own, BoxOmit.Bottom);
-            var bars = near ? 11 : 4;
-            for (var k = 1; k < bars; k++)
-            {
-                var z = -0.43f + (0.86f * k / bars);
-                b.Box(new Vector3(-0.16f, 0f, z - 0.012f), new Vector3(0.16f, 0.008f, z + 0.012f), VilleMat.Own, BoxOmit.Bottom | BoxOmit.Sides);
-            }
-        }
-
-        // Regard carré du trottoir, 60 cm.
-        private static void CoverMesh(VilleMeshBuilder b)
-        {
-            b.Box(new Vector3(-0.3f, 0f, -0.3f), new Vector3(0.3f, 0.006f, 0.3f), VilleMat.Own, BoxOmit.Bottom);
-            for (var k = -4; k <= 4; k++)
-            {
-                b.Box(new Vector3(-0.27f, 0.006f, (k * 0.06f) - 0.008f), new Vector3(0.27f, 0.009f, (k * 0.06f) + 0.008f), VilleMat.Own, BoxOmit.Bottom | BoxOmit.Sides);
-            }
-        }
+        // Avaloir du caniveau et regard du trottoir, à fleur eux aussi : un plat, dont le shader dessine le cadre et les barreaux (IronPlate).
+        private static void PlateMesh(VilleMeshBuilder b, float x, float z) =>
+            b.Box(new Vector3(-x, 0f, -z), new Vector3(x, 0.0025f, z), VilleMat.Own, BoxOmit.Bottom);
 
         // Poteau de panneau, pied à l'origine : fourreau, tube coiffé, deux colliers et leurs vis derrière le panneau.
         private static void SignPostMesh(VilleMeshBuilder b, bool near)

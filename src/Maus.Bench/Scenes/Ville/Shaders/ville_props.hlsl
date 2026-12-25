@@ -24,8 +24,10 @@ static const float PaintHours = 2.0;
 static const float PaintMenu = 3.0;
 static const float PaintGuard = 4.0;    // gaine jaune et noire au pied d'un poteau
 
-// Même nombre, sur la matière Trim : un tampon d'égout (VilleProps.Face.Manhole). Les cerclages d'une lanterne, en Trim aussi, portent 1.
-static const float IronManhole = 9.0;
+// Même nombre, sur la matière Trim : les fontes posées au sol (VilleProps.Face). Les cerclages d'une lanterne, en Trim aussi, portent 1.
+static const float IronManhole = 9.0;   // tampon d'égout
+static const float IronDrain = 10.0;    // avaloir du caniveau
+static const float IronCover = 11.0;    // regard du trottoir
 
 // Ce qu'un panneau garde toujours de son encre, sous la crasse et la pluie : illisible, il n'avertirait plus personne.
 static const float SignKept = 0.6;
@@ -637,6 +639,20 @@ VilleMaterial VendingGlass(KitPixel p)
 }
 
 #ifndef MAUS_RAYS
+// La fonte d'une pièce posée au sol : raised, 1 sur ce qui dépasse ; relief, ce que les roues et les pas en ont poli ; hole, le noir d'une
+// ouverture. La rouille tient dans les creux. cloud et fine : deux lectures du béton, l'une large, l'autre fine.
+VilleMaterial CastIronWorn(float raised, float relief, float hole, float3 lean, float seed, float cloud, float fine)
+{
+    VilleMaterial m = (VilleMaterial)0;
+    MatCastIron(m, 1.0, relief, hole, lean, frac(seed));
+    m.Albedo *= lerp(0.6, 1.2, fine);
+    float rust = lerp(1.0, 0.25, raised) * smoothstep(0.42, 0.64, fine * 0.55 + (1.0 - cloud) * 0.45) * (1.0 - hole);
+    m.Albedo = lerp(m.Albedo, float3(0.075, 0.031, 0.014), rust * 0.75);
+    m.Metallic *= 1.0 - rust;
+    m.Roughness = lerp(m.Roughness, 0.72, rust);
+    return m;
+}
+
 // Un tampon d'égout et son cadre, dessinés sur un disque plat de 78 cm (VilleProps.ManholeMesh) : le cadre scellé au ras de la chaussée, le
 // joint noir par où sort la vapeur, un anneau lisse, puis des couronnes de plots. Même fonte que les plaques peintes sur le sol
 // (MatCastIron) : les pneus polissent les plots, la rouille et la terre restent entre eux. Son centre est en (Extra.y, Seed).
@@ -680,14 +696,60 @@ VilleMaterial ManholeCover(KitPixel p)
     // Aucun plot n'est resté tout à fait droit : chacun prend la lumière à son tour.
     float3 lean = (Hash33(float3(ring, floor(at.y), p.Seed)) - 0.5) * float3(0.1, 0.0, 0.1) * min(seen.x, seen.y) * (1.0 - plain);
 
-    VilleMaterial m = (VilleMaterial)0;
-    MatCastIron(m, 1.0, relief, hole, lean, frac(p.Seed));
-    m.Albedo *= lerp(0.6, 1.2, fine);
-    float rust = lerp(1.0, 0.25, raised) * smoothstep(0.42, 0.64, fine * 0.55 + (1.0 - cloud) * 0.45) * (1.0 - hole);
-    m.Albedo = lerp(m.Albedo, float3(0.075, 0.031, 0.014), rust * 0.75);
-    m.Metallic *= 1.0 - rust;
-    m.Roughness = lerp(m.Roughness, 0.72, rust);
-    return m;
+    return CastIronWorn(raised, relief, hole, lean, p.Seed, cloud, fine);
+}
+
+// L'avaloir du caniveau (40 x 94 cm) et le regard du trottoir (60 cm de côté), dessinés eux aussi sur un plat (VilleProps.PlateMesh). En
+// volume, leurs barreaux d'un ou deux centimètres tombaient entre les pixels dès quinze mètres : un motif noir et brun, qui sautait d'une
+// image à l'autre. Centre en (Extra.y, Seed), grand côté le long de la rue.
+VilleMaterial IronPlate(KitPixel p)
+{
+    bool drain = p.Extra.x == IronDrain;
+    float2 side = drain ? float2(0.16, 0.43) : float2(0.27, 0.27);      // dans le cadre
+    float2 bars = drain ? float2(0.0782, 0.024) : float2(0.054, 0.018); // pas et largeur des barreaux
+    float2 d = p.World.xz - float2(p.Extra.y, p.Seed);
+    float4 g = MatGrad(p.World.xz);
+    float2 pixel = max(abs(g.xy) + abs(g.zw), 3e-4);
+    float cloud = MatConcreteGrad(p.World.xz / 0.7, g, 1.0 / 0.7).a;
+    float fine = MatConcreteGrad(p.World.xz / 0.17, g, 1.0 / 0.17).a;
+
+    // La part exacte des barreaux sur la largeur du pixel, puis leur part moyenne dès qu'ils sont plus fins que lui.
+    float duty = bars.y / bars.x;
+    float width = max(pixel.y / bars.x, 1e-3);
+    float at = (d.y + side.y + bars.y * 0.5 + (fine - 0.5) * 0.004) / bars.x;
+    float2 ends = at + float2(-0.5, 0.5) * width;
+    float2 sum = floor(ends) * duty + min(frac(ends), duty);
+    float seen = 1.0 - smoothstep(0.35, 0.8, width);
+    float bar = lerp(duty, saturate((sum.y - sum.x) / width), seen);
+    float2 within = saturate((side - abs(d)) / pixel + 0.5);
+    float inner = within.x * within.y;
+
+    float raised;
+    float hole;
+    if (drain)
+    {
+        // Du noir entre les barreaux ; quelques fentes sont bouchées par la terre du caniveau, du côté de la bordure.
+        float2 h = Hash33(float3(floor(at), p.Seed, 3.0)).xy;
+        float outward = d.x * sign(p.Extra.y);
+        float mud = seen * step(0.55, h.x) * smoothstep(-0.03, 0.03, outward - 0.16 + 0.3 * h.y + (fine - 0.5) * 0.12);
+        raised = lerp(1.0, bar, inner);
+        hole = inner * (1.0 - bar) * (1.0 - mud);
+    }
+    else
+    {
+        // Des nervures sur une plaque pleine, une marge lisse à leurs bouts, et le joint noir du cadre.
+        raised = lerp(1.0, lerp(0.7, bar, saturate((0.235 - abs(d.x)) / pixel.x + 0.5)), inner);
+        float2 edge = abs(abs(d) - side);
+        float2 on = step(abs(d.yx), side.yx + 0.003);
+        hole = max(WallLine(edge.x, 0.003, pixel.x) * on.x, WallLine(edge.y, 0.003, pixel.y) * on.y);
+    }
+
+    float relief = raised * lerp(0.08, drain ? 0.42 : 0.32, smoothstep(0.4, 0.7, cloud * 0.65 + fine * 0.35));
+    // Le dessus d'un barreau est rond, et la plaque n'est jamais posée tout à fait droite.
+    float3 lean = float3(Hash33(float3(p.Seed, 5.0, 2.0)).x - 0.5, 0.0, 0.0) * 0.04;
+    float over = frac(at) / duty;
+    lean.z = over < 1.0 ? (over - 0.5) * 0.3 * seen * inner : 0.0;
+    return CastIronWorn(raised, relief, hole, lean, p.Seed, cloud, fine);
 }
 #endif
 
@@ -755,9 +817,15 @@ VilleMaterial PropMaterial(KitPixel input)
         return menu;
     }
 #ifndef MAUS_RAYS
-    else if (material == MAT_TRIM && input.Extra.x == IronManhole)
+    else if (material == MAT_TRIM && input.Extra.x >= IronManhole)
     {
-        return ManholeCover(input);
+        [branch]
+        if (input.Extra.x == IronManhole)
+        {
+            return ManholeCover(input);
+        }
+
+        return IronPlate(input);
     }
 #endif
 

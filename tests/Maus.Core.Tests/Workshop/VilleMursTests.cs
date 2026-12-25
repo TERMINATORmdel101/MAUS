@@ -339,6 +339,49 @@ public class VilleMursTests
         Assert.Contains(far, p => p.Instance.AxisZ.W > VilleAlley.ZMax - 1.2f && p.Instance.Params.Y <= VilleMat.Tile);
     }
 
+    /// <summary>
+    /// De loin, la profondeur ne sépare plus deux faces trop proches : elles passent l'une devant l'autre d'une image à la suivante. La vitrine des
+    /// distributeurs, le ventilateur des climatiseurs et la vasque des lampadaires clignotaient ainsi.
+    /// </summary>
+    [Fact]
+    public void Meshes_seen_from_afar_keep_their_materials_a_centimetre_apart()
+    {
+        var close = new List<string>();
+        var layout = VilleLayout.Create(false);
+        foreach (var shape in new[] { VilleProps.Build(layout, false).Shape(), VilleBuildings.Build(layout, false, out _, out _).Shape() })
+        {
+            foreach (var mesh in shape.Kinds.SelectMany(k => new[] { k.Mid, k.Far }).Where(m => m >= 0).Distinct())
+            {
+                Vector3 At(uint vertex, int from) => new(shape.Vertices[(vertex * 9) + from], shape.Vertices[(vertex * 9) + from + 1], shape.Vertices[(vertex * 9) + from + 2]);
+                var (first, count) = shape.Meshes[mesh];
+                var faces = shape.Indices.Skip(first).Take(count).Chunk(3)
+                    .Select(v => (A: At(v[0], 0), B: At(v[1], 0), C: At(v[2], 0), Normal: At(v[0], 3), Mat: shape.Vertices[(v[0] * 9) + 8])).ToArray();
+                foreach (var f in faces)
+                {
+                    var center = (f.A + f.B + f.C) / 3f;
+                    foreach (var g in faces.Where(g => g.Mat != f.Mat && Vector3.Dot(g.Normal, f.Normal) > 0.999f))
+                    {
+                        var gap = MathF.Abs(Vector3.Dot(center - g.A, g.Normal));
+                        if (gap < 0.009f && Inside(center, g.A, g.B, g.C, g.Normal))
+                        {
+                            close.Add($"matières {f.Mat} et {g.Mat} à {gap * 1000f:0.0} mm, vers {center}");
+                        }
+                    }
+                }
+            }
+        }
+
+        Assert.True(close.Count == 0, string.Join("\n", close.Distinct()));
+
+        static bool Inside(Vector3 p, Vector3 a, Vector3 b, Vector3 c, Vector3 normal)
+        {
+            var x = Vector3.Dot(Vector3.Cross(b - a, p - a), normal);
+            var y = Vector3.Dot(Vector3.Cross(c - b, p - b), normal);
+            var z = Vector3.Dot(Vector3.Cross(a - c, p - c), normal);
+            return (x > 0f && y > 0f && z > 0f) || (x < 0f && y < 0f && z < 0f);
+        }
+    }
+
     [Fact]
     public void Numbers_written_in_both_languages_agree()
     {
@@ -364,6 +407,8 @@ public class VilleMursTests
         Assert.Equal(VilleProps.Face.Menu, VilleMateriauxTests.Constant(props, "PaintMenu"));
         Assert.Equal(VilleProps.Face.Guard, VilleMateriauxTests.Constant(props, "PaintGuard"));
         Assert.Equal(VilleProps.Face.Manhole, VilleMateriauxTests.Constant(props, "IronManhole"));
+        Assert.Equal(VilleProps.Face.Drain, VilleMateriauxTests.Constant(props, "IronDrain"));
+        Assert.Equal(VilleProps.Face.Cover, VilleMateriauxTests.Constant(props, "IronCover"));
     }
 
     [Theory]
