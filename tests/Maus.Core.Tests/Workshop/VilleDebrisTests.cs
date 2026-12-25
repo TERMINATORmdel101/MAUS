@@ -234,7 +234,15 @@ public class VilleDebrisTests
     {
         var litter = Of(light);
         var ground = new VilleDebrisGround(litter.Layout, light);
-        Assert.NotEmpty(ground.Doors);
+
+        // Les portes d'immeuble, lues des pièces de VilleBuildings : leur marche de pierre, haute de 17 cm et large de 1,44 m, au bord de la rue.
+        using var kit = VilleBuildings.Build(litter.Layout, light, out _, out _);
+        var doors = kit.Pending().Select(p => p.Instance)
+            .Where(i => i.Params.Y == VilleMat.Stone && MathF.Abs(i.AxisY.Y - 0.17f) < 1e-3f && MathF.Abs(MathF.Abs(i.AxisX.Z) - 1.44f) < 1e-3f)
+            .Where(i => MathF.Abs(i.AxisX.W) < 10f).Select(i => (Side: MathF.Sign(i.AxisX.W), Z: i.AxisZ.W)).ToArray();
+        Assert.True(doors.Length > 40, $"{doors.Length} portes seulement");
+        Assert.Equal(doors.Length, ground.Doors.Count);
+        Assert.All(doors, door => Assert.Contains(ground.Doors, d => d.Side == door.Side && MathF.Abs(d.Z - door.Z) < 0.01f));
         foreach (var piece in litter.Pieces)
         {
             Assert.DoesNotContain(ground.Blocks, block => block.Low && block.Distance(piece.Center) <= 0f);
@@ -246,7 +254,7 @@ public class VilleDebrisTests
 
             var side = MathF.Sign(piece.Center.X);
             Assert.False(litter.Open.Any(s => s.Side == side && piece.Max.Z > s.A && piece.Min.Z < s.B), $"{Name(piece)} : {tall:0.00} m de haut devant une vitrine ouverte");
-            Assert.False(ground.Doors.Any(d => d.Side == side && MathF.Abs(d.Z - piece.Center.Y) < 0.6f), $"{Name(piece)} : devant une porte");
+            Assert.False(doors.Any(d => d.Side == side && MathF.Abs(d.Z - piece.Center.Y) < 0.6f), $"{Name(piece)} : devant une porte");
         }
     }
 
@@ -376,6 +384,39 @@ public class VilleDebrisTests
     }
 
     [Fact]
+    public void A_dead_leaf_is_whole_at_every_distance()
+    {
+        // Une pointe ratée emporte ses faces sans rien dire : la feuille est coupée de près, et n'existe plus de loin. Dans ses coordonnées, u
+        // porte le numéro de la feuille et v une place le long d'elle, de 0,5 à 1,5 (VilleDebrisMeshes.Leaves).
+        const int Count = 46;
+        for (var detail = 0; detail < 3; detail++)
+        {
+            var vertices = new List<float>();
+            VilleDebrisMeshes.Leaves(new VilleMeshBuilder(vertices, []), detail, 241, Count, new Vector2(0.34f, 0.12f), 1f);
+            var leaves = vertices.Chunk(9).GroupBy(v => (int)(v[6] / 4f), v => v[7] % 2f).ToArray();
+            Assert.Equal(Count, leaves.Length);
+            Assert.All(leaves, leaf => Assert.True(leaf.Min() < 0.51f && leaf.Max() > 1.49f, $"détail {detail} : {leaf.Min()} à {leaf.Max()}"));
+        }
+    }
+
+    [Fact]
+    public void A_scrap_of_paper_never_passes_for_a_smooth_surface()
+    {
+        // Au-delà de 1,5, le shader lit dans u une normale rangée (DebrisSurface.Pack) : un papier aux vraies coordonnées reste en dessous.
+        foreach (var (name, _, make) in Shapes().Where(s => s.Name is "miettes de papier" or "gobelet"))
+        {
+            for (var detail = 0; detail < 3; detail++)
+            {
+                var vertices = new List<float>();
+                make(new VilleMeshBuilder(vertices, []), detail);
+                var papers = vertices.Chunk(9).Where(v => v[8] == VilleDebrisMat.Paper).ToArray();
+                Assert.NotEmpty(papers);
+                Assert.All(papers, v => Assert.True(v[6] < 1.5f, $"{name}, détail {detail} : u = {v[6]}"));
+            }
+        }
+    }
+
+    [Fact]
     public void The_debris_materials_have_the_same_numbers_in_csharp_and_in_the_shader()
     {
         var source = ShaderLibrary.Resolve("ville_debris.hlsl", 0);
@@ -398,28 +439,34 @@ public class VilleDebrisTests
             return;
         }
 
+        // Une unité de calcul, sans écran : la moindre dérivée y est une erreur.
         const string Ray = """
 
-            float4 CheckPS(FullscreenOut input) : SV_Target
+            RWStructuredBuffer<float4> Result : register(u0);
+
+            [numthreads(8, 8, 1)]
+            void CheckCS(uint3 id : SV_DispatchThreadID)
             {
                 KitPixel p = (KitPixel)0;
-                p.World = float3(input.UV * 8.0, 40.0);
+                p.World = float3(id.xy, 40.0);
                 p.Normal = float3(0.0, 1.0, 0.0);
                 p.Trim = float4(0.0, 0.0, 0.0, 1.0);
-                p.Material = 30.0 + floor(input.UV.x * 16.0);
+                p.Material = DEBRIS_FIRST + id.x + 8 * (id.y % 2);
                 MatRayFootprint = 0.004;
-                return float4(DebrisMaterial(p).Albedo, 1.0);
+                VilleMaterial m = DebrisMaterial(p);
+                Result[id.y * 8 + id.x] = float4(m.Albedo + m.Emissive + m.Normal, m.Roughness + m.Wet + m.Metallic);
             }
             """;
         var source = "#define MAUS_RAYS\n" + ShaderLibrary.Resolve("ville_debris.hlsl", 0);
-        Assert.NotEmpty(Compiler.Compile(source + Ray, "CheckPS", "test", "ps_5_0", ShaderFlags.OptimizationLevel3 | ShaderFlags.PackMatrixRowMajor).ToArray());
+        var flags = ShaderFlags.OptimizationLevel3 | ShaderFlags.PackMatrixRowMajor;
+        Assert.NotEmpty(Compiler.Compile(source + Ray, "CheckCS", "test", "cs_5_0", flags).ToArray());
     }
 
     [WarpFact]
     public void Paper_and_bags_are_lighter_than_the_wet_pavement_and_broken_asphalt_is_no_black_hole()
     {
         // Le journal, la feuille et le sac de caisse sont ce qu'il y a de plus clair sur un trottoir mouillé, même détrempés et sales : au moins une
-        // fois et demie une dalle moyenne, mouillée comme MatConcrete la mouille. Un morceau de bitume, lui, garde au moins les six dixièmes de la
+        // fois et demie une dalle moyenne, trempée elle aussi. Un morceau de bitume, lui, garde au moins les six dixièmes de la
         // clarté de la chaussée. Seize tirages par matière (x), quatre degrés d'eau bue (y) ; le papier se juge sur toute sa page, encre comprise ;
         // sans texture, la photo du bitume vaut sa moyenne.
         const string Check = """

@@ -288,8 +288,8 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
     /// <param name="Neighbours">Les murs déjà bâtis de la même rangée, dans l'ordre de la rue ; celui-ci s'y ajoute.</param>
     /// <param name="AlleyStart">Le flanc du début borde la ruelle, dont le mur a ses baies : le volume de l'immeuble recule derrière elles.</param>
     /// <param name="AlleyEnd">Le flanc de la fin borde la ruelle.</param>
-    private sealed record Plot(VilleFacadeFrame Frame, float Width, float Depth, float Height, int Seed, ShopFront[] Shops, bool Main, List<VilleWallRecipe> Neighbours,
-        bool FlankStart = false, bool FlankEnd = false, bool AlleyStart = false, bool AlleyEnd = false);
+    private sealed record Plot(VilleFacadeFrame Frame, float Width, float Depth, float Height, int Seed, ShopFront[] Shops,
+        List<VilleWallRecipe> Neighbours, bool FlankStart = false, bool FlankEnd = false, bool AlleyStart = false, bool AlleyEnd = false);
 
     /// <summary>Le fabricant : une passe sur le plan, tout tiré d'un hasard propre à chaque parcelle.</summary>
     private sealed class Builder(VilleKitBatch kit, VilleBuildingParts parts, VilleLayout layout, bool light)
@@ -354,7 +354,7 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
 
                 var alleyStart = lot.Side > 0f && MathF.Abs(lot.ZMin - VilleAlley.ZMax) < 0.2f;
                 var alleyEnd = lot.Side > 0f && MathF.Abs(lot.ZMax - VilleAlley.ZMin) < 0.2f;
-                Building(new Plot(frame, width, lot.Depth, lot.Height, lot.Seed, shops, true, row, Free(0f), Free(width), alleyStart, alleyEnd));
+                Building(new Plot(frame, width, lot.Depth, lot.Height, lot.Seed, shops, row, Free(0f), Free(width), alleyStart, alleyEnd));
                 Walls.Add((lot.Side, lot.ZMin, lot.ZMax, row[^1]));
             }
         }
@@ -389,7 +389,7 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
                             var u1 = Vector3.Dot(new Vector3(x1, 0f, facadeZ), frame.Along);
                             frame = frame with { Origin = new Vector3(0f, 0f, facadeZ) + (frame.Along * MathF.Min(u0, u1)) };
                             var seed = random.Next() & VilleLayout.SeedMask;
-                            Building(new Plot(frame, width, depth, height, seed, Shops(width, new Random(seed ^ 0x5A17)), false, row));
+                            Building(new Plot(frame, width, depth, height, seed, Shops(width, new Random(seed ^ 0x5A17)), row));
                             x += width;
                         }
                     }
@@ -503,7 +503,9 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
             var margin = (depth - (bays * pitch)) / 2f;
             var floors = Math.Max(0, (int)((plot.Height - ground - 1.2f) / floorHeight));
             var sill = SillRise(floorHeight, h);
-            var plate = side.Place(depth / 2f, plot.Height / 2f, 0f, new Vector3(depth, plot.Height, 1f), wall, new Vector4(Painted(-pitch, floorHeight, ground, bays), (recipe with { FacesZ = !recipe.FacesZ, Posters = false }).Code(dirt)), new Vector4(seed, recipe.Material, PaintOrigin(side, margin), Encode(w, h)));
+            var plate = side.Place(depth / 2f, plot.Height / 2f, 0f, new Vector3(depth, plot.Height, 1f), wall,
+                new Vector4(Painted(-pitch, floorHeight, ground, bays), (recipe with { FacesZ = !recipe.FacesZ, Posters = false }).Code(dirt)),
+                new Vector4(seed, recipe.Material, PaintOrigin(side, margin), Encode(w, h, 0f, style)));
             kit.Add(parts.Plate, group, plate);
             var window = parts.Window(style, w, h, 0.03f);
             for (var k = 0; k < floors; k++)
@@ -645,7 +647,8 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
             }
 
             // Au loin : la même façade, peinte sur une boîte.
-            kit.Add(parts.Proxy, group, f.Box(0f, plot.Width, 0f, plot.Height, -plot.Depth, 0f, wall, painted, new Vector4(seed, material, paintOrigin, Encode(w, h))));
+            kit.Add(parts.Proxy, group, f.Box(0f, plot.Width, 0f, plot.Height, -plot.Depth, 0f, wall, painted,
+                new Vector4(seed, material, paintOrigin, Encode(w, h, reveal, windowStyle))));
 
             // Piles entre les baies et allèges entre les étages, du plan du mur jusqu'au fond du tableau.
             var upperFrom = ground - 0.02f;
@@ -692,7 +695,7 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
             }
 
             Ornaments(plot, group, style, r, recipe, wall, wallTrim, own, floors, bays, ground, floorHeight, sill, w, h, pitch, margin, facadeTop);
-            Ground(plot, group, style, r, wall, wallTrim, own, ground, dirt);
+            Ground(plot, group, r, wall, wallTrim, own, ground, dirt);
             Outgrowths(plot, group, style, r, floors, bays, ground, floorHeight, sill, w, h, pitch, margin, reveal, dirt);
             Roof(plot, group, style, r, wall, wallTrim, own, mansard, facadeTop, bays, pitch, margin, floors, frameTone, dirt);
         }
@@ -835,7 +838,7 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
         }
 
         // Rez-de-chaussée : vitrines, rideaux baissés, porte de l'immeuble, piles et linteaux.
-        private void Ground(Plot plot, int group, VilleBuildingStyle style, Random r, Vector4 wall, Vector4 wallTrim, Vector4 own, float ground, float dirt)
+        private void Ground(Plot plot, int group, Random r, Vector4 wall, Vector4 wallTrim, Vector4 own, float ground, float dirt)
         {
             var f = plot.Frame;
             var seed = own.X;
@@ -1087,7 +1090,7 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
             {
                 for (var j = 0; j < bays; j++)
                 {
-                    // Même tirage que WallUnitAt (ville_walls.hlsli) : le mur garde la trace de l'eau et de la rouille sous chacun.
+                    // Même tirage que WallUnitTrails (ville_walls.hlsli) : le mur garde la trace de l'eau et de la rouille sous chacun.
                     if (busy[j] || Hash01(plot.Seed & VilleLayout.SeedMask, k, j, 11) > odds)
                     {
                         continue;
@@ -1208,8 +1211,15 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
     /// <summary>Façade peinte : pas des travées, hauteur d'étage, rez-de-chaussée et nombre de travées (0 : sans limite).</summary>
     private static Vector3 Painted(float pitch, float floor, float ground, int bays) => new(pitch, floor, (bays * 10f) + ground);
 
-    /// <summary>Largeur et hauteur des baies peintes en un seul nombre, au-dessus de 100 : le shader y reconnaît une façade peinte.</summary>
-    private static float Encode(float w, float h) => 100f + MathF.Round(w * 10f) + (MathF.Round(h * 10f) / 100f);
+    /// <summary>
+    /// Largeur et hauteur des baies peintes en un seul nombre, au-dessus de 100 : le shader y reconnaît une façade peinte. Les dernières décimales
+    /// disent ce qui cache la vitre vue de biais : son retrait (m, moins de 0,25), plus 0,25 si un montant la coupe en deux.
+    /// </summary>
+    private static float Encode(float w, float h, float recess = 0f, VilleWindowStyle style = VilleWindowStyle.Picture)
+    {
+        var post = style is VilleWindowStyle.French or VilleWindowStyle.Sliding or VilleWindowStyle.Transom ? 0.25f : 0f;
+        return 100f + MathF.Round(w * 10f) + ((MathF.Round(h * 10f) + recess + post) / 100f);
+    }
 
     // Coordonnée le long du mur que lit MatMakeFrame (z pour un mur tourné vers x, x sinon), au début de la première travée.
     // Le signe dit si u croît avec elle : le shader retrouve ainsi le numéro des travées de près.

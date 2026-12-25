@@ -714,7 +714,7 @@ VilleMaterial DebrisMaterial(KitPixel p)
     s.Seed = p.Seed - s.Style * 1024.0;
     s.Random = Hash33(float3(s.Seed, 3.0, 57.0));
 
-    // Une surface lisse porte sa normale dans ses coordonnées ; un plastique en tube, une feuille de papier ont de vraies coordonnées, sous 1.
+    // Une surface lisse porte sa normale dans ses coordonnées ; un plastique en tube, une feuille de papier ont de vraies coordonnées, sous 1,5.
     bool either = material == DEBRIS_PLASTIC || material == DEBRIS_PAPER;
     bool smoothed = material == DEBRIS_FILM || material == DEBRIS_BAG || material == DEBRIS_CLOTH || (either && p.UV.x > 1.5);
     s.Normal = normalize(p.Normal);

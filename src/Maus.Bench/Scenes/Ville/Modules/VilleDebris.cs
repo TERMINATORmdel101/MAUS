@@ -1029,7 +1029,6 @@ internal sealed class VilleDebrisPlacer
             "sac" => (_carrier, Quaternion.Identity),
             "barquette" => (_tray, Quaternion.Identity),
             "boule" => (_ball, Tumbled(r)),
-            "froissé" => (_wad, Quaternion.Identity),
             "paquet" => (_pack, Quaternion.Identity),
             "brique" => (_brick, Tumbled(r)),
             "papier" => (_paper, Quaternion.Identity),

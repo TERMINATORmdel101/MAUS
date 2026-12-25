@@ -5,7 +5,7 @@
 // Choisir une lecture :
 //   ScanRead       une photo telle quelle, droite (le haut de la photo est en haut du mur) : ce qui a un motif (briques, carrelage) ;
 //   ScanReadHex    la même sans répétition visible : ce qui n'a pas de motif aligné (bitume, béton, rouille, gravats) ; trois fois plus lourd ;
-//   ScanHeight, ScanHeightHex  la hauteur seule, pour la marche dans le relief : mêmes places que les deux premières.
+//   ScanHeight     la hauteur seule, pour la marche dans le relief : mêmes places que ScanRead.
 // Toutes prennent grad = MatGrad(p), en mètres par pixel : elles valent donc aussi pour un point touché par un rayon.
 #ifndef MAUS_VILLE_SCANS_HLSLI
 #define MAUS_VILLE_SCANS_HLSLI
@@ -137,16 +137,6 @@ float3 ScanHexBlend(float3 weight, float3 heights)
 {
     float3 w = weight * exp2(heights * 9.0);
     return w / max(w.x + w.y + w.z, 1e-6);
-}
-
-float ScanHeightHex(int scan, float2 p, float pixel, float seed, float turn)
-{
-    ScanHex h = ScanHexAt(p, ScanSize[scan] * 0.55, seed, turn);
-    float level = ScanLevel(scan, pixel);
-    float3 heights = float3(ScanShapeMap.SampleLevel(AnisoWrap, ScanPlace(scan, h.A), level).b,
-        ScanShapeMap.SampleLevel(AnisoWrap, ScanPlace(scan, h.B), level).b,
-        ScanShapeMap.SampleLevel(AnisoWrap, ScanPlace(scan, h.C), level).b);
-    return dot(ScanHexBlend(h.Weight, heights), heights);
 }
 
 ScanTexel ScanReadTurned(int scan, float2 p, float4 grad, float2 turn)

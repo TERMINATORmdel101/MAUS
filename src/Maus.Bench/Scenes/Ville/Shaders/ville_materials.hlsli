@@ -33,7 +33,6 @@ Texture2D<float4> MatCrackMap : register(t2);       // R faïençage en distance
 Texture2D<float4> MatConcreteMap : register(t4);    // RG normale, B hauteur, A taches en nuages ; 3 m
 Texture2D<float4> MatStreetMap : register(t7);      // R nuages de la chaussée, ou état de la dalle ; G bord des rapiéçages en distance, B âge, A usure ; 16 × 580 m
 
-static const float MatConcreteTile = 3.0;
 static const float MatCrackTile = 12.0;
 static const float2 MatStreetSize = float2(16.0, 580.0);
 static const float MatStreetStartZ = -60.0;
@@ -99,11 +98,6 @@ float3 MatTiltNormal(MatFrame f, float2 tilt, float strength)
 {
     float2 xy = tilt * strength;
     return normalize(f.Along * xy.x + f.Up * xy.y + f.N * sqrt(saturate(1.0 - dot(xy, xy))));
-}
-
-float3 MatDetailNormal(MatFrame f, float2 packed, float strength)
-{
-    return MatTiltNormal(f, packed * 2.0 - 1.0, strength);
 }
 
 // Taille d'un pixel au point touché par un rayon, en mètres : posée par le shader des rayons (MAUS_RAYS) avant d'appeler une matière.
@@ -221,11 +215,8 @@ GBufferOut MatPackGround(VilleMaterial m, float3 world, float flood)
 // relief. La normale vient de la pente de cette même profondeur, sur la taille d'un pixel au moins : au loin, elle se moyenne au lieu de
 // scintiller. Rien en mode léger, rien dans l'image du sol (caméra symétrique sous y = 0), où la passe 3 n'a pas de quoi le voir.
 
-// Genre de relief (hors du préfixe MAT_, réservé à la table des matières que vérifie VilleShaderTests) : 0 à 9 pour les murs
-// (MatWallRelief, ville_walls.hlsli), à partir de 10 pour le sol (MatGroundRelief, ville_ground.hlsli).
-#define RELIEF_KIND_BRICK 0
-#define RELIEF_KIND_WALL 1
-#define RELIEF_KIND_TILE 2
+// Genre de relief (hors du préfixe MAT_, réservé à la table des matières que vérifie VilleShaderTests), lu par MatGroundRelief
+// (ville_ground.hlsli). Les murs ont leur propre marche (WallBrickRelief, ville_walls.hlsli).
 #define RELIEF_KIND_CURB 12
 
 static const float MatReliefMaxSteps = 64.0;
@@ -271,7 +262,7 @@ float MatLodFor(float pixel, float texel)
     return max(log2(max(pixel, 1e-6) / texel), 0.0);
 }
 
-// Profondeur d'une matière sous le plan de sa pièce (m) ; définie plus bas, quand les murs et le sol sont connus.
+// Profondeur d'une matière sous le plan de sa pièce (m) ; définie plus bas, quand le sol est connu.
 float MatReliefDepth(int kind, float2 p, float pixel, float4 k);
 
 struct MatRelief
@@ -469,11 +460,6 @@ void MatFlood(inout VilleMaterial m, float flood, float3 waterNormal)
 
 float MatReliefDepth(int kind, float2 p, float pixel, float4 k)
 {
-    if (kind < 10)
-    {
-        return MatWallRelief(kind, p, pixel, k);
-    }
-
     return MatGroundRelief(kind, p, pixel, k);
 }
 

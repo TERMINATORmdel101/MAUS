@@ -893,7 +893,7 @@ internal static class VilleDebrisMeshes
         {
             var a = -s * Tau;
             var r = float.Lerp(0.0275f, 0.041f, t);
-            return (new Vector3(MathF.Cos(a) * r, 0.004f + ((height - 0.004f) * t), MathF.Sin(a) * r), new Vector2(3f + (s * 0.1f), t * 0.1f));
+            return (new Vector3(MathF.Cos(a) * r, 0.004f + ((height - 0.004f) * t), MathF.Sin(a) * r), new Vector2(0.6f + (s * 0.1f), t * 0.1f));
         });
         inside.Facets(b);
         b.Disc(up * 0.005f, up, 0.0275f, sides, VilleDebrisMat.Paper);
@@ -1133,14 +1133,18 @@ internal static class VilleDebrisMeshes
             var middle = MathF.Exp(-(at / spread).LengthSquared() * 2.2f);
             var lift = 0.001f + (0.0016f * (k % 5)) + (heap * middle * 0.035f * random.NextSingle());
             var id = k;
-            var pieces = Pick(detail, kind == 0 ? 5 : 3, 2, 1);
+
+            // Un ovale est pointu aux deux bouts : au loin, une seule maille en longueur n'aurait aucune surface.
+            var pieces = Pick(detail, kind == 0 ? 5 : 3, 2, kind == 0 ? 2 : 1);
             var (cos, sin) = (MathF.Cos(turn), MathF.Sin(turn));
             surface.Grid(Pick(detail, kind == 0 ? 2 : 4, 2, 1), pieces, VilleDebrisMat.Leaf, (s, t) =>
             {
                 var x = (2f * s) - 1f;
+
+                // À la pointe, le sinus arrondi passe juste sous zéro : sa puissance ne serait plus un nombre, et la pointe manquerait.
                 var (across, along) = kind switch
                 {
-                    0 => (x * 0.29f * MathF.Pow(MathF.Sin(MathF.PI * MathF.Pow(t, 0.8f)), 0.8f), t),
+                    0 => (x * 0.29f * MathF.Pow(MathF.Max(0f, MathF.Sin(MathF.PI * MathF.Pow(t, 0.8f))), 0.8f), t),
                     1 => (MathF.Sin(x * 0.95f) * t * (1.04f - (0.1f * MathF.Exp(-x * x * 40f))), MathF.Cos(x * 0.95f) * t * (1.04f - (0.12f * MathF.Exp(-x * x * 40f)))),
                     _ => (x * (0.1f + (0.42f * MathF.Sin(MathF.PI * t) * (0.72f + (0.28f * MathF.Cos(x * 9f))))), t * (1f - (0.16f * x * x))),
                 };
@@ -1189,7 +1193,7 @@ internal static class VilleDebrisMeshes
 
     /// <summary>
     /// Menus déchets d'un sol sale : bouts de papier déchirés, tickets, capsules, touillettes. Coordonnées du papier : une place au hasard sur une
-    /// grande feuille, pour que chaque bout porte autre chose.
+    /// grande feuille, pour que chaque bout porte autre chose ; toujours sous 1,5, au-delà le shader y lit une normale.
     /// </summary>
     public static void Scraps(VilleMeshBuilder b, int detail, int seed, int count, float spread)
     {
@@ -1203,7 +1207,7 @@ internal static class VilleDebrisMeshes
             var turn = random.NextSingle() * Tau;
             var kind = random.NextSingle();
             var size = 0.012f + (0.03f * random.NextSingle() * random.NextSingle());
-            var place = new Vector2(random.NextSingle(), random.NextSingle()) * 3f;
+            var place = new Vector2(random.NextSingle(), random.NextSingle()) * 1.2f;
             var x = new Vector3(MathF.Cos(turn), 0f, MathF.Sin(turn));
             var z = Vector3.Cross(x, Vector3.UnitY);
             float[] jitter = [random.NextSingle(), random.NextSingle(), random.NextSingle(), random.NextSingle(), random.NextSingle()];

@@ -480,9 +480,9 @@ internal sealed class VilleBuildingParts
             b.Bar(start with { Y = rail - 0.1f, Z = z }, end with { Y = end.Y + rail - 0.1f, Z = z }, 0.013f, VilleMat.Iron);
         }
 
+        var steps = (int)(h / 0.2f);
         if (near)
         {
-            var steps = (int)(h / 0.2f);
             for (var k = 1; k < steps; k++)
             {
                 var f = k / (float)steps;
@@ -496,8 +496,13 @@ internal sealed class VilleBuildingParts
         }
         else
         {
-            var along = end - start;
-            b.Quad(start with { Z = 0.14f }, end with { Z = 0.14f }, end with { Z = 0.72f }, start with { Z = 0.72f }, Vector3.Normalize(new Vector3(-along.Y, along.X, 0f)), VilleMat.Iron);
+            // Le dessous de chaque marche suffit : la caméra passe toujours plus bas. Une rampe pleine cacherait le mur entre les marches.
+            for (var k = 1; k < steps; k++)
+            {
+                var p = Vector3.Lerp(start, end, k / (float)steps);
+                var (x0, x1, y) = (p.X - 0.08f, p.X + 0.08f, p.Y - 0.015f);
+                b.Quad(new(x0, y, 0.14f), new(x1, y, 0.14f), new(x1, y, 0.72f), new(x0, y, 0.72f), -Vector3.UnitY, VilleMat.Iron);
+            }
         }
     }
 

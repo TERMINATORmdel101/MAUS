@@ -16,9 +16,10 @@ public class VilleMateriauxTests
         {
             float3 w = float3(8.0, input.UV.y * 20.0, input.UV.x * 20.0);
             float3 n = float3(-1.0, 0.0, 0.0);
-            VilleMaterial m = MatPlaster(w, n, 3.0, 20.0, 0.5, float3(0.9, 0.8, 0.7));
-            VilleMaterial t = MatTile(w, n, 5.0, 20.0, 0.4, float3(0.6, 0.3, 0.2));
-            VilleMaterial b = MatBrick(w, float3(0.0, 1.0, 0.0), 7.0, 20.0, 0.6);
+            WallSite site = WallSiteUnknown(20.0);
+            VilleMaterial m = MatWall(WALL_PLASTER, w, n, 3.0, WallReadRecipe(0.5, 3.0), site, float3(0.9, 0.8, 0.7));
+            VilleMaterial t = MatWall(WALL_TILE, w, n, 5.0, WallReadRecipe(0.4, 5.0), site, float3(0.6, 0.3, 0.2));
+            VilleMaterial b = MatWall(WALL_BRICK, w, float3(0.0, 1.0, 0.0), 7.0, WallReadRecipe(0.6, 7.0), site, 1.0);
             VilleMaterial neon = MatNeon(n, float3(0.0, 1.0, 0.0), input.UV.x, float3(1.0, 0.2, 0.4), 8.0, 0.0);
             MatOpenings g;
             if (MatReadOpenings(float3(2.6, 3.1, 34.2), float2(12.0, -115.14), g))
@@ -82,6 +83,11 @@ public class VilleMateriauxTests
         Assert.Matches(@"float puddle = RingWater\(pixel\);\s*if \(puddle <= 0\.0\)\s*\{\s*return 0\.0;", ring);
         Assert.True(ring.IndexOf("shift *= RingWater(", StringComparison.Ordinal) < ring.IndexOf("SceneCopy.Sample", StringComparison.Ordinal));
         Assert.InRange(Constant(rain, "RingFadeEnd"), Constant(rain, "RingFadeStart"), 16f);
+
+        // Les ronds serrés d'une flaque non plus : le point qu'ils vont lire doit être de l'eau.
+        const string Guard = "shift *= RingWater(int3((uv + shift) / InvResolution, 0));";
+        var rings = Body(rain, "float4 WaterRings(");
+        Assert.InRange(rings.IndexOf(Guard, StringComparison.Ordinal), 0, rings.IndexOf("SceneCopy.Sample", StringComparison.Ordinal));
     }
 
     [Fact]

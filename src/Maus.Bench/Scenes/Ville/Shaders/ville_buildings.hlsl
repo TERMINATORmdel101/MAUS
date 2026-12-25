@@ -208,7 +208,33 @@ float3 ShopRadiance(KitPixel p, float2 size, float kind)
     return c;
 }
 
+// En deçà de cette distance (m), de vraies baies remplacent la façade peinte (VilleBuildings.MidDistance, × 0,7 en mode léger).
+#ifdef MAUS_LIGHT
+static const float PaintedFrom = 115.5;
+#else
+static const float PaintedFrom = 165.0;
+#endif
+
+// Part de RoomAverage que montre une vraie pièce (RoomRadiance) vue de biais, puis de face : sans rideau, rideaux, voilage, store.
+static const float2 PaintedRoom[4] = { float2(0.25, 0.41), float2(0.46, 0.47), float2(0.6, 0.8), float2(0.44, 0.59) };
+
+// Part de RoomAverage qui sort d'une vraie baie (VilleBuildingParts.Window, MatGlass) vue sous le même angle. De biais, le tableau et le cadre
+// cachent un bord de la vitre, le montant du milieu (post) un bout de la moitié suivante, et la vitre laisse passer bien moins de lumière.
+// view : vers l'œil ; size : largeur et hauteur de la baie (m) ; recess : retrait de la vitre derrière le mur (m).
+float3 PaintedBay(float4 state, float3 view, float3 n, float2 size, float recess, float post)
+{
+    float facing = clamp(dot(view, n), 0.02, 1.0);
+    float2 slant = abs(float2(abs(n.x) >= abs(n.z) ? view.z : view.x, view.y)) / facing;
+    float2 shade = max(recess * slant, 0.055 + 0.03 * slant);
+    float before = max(size.x * 0.5 - 0.03 * post - shade.x, 0.0);
+    float after = max(size.x - 0.055 - max(size.x * 0.5 + (0.03 + 0.05 * slant.x) * post, shade.x), 0.0);
+    float glass = (before + after) * max(size.y - 0.055 - shade.y, 0.0) / (size.x * size.y);
+    float2 room = state.x == 1.0 ? PaintedRoom[(uint)state.z] : (state.x == 2.0 ? float2(0.17, 0.31) : float2(0.42, 0.5));
+    return float3(0.86, 0.9, 0.88) * (0.96 * (1.0 - pow(1.0 - facing, 5.0)) * lerp(room.x, room.y, facing) * glass);
+}
+
 // Façade peinte (de loin, flancs, fond de ville) : baies d'après Trim.rgb (pas, étage, rez-de-chaussée et travées), Extra (origine, tailles).
+// De près, de vraies baies prennent la place de celles d'un immeuble : à cet instant, les deux donnent la même lumière (VilleMursTests).
 void PaintFacade(inout VilleMaterial m, KitPixel p)
 {
     if (p.Extra.y < 100.0 || abs(p.Normal.y) > 0.5)
@@ -248,7 +274,13 @@ void PaintFacade(inout VilleMaterial m, KitPixel p)
     float by = max(fwidth(p.World.y), 1e-4);
     float inside = saturate((w * 0.5 - abs(xl)) / bx + 0.5) * saturate(min(yl - sill, sill + h - yl) / by + 0.5) * valid;
 
-    float3 light = RoomAverage(RoomState(p.Seed, k, j)) * 0.9;
+    // Dernières décimales du code (VilleBuildings.Encode) : le retrait de la vitre, plus 0,25 si un montant la coupe en deux. Le fond de la
+    // ville (0 travée) reste peint à toute distance : ses fenêtres gardent la lumière moyenne de leurs pièces.
+    float recess = max((code - wi) * 100.0 - h * 10.0, 0.0);
+    float post = step(0.2475, recess);
+    float4 state = RoomState(p.Seed, k, j);
+    float3 light = RoomAverage(state)
+        * (bays > 0.0 ? PaintedBay(state, normalize(CameraPos - p.World), n, float2(w, h), recess - 0.25 * post, post) : 0.9);
 
     // Rez-de-chaussée : une bande de vitrines, allumées ou fermées.
     float shopY = p.World.y;
@@ -256,6 +288,15 @@ void PaintFacade(inout VilleMaterial m, KitPixel p)
     float3 hs = Hash33(float3(cell, p.Seed, 5.0));
     float shopBand = step(0.0, p.Trim.r) * saturate(min(shopY - 0.45, 2.8 - shopY) / by + 0.5) * saturate((abs(frac(a / 4.5) - 0.5) * 4.5 - 0.25) / bx + 0.5) * step(0.35, hs.x);
     float3 shopLight = lerp(float3(1.0, 0.75, 0.45), float3(0.85, 0.92, 1.0), step(0.6, hs.y)) * lerp(1.2, 2.4, hs.z);
+#ifndef MAUS_RAYS
+    // Vues d'aussi biais, les vraies vitrines se cachent derrière leurs piles : la bande s'éteint donc peu à peu, dans les trente derniers mètres
+    // avant qu'elles ne la remplacent. Distance de l'œil au bout le plus proche de la façade, comme VilleKitBatch.SelectLevels ; sous un rayon,
+    // un immeuble ne change jamais de niveau.
+    float eye = abs(n.x) >= abs(n.z) ? CameraPos.z : CameraPos.x;
+    float nearest = origin + direction * pitch * clamp((eye - origin) * direction / pitch, 0.0, bays);
+    float away = length(float2(eye - nearest, dot(CameraPos - p.World, n)));
+    shopLight *= bays > 0.0 ? smoothstep(PaintedFrom + 2.0, PaintedFrom + 32.0, away) : 1.0;
+#endif
     float lit = max(inside, shopBand);
     light = inside > shopBand ? light : shopLight;
 

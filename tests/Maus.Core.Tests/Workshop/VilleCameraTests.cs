@@ -30,13 +30,17 @@ public class VilleCameraTests
         }
     }
 
-    [Fact]
-    public void The_camera_never_brushes_a_wall_a_post_or_a_sign()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_camera_never_brushes_a_wall_a_post_or_a_sign(bool light)
     {
-        var layout = VilleLayout.Create(light: false);
+        var layout = VilleLayout.Create(light);
+        var path = new List<Vector3>();
         for (var time = 0.0; time <= 96.0; time += 0.1)
         {
             var p = VilleCamera.At(time).Position;
+            path.Add(p);
             // Devant l'ouverture de la ruelle et dedans : à plus d'un mètre de ses deux murs et de leurs coins ; ailleurs, loin des façades.
             var facingAlley = p.Z - VilleAlley.ZMin > 1.0f && VilleAlley.ZMax - p.Z > 1.0f;
             if (facingAlley)
@@ -55,6 +59,20 @@ public class VilleCameraTests
             }
 
             Assert.True(p.Y > 1.4f && p.Y < 1.8f, $"caméra hors de la hauteur d'épaule à t = {time}");
+        }
+
+        // Le mobilier, poteaux des panneaux compris : à moins d'un demi-mètre, un poteau flou boucherait une partie de l'image.
+        foreach (var (a, b, c) in Furniture(VilleProps.Build(layout, light).Shape(), path))
+        {
+            var (low, high) = (Vector3.Min(a, Vector3.Min(b, c)), Vector3.Max(a, Vector3.Max(b, c)));
+            for (var i = 0; i < path.Count; i++)
+            {
+                if (Vector3.Distance(path[i], Vector3.Clamp(path[i], low, high)) < 0.5f)
+                {
+                    var distance = Distance(path[i], a, b, c);
+                    Assert.True(distance > 0.5f, $"caméra à {distance * 100f:0} cm du mobilier à t = {i * 0.1:0.0}, vers {a}");
+                }
+            }
         }
     }
 
@@ -79,6 +97,43 @@ public class VilleCameraTests
             Assert.True(MathF.Abs(VilleCamera.FocusAt(time + 0.1) - VilleCamera.FocusAt(time)) < 0.25f, $"mise au point qui saute à t = {time}");
             Assert.True(MathF.Abs(VilleLook.ExposureAt(time + 0.1) - VilleLook.ExposureAt(time)) < 0.01f, $"exposition qui saute à t = {time}");
         }
+    }
+
+    /// <summary>Les faces, vues de près, des pièces qui passent à moins d'un demi-mètre du trajet.</summary>
+    private static IEnumerable<(Vector3 A, Vector3 B, Vector3 C)> Furniture(VilleKitShape shape, List<Vector3> path)
+    {
+        foreach (var piece in shape.Pieces)
+        {
+            var (first, count) = shape.Meshes[shape.Kinds[piece.Kind].Near];
+            var corners = shape.Indices.AsSpan(first, count).ToArray().Select(v => World(piece.Instance, (int)v * 9)).ToArray();
+            var (low, high) = (corners.Aggregate(Vector3.Min), corners.Aggregate(Vector3.Max));
+            if (path.Exists(eye => Vector3.Distance(eye, Vector3.Clamp(eye, low, high)) < 0.5f))
+            {
+                for (var i = 0; i < corners.Length; i += 3)
+                {
+                    yield return (corners[i], corners[i + 1], corners[i + 2]);
+                }
+            }
+        }
+
+        Vector3 World(in VilleInstance i, int v)
+        {
+            var p = (shape.Vertices[v] * i.AxisX) + (shape.Vertices[v + 1] * i.AxisY) + (shape.Vertices[v + 2] * i.AxisZ);
+            return new Vector3(p.X + i.AxisX.W, p.Y + i.AxisY.W, p.Z + i.AxisZ.W);
+        }
+    }
+
+    /// <summary>Distance d'un point à une face : à son plan s'il est en face d'elle, sinon au plus proche de ses côtés.</summary>
+    private static float Distance(Vector3 p, Vector3 a, Vector3 b, Vector3 c)
+    {
+        var normal = Vector3.Cross(b - a, c - a);
+        var sides = new[] { (From: a, To: b), (From: b, To: c), (From: c, To: a) };
+        return normal != Vector3.Zero && sides.All(s => Vector3.Dot(Vector3.Cross(s.To - s.From, p - s.From), normal) >= 0f)
+            ? MathF.Abs(Vector3.Dot(p - a, Vector3.Normalize(normal)))
+            : sides.Min(s => Vector3.Distance(p, Vector3.Lerp(s.From, s.To, Along(p, s.From, s.To))));
+
+        static float Along(Vector3 p, Vector3 from, Vector3 to) =>
+            Math.Clamp(Vector3.Dot(p - from, to - from) / MathF.Max((to - from).LengthSquared(), 1e-12f), 0f, 1f);
     }
 
     private static Vector3 Forward(double time)
