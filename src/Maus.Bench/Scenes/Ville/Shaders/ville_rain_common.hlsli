@@ -22,6 +22,13 @@ float RainRandom(uint id, uint salt)
     return HashU(id * 2654435761u ^ salt * 40503u) * (1.0 / 4294967296.0);
 }
 
+// Part d'eau libre d'une surface, d'après son canal mouillé, plein dans une flaque seulement (MatFlood). La rugosité ne le dirait pas seule :
+// les rides de la pluie la font monter jusqu'à 0,28.
+float OpenWater(float wet, float roughness)
+{
+    return smoothstep(0.95, 1.0, wet) * (1.0 - smoothstep(0.28, 0.34, roughness));
+}
+
 float2 AirUV(float3 world, float slice)
 {
     float x = clamp((world.x - AirXMin) / AirXStep, 0.0, AirXCount - 1.0);

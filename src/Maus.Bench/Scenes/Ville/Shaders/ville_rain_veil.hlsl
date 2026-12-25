@@ -6,19 +6,37 @@
 Texture2D<float4> DownSource : register(t0);
 Texture2D<float4> BlurWide : register(t1);
 Texture2D<float4> AirAtlas : register(t2);
+Texture2D<float4> GAlbedo : register(t4);
+Texture2D<float4> GNormal : register(t5);
 Texture2D<float4> FlowTile : register(t6);
 Texture2D<float> StreakTile : register(t7);
 
-// Réduction de l'image (cinq lectures). Module0.xy = taille d'un pixel de la source.
+// Réduction de l'image (cinq lectures). Module0.xy = taille d'un pixel de la source. L'alpha porte la part d'eau libre, pour l'eau des trous
+// (WaterRings) : lue sur la surface dessinée, quatre pixels sur seize, là où Module0.z vaut 1, puis réduite comme la couleur.
 float4 DownPS(FullscreenOut input) : SV_Target
 {
     float2 d = Module0.xy;
-    float3 sum = DownSource.SampleLevel(LinearClamp, input.UV, 0.0).rgb * 4.0;
-    sum += DownSource.SampleLevel(LinearClamp, input.UV + float2(-d.x, -d.y), 0.0).rgb;
-    sum += DownSource.SampleLevel(LinearClamp, input.UV + float2(d.x, -d.y), 0.0).rgb;
-    sum += DownSource.SampleLevel(LinearClamp, input.UV + float2(-d.x, d.y), 0.0).rgb;
-    sum += DownSource.SampleLevel(LinearClamp, input.UV + float2(d.x, d.y), 0.0).rgb;
-    return float4(min(sum / 8.0, 40.0.xxx), 1.0);
+    float4 sum = DownSource.SampleLevel(LinearClamp, input.UV, 0.0) * 4.0;
+    sum += DownSource.SampleLevel(LinearClamp, input.UV + float2(-d.x, -d.y), 0.0);
+    sum += DownSource.SampleLevel(LinearClamp, input.UV + float2(d.x, -d.y), 0.0);
+    sum += DownSource.SampleLevel(LinearClamp, input.UV + float2(-d.x, d.y), 0.0);
+    sum += DownSource.SampleLevel(LinearClamp, input.UV + float2(d.x, d.y), 0.0);
+    sum /= 8.0;
+    [branch]
+    if (Module0.z > 0.0)
+    {
+        int2 corner = int2(input.UV / InvResolution) - 2;
+        const int2 spots[4] = { int2(0, 1), int2(2, 0), int2(1, 3), int2(3, 2) };
+        sum.a = 0.0;
+        [unroll]
+        for (uint i = 0u; i < 4u; i++)
+        {
+            int3 pixel = int3(corner + spots[i], 0);
+            sum.a += OpenWater(GNormal.Load(pixel).z, GAlbedo.Load(pixel).a) * 0.25;
+        }
+    }
+
+    return min(sum, float4(40.0, 40.0, 40.0, 1.0));
 }
 
 // Tuile de stries : 8 m sur 16 m, à 64 texels par mètre.

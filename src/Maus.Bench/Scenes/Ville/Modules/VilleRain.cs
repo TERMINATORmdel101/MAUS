@@ -361,29 +361,31 @@ internal sealed class VilleRain : IVilleModule, IVilleCompute, IVilleOverlay
         return new Vector4(focus, opening * focal / (focus - focal) / sensorWidth * size.Width, 0f, 0f);
     }
 
-    /// <summary>Copie réduite par étapes : demi-image, puis quatre niveaux à soi.</summary>
+    /// <summary>Copie réduite par étapes : demi-image, puis quatre niveaux à soi, dont l'alpha porte la part d'eau libre du sol.</summary>
     private void Reduce(VilleFrame frame)
     {
         var cmd = frame.Commands;
         var half = frame.Targets.HalfA;
         cmd.SetPipeline(_down!);
-        ReduceInto(frame, half, _sceneCopy!);
+        cmd.SetTexture(4, frame.Targets.Albedo);
+        cmd.SetTexture(5, frame.Targets.Normal);
+        ReduceInto(frame, half, _sceneCopy!, 0f);
         var source = half;
         foreach (var level in _blur)
         {
-            ReduceInto(frame, level, source);
+            ReduceInto(frame, level, source, source == half ? 1f : 0f);
             source = level;
         }
 
         cmd.SetTexture(0, null);
     }
 
-    private static void ReduceInto(VilleFrame frame, ITexture destination, ITexture source)
+    private static void ReduceInto(VilleFrame frame, ITexture destination, ITexture source, float water)
     {
         var cmd = frame.Commands;
         cmd.SetRenderTarget(destination);
         cmd.SetTexture(0, source);
-        frame.SetModuleConstants(new Vector4(1f / source.Desc.Width, 1f / source.Desc.Height, 0f, 0f));
+        frame.SetModuleConstants(new Vector4(1f / source.Desc.Width, 1f / source.Desc.Height, water, 0f));
         cmd.Draw(3);
     }
 
