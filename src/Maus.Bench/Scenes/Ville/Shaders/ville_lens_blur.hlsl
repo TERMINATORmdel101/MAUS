@@ -311,50 +311,52 @@ float NearReach()
 // côté, surtout ceux qui ne touchent pas l'autre, et les plus vifs comptent moins : une lampe derrière un poteau ne déteint pas sur lui.
 float4 StreetPrefilterPS(FullscreenOut input) : SV_Target
 {
-    float3 color = 0.0;
-    float4 square[4];
+    // Six pixels sur six, ligne par ligne : ce point couvre les quatre du milieu, sa couleur vient de seize, et chacun regarde ses voisins.
+    float other[36];
     [unroll]
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < 9; i++)
     {
-        float2 at = input.UV + InvResolution * float2((i & 1) * 2 - 1, (i >> 1) * 2 - 1);
-        color += Sharp.SampleLevel(LinearClamp, at, 0).rgb;
-        square[i] = SceneDepth.GatherRed(PointClamp, at);
+        float2 at = input.UV + InvResolution * 2.0 * float2(i % 3 - 1, i / 3 - 1);
+        float4 square = NearRadius(SceneDepth.GatherRed(PointClamp, at));
+        int first = i / 3 * 12 + i % 3 * 2;
+        other[first] = square.w;
+        other[first + 1] = square.z;
+        other[first + 6] = square.x;
+        other[first + 7] = square.y;
     }
 
-    // Seize pixels, ligne par ligne ; le point de la demi-image couvre les quatre du milieu.
-    float4 rows[4] =
-    {
-        float4(square[0].wz, square[1].wz), float4(square[0].xy, square[1].xy),
-        float4(square[2].wz, square[3].wz), float4(square[2].xy, square[3].xy)
-    };
-    float nearest = min(min(rows[1].y, rows[1].z), min(rows[2].y, rows[2].z));
-    float radius = NearRadius(nearest.xxxx).x;
+    // Écart de chaque pixel avec ce point : 0 du même côté du contour, 1 de l'autre.
+    float radius = max(max(other[14], other[15]), max(other[20], other[21]));
     float own = NearShare(radius.xxxx).x;
-    float4 whole = float4(color * 0.25, own > 0.0 ? -radius : BlurRadius(LinearDepth(nearest)));
-
-    float4 other[4];
-    float4 beside[4];
-    float4 most = 0.0;
+    float most = 0.0;
     [unroll]
-    for (int k = 0; k < 4; k++)
+    for (int k = 0; k < 36; k++)
     {
-        other[k] = abs(NearShare(NearRadius(rows[k])) - own);
-        beside[k] = max(other[k], max(other[k].xxyz, other[k].yzww));
+        other[k] = abs(NearShare(other[k].xxxx).x - own);
         most = max(most, other[k]);
     }
 
+    float4 whole = PrefilterPS(input);
+    whole.a = own > 0.0 ? -radius : whole.a;
     [branch]
-    if (max(max(most.x, most.y), max(most.z, most.w)) > 0.5)
+    if (most > 0.5)
     {
         int2 corner = int2(input.Position.xy) * 2 - 1;
         float4 sum = 0.0;
         [unroll]
         for (int j = 0; j < 16; j++)
         {
-            int row = j >> 2;
-            float touching = max(beside[row], max(beside[max(row - 1, 0)], beside[min(row + 1, 3)]))[j & 3];
-            float3 c = Sharp.Load(int3(clamp(corner + int2(j & 3, row), int2(0, 0), int2(Resolution) - 1), 0)).rgb;
-            sum += float4(c, 1.0) * ((1.0 - other[row][j & 3]) * (1.02 - touching) / (1.0 + Luminance(c)));
+            int2 at = int2(j & 3, j >> 2);
+            float touching = 0.0;
+            [unroll]
+            for (int n = 0; n < 9; n++)
+            {
+                touching = max(touching, other[(at.y + n / 3) * 6 + at.x + n % 3]);
+            }
+
+            float3 c = Sharp.Load(int3(clamp(corner + at, int2(0, 0), int2(Resolution) - 1), 0)).rgb;
+            float same = 1.0 - other[(at.y + 1) * 6 + at.x + 1];
+            sum += float4(c, 1.0) * (same * (1.02 - touching) / (1.0 + Luminance(c)));
         }
 
         whole.rgb = sum.a > 0.0 ? sum.rgb / sum.a : whole.rgb;
@@ -516,8 +518,9 @@ float4 StreetPS(FullscreenOut input) : SV_Target
         [loop]
         for (uint i = 0; i < Taps; i++)
         {
-            // Lectures réparties le long du filé, et tout autour du point : elles effacent le grain de la spirale.
-            float2 at = delta * (frac(i * 0.618034) - 0.5) + around * (float2(i % 3, i / 3) - 1.0);
+            // Lectures réparties le long du filé et tout autour du point, sans pencher d'un côté : elles effacent le grain de la spirale.
+            float2 beside = float2(i * 2 % Taps, i * 4 % Taps) * 2.0 / (Taps - 1) - 1.0;
+            float2 at = delta * ((i + 0.5) / Taps - 0.5) + around * beside;
             over += NearImage.SampleLevel(LinearClamp, input.UV + at, 0);
         }
 

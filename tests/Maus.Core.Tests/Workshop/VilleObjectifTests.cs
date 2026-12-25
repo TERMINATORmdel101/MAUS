@@ -79,10 +79,10 @@ public class VilleObjectifTests
                 {
                     var value = pixels[(y * Width) + x];
                     mean += value / 32f;
-                    Assert.True(MathF.Abs(value - expected) < 0.06f, $"poteau à {left}, pixel ({x}, {y}) : {value:F3} au lieu de {expected:F3}");
+                    Assert.True(MathF.Abs(value - expected) < 0.04f, $"poteau à {left}, pixel ({x}, {y}) : {value:F3} au lieu de {expected:F3}");
                 }
 
-                Assert.True(MathF.Abs(mean - expected) < 0.03f, $"poteau à {left}, colonne {x} : {mean:F3} au lieu de {expected:F3}");
+                Assert.True(MathF.Abs(mean - expected) < 0.02f, $"poteau à {left}, colonne {x} : {mean:F3} au lieu de {expected:F3}");
             }
         }
     }
