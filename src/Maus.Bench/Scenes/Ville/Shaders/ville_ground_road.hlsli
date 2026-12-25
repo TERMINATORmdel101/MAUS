@@ -231,8 +231,8 @@ VilleMaterial MatAsphaltPainted(float3 world, float time, float4 paint, float2 c
         m.Albedo = lerp(m.Albedo, GroundMurk(m.Albedo, max(held, 0.0) + max(depth, 0.0)), flood);
         water = MatWaterNormal(p, world, grad, waterRoughness);
 
-        // Dans un trou, les ondes n'ont pas la place de grandir : son miroir est plus calme que celui d'une grande flaque.
-        water = normalize(lerp(water, float3(0.0, 1.0, 0.0), 0.5 * pool));
+        // Dans un trou, les ondes n'ont pas la place de grandir : son miroir est un peu plus calme que celui d'une grande flaque, mais il ondule.
+        water = normalize(lerp(water, float3(0.0, 1.0, 0.0), 0.2 * pool));
         float gutter = max(stream, (1.0 - smoothstep(MatGutterWidth, MatGutterWidth + 0.45, curb)) * channel.y) * (1.0 - pool);
         if (gutter > 0.0)
         {
