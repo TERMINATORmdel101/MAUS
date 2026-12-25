@@ -6,8 +6,14 @@
 Texture2D<float4> GAlbedo : register(t1);
 Texture2D<float4> GNormal : register(t2);
 StructuredBuffer<uint> Shaded : register(t0);   // lumière rendue à chaque rayon (PackLight), deux par pixel : premier et second rebond
-Texture2D<float4> Hits : register(t1);          // ce que TracePS a rapporté : points, lumières
+Texture2D<float4> Hits : register(t1);          // ce que TraceCS a rapporté, remis en images : points, lumières
 Texture2D<float4> Lights : register(t2);
+
+// Ce que TraceCS a rapporté, une ligne par rayon dans chaque tampon : le point touché ; la lumière et le trajet, en demi-précision.
+RWStructuredBuffer<uint4> TracedHits : register(u0);
+RWStructuredBuffer<uint4> TracedPaths : register(u1);
+StructuredBuffer<uint4> StoredHits : register(t1);
+StructuredBuffer<uint4> StoredPaths : register(t2);
 
 // Luminance au-delà de laquelle une source est reflétée à part (vasques, phares : ville_reflections_lamps.hlsl) : moins d'un pixel, elle
 // clignoterait. Les tubes des enseignes restent dessous.
@@ -32,10 +38,11 @@ float4 LitDownPS(FullscreenOut input) : SV_Target
     return float4((a + b + c + d) * 0.25, 1.0);
 }
 
-TraceOut TracePS(FullscreenOut input)
+// Le rayon rangé à cette place des images de rayons.
+TraceOut TraceRay(int2 stored)
 {
     TraceOut o = (TraceOut)0;
-    int3 pixel = int3(PixelOfRay((int2)input.Position.xy), 0);
+    int3 pixel = int3(PixelOfRay(stored), 0);
     uint ray = (uint)Module0.x;
     RaySurface s;
     if (any(pixel.xy >= (int2)Resolution) || !ReadRaySurface(GAlbedo, GNormal, pixel, (pixel.xy + 0.5) * InvResolution, s) || (ray > 0u && IsCalm(s)))
@@ -64,8 +71,39 @@ TraceOut TracePS(FullscreenOut input)
         along = cross(s.Bitangent, direction) * (1.5 * s.Alpha.x);
     }
 
-    o = Follow(RayStart(s), direction, along, s.Distance, across, density, !s.Ground && s.Roughness <= 0.2, input.Position.xy);
+    o = Follow(RayStart(s), direction, along, s.Distance, across, density, !s.Ground && s.Roughness <= 0.2, stored + 0.5);
     o.Path.xyz *= max(s.Reflectance.r, max(s.Reflectance.g, s.Reflectance.b));
+    return o;
+}
+
+// Le lancer est un calcul : en shader de pixels, le même code prenait 23 ms au lieu de 13 sous Direct3D 11, et 11 au lieu de 9 sous
+// Direct3D 12 (1440p, RTX 2080 Ti). Module0 : rang du rayon, rayons par pixel, première ligne de la bande.
+[numthreads(8, 8, 1)]
+void TraceCS(uint3 id : SV_DispatchThreadID)
+{
+    int2 stored = int2(id.x, id.y + (uint)Module0.z);
+    int2 size = RayTile() * 4;
+    if (any(stored >= size))
+    {
+        return;
+    }
+
+    TraceOut o = TraceRay(stored);
+    uint place = (uint)(stored.y * size.x + stored.x);
+    TracedHits[place] = asuint(o.Hit);
+    TracedPaths[place] = uint4(f32tof16(o.Light.xy) | (f32tof16(o.Light.zw) << 16), f32tof16(o.Path.xy) | (f32tof16(o.Path.zw) << 16));
+}
+
+// Ces rayons remis en images, comme les passes suivantes les lisent.
+TraceOut StorePS(FullscreenOut input)
+{
+    int2 stored = (int2)input.Position.xy;
+    uint place = (uint)(stored.y * RayTile().x * 4 + stored.x);
+    uint4 path = StoredPaths[place];
+    TraceOut o;
+    o.Hit = asfloat(StoredHits[place]);
+    o.Light = float4(f16tof32(path.xy), f16tof32(path.xy >> 16));
+    o.Path = float4(f16tof32(path.zw), f16tof32(path.zw >> 16));
     return o;
 }
 

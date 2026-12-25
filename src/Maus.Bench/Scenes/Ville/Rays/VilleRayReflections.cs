@@ -80,11 +80,12 @@ internal sealed class VilleRayReflections : IDisposable
     private readonly List<Task<IPipeline>> _pipelines = [];
     private readonly Task<IPipeline> _copy;
     private readonly Task<IPipeline> _down;
-    private readonly Task<IPipeline> _trace;
+    private readonly Task<IPipeline> _store;
     private readonly Task<IPipeline> _sample;
     private readonly Task<IPipeline> _gather;
     private readonly Task<IPipeline> _compose;
     private readonly List<Task<IComputePipeline>> _computes = [];
+    private readonly Task<IComputePipeline> _trace;
     private readonly Task<IComputePipeline> _plan;
     private readonly Task<IComputePipeline> _bounce;
     private readonly Task<IComputePipeline> _start;
@@ -133,8 +134,9 @@ internal sealed class VilleRayReflections : IDisposable
         PixelFormat[] segment = [PixelFormat.Rgba32Float, PixelFormat.Rgba16Float, PixelFormat.Rgba16Float];
         _copy = Pass("image éclairée", "ville_rays_trace.hlsl", "LitPS", BlendMode.Opaque, light);
         _down = Pass("image éclairée, réduction", "ville_rays_trace.hlsl", "LitDownPS", BlendMode.Opaque, light);
-        _trace = Pass("lancer", "ville_rays_trace.hlsl", "TracePS", BlendMode.Opaque, segment);
+        _store = Pass("rayons en images", "ville_rays_trace.hlsl", "StorePS", BlendMode.Opaque, segment);
         _sample = Pass("rayons complets", "ville_rays_trace.hlsl", "SamplePS", BlendMode.Opaque, [PixelFormat.Rgba32Float, PixelFormat.Rgba16Float]);
+        _trace = Compute("ville_rays_trace.hlsl", "TraceCS");
         _plan = Compute("ville_rays_sort.hlsl", "PlanCS");
         _bounce = Compute("ville_rays_bounce.hlsl", "BounceCS");
         _start = Compute("ville_rays_sort.hlsl", "StartCS");
@@ -272,28 +274,40 @@ internal sealed class VilleRayReflections : IDisposable
         cmd.SetTexture(3, null);
     }
 
-    /// <summary>Un rayon par pixel, depuis la surface vue par la caméra.</summary>
+    /// <summary>
+    /// Un rayon par pixel, depuis la surface vue par la caméra. Un calcul n'écrit que dans des tampons : celui-ci emprunte ceux de la liste et
+    /// des seconds rebonds, vides à ce moment de l'image, et une passe remet ses rayons en images.
+    /// </summary>
     private void Trace(VilleFrame frame, Vector4 constants)
     {
         var cmd = frame.Commands;
-        cmd.SetRenderTargets([_hits, _lights, _paths], null);
-        cmd.SetPipeline(_trace.Result);
-        frame.SetModuleConstants(constants);
+        cmd.SetComputePipeline(_trace.Result);
         Scene.Bind(cmd);
         cmd.SetTexture(1, frame.Targets.Albedo);
         cmd.SetTexture(2, frame.Targets.Normal);
         cmd.SetTexture(3, _lit);
         cmd.SetTexture(8, frame.Post.Depth);
+        cmd.SetStorageBuffer(0, _list);
+        cmd.SetStorageBuffer(1, _bounceRows);
+        var rows = (_raySize.Height + 7) / 8;
         for (var i = 0; i < TraceBands; i++)
         {
-            // Comme SceneContext.DrawFullscreenInBands, à la taille des rayons.
-            cmd.SetScissor(0, _raySize.Height * i / TraceBands, _raySize.Width, _raySize.Height * (i + 1) / TraceBands);
-            cmd.Draw(3);
+            var first = rows * i / TraceBands;
+            frame.SetModuleConstants(constants with { Z = 8 * first });
+            cmd.Dispatch((_raySize.Width + 7) / 8, (rows * (i + 1) / TraceBands) - first, 1);
             cmd.Flush();
         }
 
-        cmd.SetScissor(0, 0, _raySize.Width, _raySize.Height);
+        cmd.SetStorageBuffer(0, null);
+        cmd.SetStorageBuffer(1, null);
         Unbind(cmd, 1, 3);
+
+        cmd.SetRenderTargets([_hits, _lights, _paths], null);
+        cmd.SetPipeline(_store.Result);
+        cmd.SetBuffer(1, _list);
+        cmd.SetBuffer(2, _bounceRows);
+        cmd.Draw(3);
+        Unbind(cmd, 1, 2);
     }
 
     /// <summary>
