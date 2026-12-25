@@ -1,5 +1,9 @@
 using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 using Maus.Bench.Gpu;
 using Maus.Bench.Render;
 using Maus.Bench.Scenes;
@@ -8,13 +12,24 @@ using Maus.Bench.Scenes.Ville;
 namespace Maus.Core.Tests.Workshop;
 
 /// <summary>
-/// Le chargement de la ville calcule ses textures à côté : ce qu'elles contiennent ne change pas d'un octet, tout arrive à la carte par le fil du
-/// chargement, et une ville quittée en route ne laisse rien derrière elle. Sans carte : <see cref="FakeDevice"/> note ce qu'on lui demande.
+/// Le chargement de la ville calcule ses textures à côté : chacune arrive entière à sa place, par le fil du chargement, et une ville quittée, même en
+/// route, ne laisse rien derrière elle. Sans carte : <see cref="FakeDevice"/> note ce qu'on lui demande.
 /// </summary>
 public class VilleChargementTests
 {
     /// <summary>Largement au-dessus de ce que dure chaque attente : un essai bloqué échoue au lieu de ne jamais finir.</summary>
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(30);
+
+    /// <summary>Les six textures des matières, au registre où ville_materials.hlsli, ville_scans.hlsli et ville_ground_damage.hlsli les lisent.</summary>
+    private static readonly Dictionary<int, string> Materials = new()
+    {
+        [2] = "Ville : fissures",
+        [3] = "Ville : dégâts du sol",
+        [4] = "Ville : béton",
+        [5] = "Ville : photos, couleur et rugosité",
+        [6] = "Ville : photos, relief et usure",
+        [7] = "Ville : plan de la rue",
+    };
 
     [Fact]
     public void Only_a_few_results_are_held_at_a_time_and_each_is_sent_once_by_the_loading_thread()
@@ -141,6 +156,75 @@ public class VilleChargementTests
         Assert.True(SpinWait.SpinUntil(() => !queue.IsWorking, Limit));
     }
 
+    /// <summary>Tant que le rendu travaille, les calculs lui laissent les cœurs. Quand il ne fait plus que les attendre, ils reprennent son rang.</summary>
+    [Fact]
+    public void The_last_calculations_stop_giving_way_once_everything_waits_for_them()
+    {
+        using var queue = new VilleLoadQueue(1);
+        var hurried = false;
+        queue.Add(_ =>
+        {
+            hurried = SpinWait.SpinUntil(() => Thread.CurrentThread.Priority == ThreadPriority.Normal, Limit);
+            return () => { };
+        });
+
+        queue.Send(all: true);
+
+        Assert.True(hurried);
+        Assert.Throws<ObjectDisposedException>(() => queue.Add(_ => () => { }));
+    }
+
+    /// <summary>
+    /// Des fils à un rang réduit ne vont qu'avec un programme qui passe devant les autres : sinon, sur un PC occupé, le ramasse-miettes les attend des
+    /// secondes. Le rang n'est touché que s'il est celui de tout le monde, et il revient.
+    /// </summary>
+    [Fact]
+    public void The_program_goes_one_step_ahead_for_a_loading_then_comes_back()
+    {
+        var rank = ProcessPriorityClass.Normal;
+        using (VilleLoadRank.Raise(() => rank, value => rank = value))
+        {
+            Assert.Equal(ProcessPriorityClass.AboveNormal, rank);
+        }
+
+        Assert.Equal(ProcessPriorityClass.Normal, rank);
+        Assert.Null(VilleLoadRank.Raise(() => rank, _ => throw new Win32Exception(5)));
+        foreach (var chosen in new[] { ProcessPriorityClass.Idle, ProcessPriorityClass.BelowNormal, ProcessPriorityClass.AboveNormal, ProcessPriorityClass.High })
+        {
+            Assert.Null(VilleLoadRank.Raise(() => chosen, _ => Assert.Fail("un rang choisi par quelqu'un ne change pas")));
+        }
+
+        // Et c'est bien ce que fait une ville ordinaire, sur le vrai rang du programme.
+        using var scene = new VilleScene();
+        Assert.Equal((Func<IDisposable?>)VilleLoadRank.Raise, scene.GoAhead);
+        using var program = Process.GetCurrentProcess();
+        var before = program.PriorityClass;
+        scene.GoAhead()?.Dispose();
+        program.Refresh();
+        Assert.Equal(before, program.PriorityClass);
+    }
+
+    /// <summary>L'eau se prépare pendant le chargement, mais n'avance qu'après : le bilan du processeur ne compte que la mesure.</summary>
+    [Fact]
+    public void The_water_is_ready_when_the_loading_ends_and_takes_no_step_before()
+    {
+        using var loaded = new ManualResetEventSlim();
+        using var prepared = new ManualResetEventSlim();
+        var work = new CountedWorkload(prepared);
+        using var thread = new VilleCpuThread(new VilleScene.HeldWorkload(work, loaded), workers: 2);
+        thread.SetInput(0.0, Vector3.Zero);
+        thread.Start();
+
+        Assert.True(prepared.Wait(Limit));
+        Thread.Sleep(60);
+        Assert.Equal(0, work.Steps);
+
+        loaded.Set();
+        thread.AcquireAfterJump(0.0);
+        Assert.NotEqual(0, work.Steps);
+        Assert.Null(thread.Stop().Failure);
+    }
+
     /// <summary>Plus de calculs que de fils, chacun attendant ses propres boucles : aucun ne doit attendre un fil qui attend lui-même.</summary>
     [Fact]
     public async Task Calculations_that_all_wait_for_their_loops_do_not_block_each_other()
@@ -175,13 +259,7 @@ public class VilleChargementTests
         bank.Send(all: true);
 
         Assert.Equal(6, device.Textures.Count);
-        foreach (var texture in device.Textures)
-        {
-            var expected = Enumerable.Range(0, texture.Desc.Slices).SelectMany(slice => Enumerable.Range(0, texture.Desc.MipLevels)
-                .Select(mip => (slice, mip, texture.Desc.MipWidth(mip) * texture.Desc.MipHeight(mip) * 4, texture.Desc.MipWidth(mip) * 4)));
-            Assert.Equal(expected, texture.Uploads.Order());
-        }
-
+        AssertWhole(device);
         Assert.Equal([Environment.CurrentManagedThreadId], device.Threads.Distinct());
         bank.Dispose();
         Assert.All(device.Textures, texture => Assert.Equal(0, texture.Disposed));
@@ -190,26 +268,135 @@ public class VilleChargementTests
     }
 
     /// <summary>
-    /// La carte refuse un tampon au milieu du chargement : l'erreur sort telle quelle, et la scène se libère sans attendre dix secondes le fil du
-    /// processeur, qui se préparait à côté.
+    /// Les calculs finissent dans le désordre : chacun remplit quand même sa texture à lui, à son étage, et chaque texture va au registre où les
+    /// shaders la lisent. Une photo se reconnaît à ses seize taches de couleur, tirées ici de son fichier sans passer par le chargement.
     /// </summary>
-    [Theory]
-    [InlineData(1)]
-    [InlineData(40)]
-    public void A_city_whose_loading_fails_gives_the_reason_and_leaves_nothing_running(int buffers)
+    [Fact]
+    public void Every_picture_fills_its_own_place_and_every_texture_its_own_register()
     {
         using var device = new FakeDevice();
+        var bank = VilleMaterialBank.Acquire(new VilleLoad(new SceneContext(device, new ShaderLibrary(), null!) { Light = true }, VilleLayout.Create(light: true), null!));
+        var commands = new FakeCommands();
+        bank.Bind(commands);
+        bank.Dispose();
+
+        Assert.Equal(Materials.OrderBy(texture => texture.Key), commands.Textures.Select(texture => KeyValuePair.Create(texture.Key, texture.Value.Desc.Name)).OrderBy(texture => texture.Key));
+        var loops = new ParallelOptions();
+        AssertComputed(2, (width, _) => VilleMaterialBake.Cracks(width, loops));
+        AssertComputed(3, (width, height) => VilleMaterialBake.Damage(width, height, loops));
+        AssertComputed(4, (width, _) => VilleMaterialBake.Concrete(width, loops));
+        AssertComputed(7, (width, height) => VilleMaterialBake.Street(width, height, loops));
+        AssertPhotos(5, scan => scan.ColorFile);
+        AssertPhotos(6, scan => scan.ShapeFile);
+
+        void AssertComputed(int slot, Func<int, int, byte[]> pixels)
+        {
+            var texture = commands.Textures[slot];
+            var levels = ImageAssets.MipChain(pixels(texture.Desc.Width, texture.Desc.Height), texture.Desc.Width, texture.Desc.Height, ImageRole.Data);
+            Assert.Equal(levels.Select((level, mip) => KeyValuePair.Create((0, mip), FakeTexture.Print(level.Pixels))), texture.Prints.OrderBy(print => print.Key));
+        }
+
+        void AssertPhotos(int slot, Func<VilleScan, string> file)
+        {
+            var texture = commands.Textures[slot];
+            var photos = VilleScans.All.AsParallel().AsOrdered().Select(scan => Patches(ImageFile.LoadRgba(SceneFiles.Open(file(scan))))).ToList();
+            var nearest = Enumerable.Range(0, photos.Count).Select(slice => photos.IndexOf(photos.MinBy(photo => Distance(photo, texture.Small[(slice, texture.Desc.MipLevels - 3)]))!));
+            Assert.Equal(Enumerable.Range(0, photos.Count), nearest);
+        }
+
+        // Quatre points de côté, trois couleurs chacun : la moyenne de seize carrés de l'image.
+        static float[] Patches((byte[] Pixels, int Width, int Height) image)
+        {
+            var sums = new float[48];
+            for (var y = 0; y < image.Height; y++)
+            {
+                for (var x = 0; x < image.Width; x++)
+                {
+                    var patch = ((y * 4 / image.Height) * 4) + (x * 4 / image.Width);
+                    for (var k = 0; k < 3; k++)
+                    {
+                        sums[(patch * 3) + k] += image.Pixels[(((y * image.Width) + x) * 4) + k];
+                    }
+                }
+            }
+
+            return Array.ConvertAll(sums, sum => sum * 16f / (image.Width * image.Height));
+        }
+
+        static float Distance(float[] photo, byte[] level) => Enumerable.Range(0, 48).Sum(i => MathF.Pow(photo[i] - level[((i / 3) * 4) + (i % 3)], 2f));
+    }
+
+    /// <summary>
+    /// Une ville entière : quand le chargement rend la main, tout est sur la carte, et rien n'est remis à la première image, qui est mesurée. Une fois
+    /// quittée, plus aucun fil ne la tient.
+    /// </summary>
+    [Fact]
+    public void A_loaded_city_lacks_nothing_and_leaves_nothing_running()
+    {
+        AssertLeft(Visit(_ => { }, (device, error) =>
+        {
+            Assert.Null(error);
+            AssertWhole(device);
+        }));
+    }
+
+    /// <summary>
+    /// La carte refuse un tampon au milieu du chargement, ou une texture à la banque des matières : l'erreur sort telle quelle, et la scène se libère
+    /// sans attendre dix secondes le fil du processeur, qui se préparait à côté.
+    /// </summary>
+    [Theory]
+    [InlineData(1, null)]
+    [InlineData(40, null)]
+    [InlineData(int.MaxValue, "Ville : photos, relief et usure")]
+    public void A_city_whose_loading_fails_gives_the_reason_and_leaves_nothing_running(int buffers, string? texture)
+    {
+        AssertLeft(Visit(
+            device => (device.BuffersLeft, device.Refused) = (buffers, texture),
+            (_, error) => Assert.Equal(FakeDevice.Refusal, Assert.IsType<InvalidOperationException>(error).Message)));
+    }
+
+    /// <summary>Charge une ville en mode léger, la montre, et la quitte. Rien de ce qu'elle a créé ne sort d'ici, sauf de quoi savoir si elle tient encore.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference Visit(Action<FakeDevice> prepare, Action<FakeDevice, Exception?> show)
+    {
+        var device = new FakeDevice();
         using var post = new PostProcess(device, new ShaderLibrary(), new RenderSize(64, 36));
-        var scene = new VilleScene();
-        device.BuffersLeft = buffers;
+        prepare(device);
+        var before = device.Ahead.Count;
+        var scene = new VilleScene { GoAhead = device.GoAhead };
+        var error = Record.Exception(() => scene.Load(new SceneContext(device, new ShaderLibrary(), post) { Light = true }));
+        show(device, error);
+        Assert.All(device.Ahead.Skip(before), Assert.True);
+        Assert.False(device.IsAhead, "le programme est resté devant les autres");
 
-        var error = Assert.Throws<InvalidOperationException>(() => scene.Load(new SceneContext(device, new ShaderLibrary(), post) { Light = true }));
-
-        Assert.Equal(FakeDevice.Refusal, error.Message);
         var watch = Stopwatch.StartNew();
         scene.Dispose();
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(9), $"libérée en {watch.Elapsed.TotalSeconds:0.0} s");
         Assert.Equal([Environment.CurrentManagedThreadId], device.Threads.Distinct());
+        return new WeakReference(device);
+    }
+
+    /// <summary>Un fil encore en route tiendrait la carte d'essai par ce qu'il calcule ou attend : elle ne s'en va qu'une fois tous partis.</summary>
+    private static void AssertLeft(WeakReference device) => Assert.True(
+        SpinWait.SpinUntil(
+            () =>
+            {
+                GC.Collect();
+                return !device.IsAlive;
+            },
+            Limit),
+        "la scène quittée tourne encore");
+
+    /// <summary>Chaque niveau de chaque étage des six textures des matières, une fois et une seule.</summary>
+    private static void AssertWhole(FakeDevice device)
+    {
+        foreach (var name in Materials.Values)
+        {
+            var texture = Assert.Single(device.Textures, texture => texture.Desc.Name == name);
+            var expected = Enumerable.Range(0, texture.Desc.Slices).SelectMany(slice => Enumerable.Range(0, texture.Desc.MipLevels)
+                .Select(mip => (slice, mip, texture.Desc.MipWidth(mip) * texture.Desc.MipHeight(mip) * 4, texture.Desc.MipWidth(mip) * 4)));
+            Assert.Equal(expected, texture.Uploads.Order());
+        }
     }
 
     [Fact]
@@ -227,6 +414,10 @@ public class VilleChargementTests
                 AssertSame(ImageAssets.MipChain(pixels, size, size, ImageRole.Color), VilleScans.Levels(pixels, size, size, isColor: true));
                 AssertSame(ImageAssets.MipChain(pixels, size, size, ImageRole.Data), VilleScans.Levels(pixels, size, size, isColor: false));
             }
+
+            // Une ville quittée arrête aussi ces boucles-là.
+            var left = new ParallelOptions { CancellationToken = new CancellationToken(canceled: true) };
+            Assert.Equal(size == 1, Record.Exception(() => ImageAssets.MipChain(noise, size, size, ImageRole.Data, left)) is not OperationCanceledException);
 
             // Mode léger : les niveaux les plus fins sont sautés.
             AssertSame(ImageAssets.MipChain(noise, size, size, ImageRole.Color).TakeLast(1), VilleScans.Levels(noise, size, 1, isColor: true));
@@ -331,17 +522,44 @@ public class VilleChargementTests
         }
     }
 
-    /// <summary>Une carte qui ne dessine rien : elle note les textures, leurs envois et les fils qui l'appellent, et refuse un tampon quand on le lui dit.</summary>
+    /// <summary>Un travail du processeur qui ne calcule rien : il compte ce qu'on lui demande après sa préparation.</summary>
+    private sealed class CountedWorkload(ManualResetEventSlim prepared) : IVilleCpuWorkload
+    {
+        private int _steps;
+
+        public int Steps => Volatile.Read(ref _steps);
+
+        public void Prepare(VilleCpuPool pool) => prepared.Set();
+
+        public void Reset(long tick, VilleCpuView view) => Interlocked.Increment(ref _steps);
+
+        public long Advance(long tick, VilleCpuView view) => Interlocked.Increment(ref _steps);
+
+        public long Publish(long tick, VilleCpuFrame output) => Interlocked.Increment(ref _steps);
+    }
+
+    /// <summary>
+    /// Une carte qui ne dessine rien : elle note les textures, leurs envois, les fils qui l'appellent et le rang du programme à ce moment-là, et refuse
+    /// un tampon ou une texture quand on le lui dit.
+    /// </summary>
     private sealed class FakeDevice : IGpuDevice
     {
-        public const string Refusal = "carte d'essai : tampon refusé";
+        public const string Refusal = "carte d'essai : refusé";
 
         public List<FakeTexture> Textures { get; } = [];
 
         public ConcurrentQueue<int> Threads { get; } = [];
 
+        /// <summary>À chaque appel, vrai si le programme passait devant les autres.</summary>
+        public ConcurrentQueue<bool> Ahead { get; } = [];
+
+        public bool IsAhead { get; private set; }
+
         /// <summary>Tampons encore acceptés.</summary>
         public int BuffersLeft { get; set; } = int.MaxValue;
+
+        /// <summary>Nom de la texture refusée.</summary>
+        public string? Refused { get; set; }
 
         public GpuApi Api => GpuApi.Direct3D12;
 
@@ -363,9 +581,21 @@ public class VilleChargementTests
 
         public IRayTracing? RayTracing => null;
 
+        /// <summary>Le rang du programme, tenu ici au lieu de Windows.</summary>
+        public IDisposable GoAhead()
+        {
+            IsAhead = true;
+            return new Back(this);
+        }
+
         public ITexture CreateTexture(TextureDesc desc)
         {
-            Threads.Enqueue(Environment.CurrentManagedThreadId);
+            Called();
+            if (desc.Name == Refused)
+            {
+                throw new InvalidOperationException(Refusal);
+            }
+
             var texture = new FakeTexture(desc);
             Textures.Add(texture);
             return texture;
@@ -373,15 +603,20 @@ public class VilleChargementTests
 
         public void UploadTexture(ITexture texture, int mip, ReadOnlySpan<byte> data, int rowPitch, int slice = 0)
         {
-            Threads.Enqueue(Environment.CurrentManagedThreadId);
+            Called();
             var target = (FakeTexture)texture;
             Assert.Equal(0, target.Disposed);
             target.Uploads.Add((slice, mip, data.Length, rowPitch));
+            target.Prints[(slice, mip)] = FakeTexture.Print(data);
+            if (data.Length <= 64)
+            {
+                target.Small[(slice, mip)] = data.ToArray();
+            }
         }
 
         public IBuffer CreateBuffer(BufferDesc desc, ReadOnlySpan<byte> initialData = default)
         {
-            Threads.Enqueue(Environment.CurrentManagedThreadId);
+            Called();
             return BuffersLeft-- > 0 ? new FakeBuffer(desc) : throw new InvalidOperationException(Refusal);
         }
 
@@ -406,6 +641,17 @@ public class VilleChargementTests
         public void Dispose()
         {
         }
+
+        private void Called()
+        {
+            Threads.Enqueue(Environment.CurrentManagedThreadId);
+            Ahead.Enqueue(IsAhead);
+        }
+
+        private sealed class Back(FakeDevice device) : IDisposable
+        {
+            public void Dispose() => device.IsAhead = false;
+        }
     }
 
     private sealed class FakeTexture(TextureDesc desc) : ITexture
@@ -414,9 +660,66 @@ public class VilleChargementTests
 
         public List<(int Slice, int Mip, int Bytes, int RowPitch)> Uploads { get; } = [];
 
+        /// <summary>Empreinte de ce que contient chaque niveau.</summary>
+        public Dictionary<(int Slice, int Mip), string> Prints { get; } = [];
+
+        /// <summary>Les niveaux de seize points ou moins, tels quels.</summary>
+        public Dictionary<(int Slice, int Mip), byte[]> Small { get; } = [];
+
         public int Disposed { get; private set; }
 
+        public static string Print(ReadOnlySpan<byte> pixels) => Convert.ToHexString(SHA256.HashData(pixels));
+
         public void Dispose() => Disposed++;
+    }
+
+    /// <summary>Une liste de commandes qui retient les textures posées, et rien d'autre.</summary>
+    private sealed class FakeCommands : ICommandList
+    {
+        public Dictionary<int, FakeTexture> Textures { get; } = [];
+
+        public void SetTexture(int slot, ITexture? texture, int mip = -1) => Textures.Add(slot, (FakeTexture)texture!);
+
+        public void SetRenderTargets(ReadOnlySpan<ITexture> colors, ITexture? depth, int mip = 0, int slice = 0) => throw new NotSupportedException();
+
+        public void SetViewport(float x, float y, float width, float height) => throw new NotSupportedException();
+
+        public void SetScissor(int left, int top, int right, int bottom) => throw new NotSupportedException();
+
+        public void Clear(ITexture target, ColorF color, int mip = 0, int slice = 0) => throw new NotSupportedException();
+
+        public void ClearDepth(ITexture depth, float value) => throw new NotSupportedException();
+
+        public void SetPipeline(IPipeline pipeline) => throw new NotSupportedException();
+
+        public void SetComputePipeline(IComputePipeline pipeline) => throw new NotSupportedException();
+
+        public void SetConstants<T>(int slot, in T data)
+            where T : unmanaged => throw new NotSupportedException();
+
+        public void SetBuffer(int slot, IBuffer? buffer) => throw new NotSupportedException();
+
+        public void SetStorageBuffer(int slot, IBuffer? buffer) => throw new NotSupportedException();
+
+        public void SetVertexBuffer(int slot, IBuffer? buffer, int stride) => throw new NotSupportedException();
+
+        public void SetTransientVertices<T>(int slot, ReadOnlySpan<T> vertices)
+            where T : unmanaged => throw new NotSupportedException();
+
+        public void SetIndexBuffer(IBuffer? buffer) => throw new NotSupportedException();
+
+        public void Draw(int vertexCount, int instanceCount = 1, int firstVertex = 0, int firstInstance = 0) => throw new NotSupportedException();
+
+        public void DrawIndexed(int indexCount, int instanceCount = 1, int firstIndex = 0, int baseVertex = 0, int firstInstance = 0) => throw new NotSupportedException();
+
+        public void Dispatch(int groupsX, int groupsY, int groupsZ) => throw new NotSupportedException();
+
+        public void UpdateBuffer<T>(IBuffer buffer, ReadOnlySpan<T> data, int offsetBytes = 0)
+            where T : unmanaged => throw new NotSupportedException();
+
+        public void CopyTexture(ITexture destination, ITexture source) => throw new NotSupportedException();
+
+        public void Flush() => throw new NotSupportedException();
     }
 
     private sealed class FakeBuffer(BufferDesc desc) : IBuffer

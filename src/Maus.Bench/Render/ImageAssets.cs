@@ -40,8 +40,8 @@ internal static class ImageAssets
         return texture;
     }
 
-    /// <summary>Niveaux de détail d'une image RVBA 8 bits, du plus fin au plus grossier (1 × 1).</summary>
-    internal static List<(byte[] Pixels, int Width, int Height)> MipChain(byte[] pixels, int width, int height, ImageRole role)
+    /// <summary>Niveaux de détail d'une image RVBA 8 bits, du plus fin au plus grossier (1 × 1). <paramref name="loops"/> : fils à employer, sinon ceux de tous.</summary>
+    internal static List<(byte[] Pixels, int Width, int Height)> MipChain(byte[] pixels, int width, int height, ImageRole role, ParallelOptions? loops = null)
     {
         var levels = new List<(byte[] Pixels, int Width, int Height)> { (pixels, width, height) };
         while (width > 1 || height > 1)
@@ -51,7 +51,7 @@ internal static class ImageAssets
             var source = pixels;
             var (sw, sh) = (width, height);
             var next = new byte[w * h * 4];
-            Parallel.For(0, h, y =>
+            Parallel.For(0, h, loops ?? new ParallelOptions(), y =>
             {
                 var y0 = Math.Min(y * 2, sh - 1);
                 var y1 = Math.Min((y * 2) + 1, sh - 1);

@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Numerics;
 using Maus.Bench.Gpu;
 using static Maus.Core.Localization.Texts;
@@ -40,9 +42,13 @@ internal sealed class VilleScene : BenchScene
     /// </summary>
     internal bool WaitForCpu { get; init; } = VilleDevelopment.IsCapture && !VilleDevelopment.IsRemoved("attente");
 
+    /// <summary>Fait passer le programme devant les autres, jusqu'à la libération de ce qu'il rend. Un essai met le sien : le rang de la série ne bouge pas.</summary>
+    internal Func<IDisposable?> GoAhead { get; init; } = VilleLoadRank.Raise;
+
     public override void Load(SceneContext context)
     {
         _captureTurn = VilleDevelopment.TakeCaptureTurn();
+        using var ahead = GoAhead();
         var layout = VilleLayout.Create(context.Light);
         _targets = new VilleTargets(context.Device, context.Size, context.Light);
         var load = new VilleLoad(context, layout, _targets);
@@ -186,7 +192,7 @@ internal sealed class VilleScene : BenchScene
     }
 
     /// <summary>Le travail du processeur, préparé pendant le chargement, puis retenu jusqu'à sa fin.</summary>
-    private sealed class HeldWorkload(IVilleCpuWorkload work, ManualResetEventSlim loaded) : IVilleCpuWorkload
+    internal sealed class HeldWorkload(IVilleCpuWorkload work, ManualResetEventSlim loaded) : IVilleCpuWorkload
     {
         public void Prepare(VilleCpuPool pool)
         {
@@ -199,6 +205,62 @@ internal sealed class VilleScene : BenchScene
         public long Advance(long tick, VilleCpuView view) => work.Advance(tick, view);
 
         public long Publish(long tick, VilleCpuFrame output) => work.Publish(tick, output);
+    }
+}
+
+/// <summary>
+/// Le programme un cran au-dessus des autres, le temps d'un chargement. Le ramasse-miettes arrête tous nos fils avant de travailler ; or ceux qui
+/// calculent à un rang réduit n'ont plus un seul cœur quand un autre programme les prend tous, et il attendait alors des secondes à chaque passage
+/// (quatre cœurs pris sur quatre : 135 s de chargement, contre 7 ainsi). Un cran plus haut, notre dernier rang vaut celui des autres programmes.
+/// </summary>
+internal sealed class VilleLoadRank : IDisposable
+{
+    private readonly Action<ProcessPriorityClass> _change;
+
+    private VilleLoadRank(Action<ProcessPriorityClass> change) => _change = change;
+
+    public static IDisposable? Raise() => Raise(
+        () =>
+        {
+            using var program = Process.GetCurrentProcess();
+            return program.PriorityClass;
+        },
+        rank =>
+        {
+            using var program = Process.GetCurrentProcess();
+            program.PriorityClass = rank;
+        });
+
+    /// <summary>Rien si le programme n'est pas au rang de tout le monde : quelqu'un l'a choisi, comme pour les captures, et il reste.</summary>
+    internal static IDisposable? Raise(Func<ProcessPriorityClass> read, Action<ProcessPriorityClass> change)
+    {
+        try
+        {
+            if (read() != ProcessPriorityClass.Normal)
+            {
+                return null;
+            }
+
+            change(ProcessPriorityClass.AboveNormal);
+            return new VilleLoadRank(change);
+        }
+        catch (Win32Exception)
+        {
+            // Refusé par Windows : le chargement se fait au rang de tout le monde.
+            return null;
+        }
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            _change(ProcessPriorityClass.Normal);
+        }
+        catch (Win32Exception)
+        {
+            // Le rang s'en ira avec le programme.
+        }
     }
 }
 
