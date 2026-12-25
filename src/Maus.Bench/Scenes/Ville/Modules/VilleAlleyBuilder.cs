@@ -179,6 +179,9 @@ internal sealed class VilleAlleyBuilder
         var placed = VilleInstance.Place(frame.At(u0, 0f, front), frame.Along, Vector3.UnitY, frame.Out, wall, trim, own);
         // De loin, on ne voit que le premier mètre des murs de l'entrée, entre deux immeubles : eux seuls restent.
         _kit.Add(_kit.Kind(face, face, group == 0 ? face : -1), _groups[group], placed);
+
+        // Un tableau de baie, un bout de mur : trop étroits pour une affiche.
+        placed.Trim.W = (recipe with { Posters = false }).Code(dirt);
         _kit.Add(_kit.Kind(returns, returns, group == 0 ? returns : -1, casts: true), _groups[group], placed);
     }
 
