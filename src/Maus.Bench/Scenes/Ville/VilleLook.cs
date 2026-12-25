@@ -27,7 +27,9 @@ internal static class VilleLook
 
         // Le grain vient de VilleLensFilm : il ne reste ici que le tramage qui casse les dégradés.
         Grain = 0.002f,
-        Aberration = 0.0028f,
+
+        // Franges de couleur au bord de l'image : moins d'un pixel dans les coins en 2560 x 1440. Plus, un fil d'eau fin se séparerait en trois.
+        Aberration = 0.0012f,
 
         // Étalonnage de nuit : la balance des blancs (VilleLensFilm) a déjà ramené le blanc chaud vers le neutre ; ici, aucun gain teinté
         // qui rendrait l'image sépia. Noirs francs, à peine froids : le rouge et le vert descendent un peu plus que le bleu.
