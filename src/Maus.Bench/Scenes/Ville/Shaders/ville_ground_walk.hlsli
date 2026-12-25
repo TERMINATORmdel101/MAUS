@@ -200,7 +200,7 @@ VilleMaterial MatSidewalk(float3 world, float warmth)
     {
         m.Albedo = lerp(m.Albedo, GroundMurk(m.Albedo, max(held, 0.0) + max(depth, 0.0)), flood);
         water = MatWaterNormal(p, world, grad, waterRoughness);
-        water = normalize(lerp(water, float3(0.0, 1.0, 0.0), 0.5 * pool));
+        water = normalize(lerp(water, float3(0.0, 1.0, 0.0), 0.2 * pool));
     }
 
     MatFlood(m, flood, water);

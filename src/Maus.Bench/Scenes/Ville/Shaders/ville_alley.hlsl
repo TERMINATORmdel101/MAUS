@@ -392,16 +392,42 @@ float AlleyDepth(float2 p, AlleySpot s)
     return clamp(depth, 0.0, AlleyDeepest);
 }
 
+// Les derniers mètres, devant la porte du bar, sur lesquels le trajet s'arrête : 1 à partir de 24,6 m, rien avant 23,4 m.
+float AlleyEnd(float2 p)
+{
+    return smoothstep(23.4, 24.6, p.x);
+}
+
 // Profondeur de la surface de l'eau sous le plan du sol : l'eau suit la pente vers le caniveau, reste où les dalles se sont affaissées et dans
-// les trous ; rien sur la rampe de l'entrée.
+// les trous ; rien sur la rampe de l'entrée. Un centimètre de plus devant la porte du bar.
 float AlleyLevel(float2 p)
 {
     float large = MatConcreteMap.SampleLevel(AnisoWrap, p / float2(11.0, 7.3) + 0.21, 2.0).a;
     float medium = MatConcreteMap.SampleLevel(AnisoWrap, p / 2.6 + 0.55, 2.0).a;
     float across = saturate(abs(p.y - AlleyMiddle) / AlleyHalf);
     float level = 0.0165 - (large - 0.5) * 0.05 - (medium - 0.5) * 0.018 + across * across * 0.006;
-    level = max(level, 0.0035);
+    level = max(level - 0.01 * AlleyEnd(p), 0.0035);
     return lerp(level, 0.034, smoothstep(10.2, 9.3, p.x)) + (1.0 - Weather.y) * 0.02;
+}
+
+// Le néon du bar, tel que sa lumière est posée (VilleAlley.Lights, la dernière) : distance au mur du fond, hauteur, intensité, tirage du
+// scintillement. Le hublot de la porte : distance au mur, hauteur, clarté.
+static const float4 AlleyBarLight = float4(1.0, 3.0, 9.0, 0.88);
+static const float3 AlleyPorthole = float3(0.16, 1.65, 0.25);
+
+// Ce que les rides de l'eau et le grain mouillé renvoient encore d'une lumière dont l'image est ailleurs : la part des facettes penchées juste
+// comme il faut, calculée d'un coup d'après la pente qu'il leur manque. Rien n'est tiré au sort, rien ne scintille. slope : pente du sol.
+float3 AlleyGlint(float3 world, float3 view, float2 slope, float3 lamp, float3 color)
+{
+    const float spread = 0.07;
+    float3 l = lamp - world;
+    float d2 = dot(l, l);
+    float3 h = normalize(l * rsqrt(d2) + view);
+    float2 need = h.xz / max(h.y, 0.1) - slope;
+    float facet = exp(-dot(need, need) / (2.0 * spread * spread)) / (6.28318 * spread * spread);
+    float clear = 1.0 - saturate(dot(view, h));
+    float mirror = 0.02 + 0.98 * clear * clear * clear * clear * clear;
+    return color * (facet * mirror / (4.0 * max(view.y, 0.1) * (d2 + 1.0)));
 }
 
 VilleMaterial AlleyGround(float3 world, float3 n, out float flood)
@@ -625,6 +651,8 @@ VilleMaterial AlleyGround(float3 world, float3 n, out float flood)
             ripple = MatFlowSlope(p.yx, Time, 0.32, toGrate > 0.0 ? 1.0 : -1.0).yx * running * 0.3 * saturate(1.5 - s.Pixel / 0.014);
         }
 
+        // Au bout, l'eau qui dort est bercée comme celle de la rue.
+        ripple += RippleSlopeAniso(p, grad.xy, grad.zw) * (3.0 * AlleyEnd(p) * (1.0 - running));
         surface3 = normalize(float3(-ripple.x, 1.0, -ripple.y));
         float agitation = hidden + saturate(length(ripple) * 2.0) * 0.3;
         surfaceRoughness = 0.035 + Weather.x * (0.01 + 0.045 * saturate(agitation) + 0.05 * hidden) + saturate((length(CameraPos - world) - 8.0) / 60.0) * 0.04;
@@ -634,6 +662,20 @@ VilleMaterial AlleyGround(float3 world, float3 n, out float flood)
     m.Albedo = lerp(m.Albedo, m.Albedo * 0.3 + float3(0.012, 0.0105, 0.008), flood * saturate(water / 0.025));
     MatFlood(m, flood, surface3);
     m.Roughness = lerp(m.Roughness, surfaceRoughness, flood);
+
+    // Près de la porte, l'image du néon passe sous le bord du cadre : le sol en garde la traînée, avec celle du hublot, jusqu'à l'arrêt.
+    float near = smoothstep(14.5, 18.0, CameraPos.x);
+    [branch]
+    if (near > 0.0)
+    {
+        float3 view = normalize(CameraPos - world);
+        float2 seen = m.Normal.xz / max(m.Normal.y, 0.1) * 2.0;
+        float3 bar = lerp(NeonColor(0), 1.0, 0.15) * (AlleyBarLight.z * Flicker(AlleyBarLight.w));
+        float3 glint = AlleyGlint(world, view, seen, float3(Module0.w - AlleyBarLight.x, AlleyBarLight.y, AlleyMiddle), bar);
+        glint += AlleyGlint(world, view, seen, float3(Module0.w - AlleyPorthole.x, AlleyPorthole.y, AlleyMiddle), float3(1.0, 0.62, 0.3) * AlleyPorthole.z);
+        m.Emissive += glint * (0.35 * near * m.Wet);
+    }
+
     return m;
 }
 

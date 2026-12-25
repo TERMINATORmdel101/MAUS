@@ -302,10 +302,12 @@ float3 LampScatter(float3 origin, float3 direction, float span, float sigma, flo
             continue;
         }
 
-        // Rayon trop loin de la lampe : rien à calculer.
+        // Rayon trop loin de la lampe : rien à calculer. Un lampadaire éclaire par toute sa vasque, large de trente centimètres : un point ferait
+        // un pic, comme une seconde ampoule sous la première.
         float reach = lamp.ColorRange.w;
         float along = dot(c - origin, direction);
-        float h = max(distance(origin + direction * along, c), 0.02);
+        float h = distance(origin + direction * along, c);
+        h = kind == 0.0 ? sqrt(h * h + 0.15 * 0.15) : max(h, 0.02);
         if (h > reach)
         {
             continue;
@@ -576,13 +578,22 @@ static const float SteamRelief = 0.9;
 // caméra traverse un panache vers t = 37 : ce sont ses volutes, un peu plus loin, qui se voient.
 static const float2 SteamClear = float2(0.3, 1.7);
 
+// Vapeur d'une plaque, vue de près : distances à l'objectif (m) où sa matière de près remplace celle de loin, volutes par mètre, et dérive
+// dans le vent (m/s).
+static const float2 SteamNear = float2(2.0, 6.0);
+static const float SteamNearScale = 3.0;
+static const float SteamNearDrift = 0.7;
+
+// Lumière de cette vapeur-là : part de celle des lampadaires, qui la blanchirait, et enseignes plus loin dans l'axe du regard (distance où
+// elles sont cherchées, en mètres, et force).
+static const float SteamNearLamp = 0.65;
+static const float SteamAhead = 14.0;
+static const float SteamAheadScale = 3.0;
+
 // Lectures de la densité le long d'un rayon : leur écart (m) et leur nombre au plus ; sondages qui bornent d'abord le panache dans sa boîte.
 static const float SteamStep = 0.14;
 static const float SteamReads = 16.0;
 static const uint SteamProbes = 10;
-
-// Valeur du bruit, au-dessus du seuil de la matière, où commencent les feuillets de la vapeur vue de près.
-static const float SteamFoldFrom = 0.22;
 
 // Part du regard arrêtée par la vapeur à partir de laquelle l'historique de l'air suit son mouvement.
 static const float SteamFollow = 0.04;
@@ -626,8 +637,8 @@ float2 TileBend(float2 q)
 // Au ras d'une plaque, la vapeur ne fuit que par le joint, en filets, et l'eau y est encore un gaz : on ne la voit presque pas. Elle se
 // condense en montant, ses filets se rejoignent, puis elle s'use par ses trous et se déchire avant de disparaître : jamais un bloc posé au
 // sol, ni une colonne aux bords droits. La matière est un bruit attaché à la vapeur (place autour du milieu, instant de sortie) : elle
-// monte, tourne, s'étire et se défait avec elle. Des bouffées font varier le débit. close : 1 contre l'objectif, 0 à quelques mètres ; de
-// près, les volutes sont plus tranchées et les trous plus francs. Tout ne dépend que du temps de la scène.
+// monte, tourne, s'étire et se défait avec elle. Des bouffées font varier le débit. close : 1 contre l'objectif, 0 à quelques mètres
+// (SteamClose). Tout ne dépend que du temps de la scène.
 float2 PlumeSteam(Plume plume, float3 p, float close)
 {
     float dy = p.y - plume.Source.y;
@@ -657,40 +668,61 @@ float2 PlumeSteam(Plume plume, float3 p, float close)
     float ring = (length(at) - 0.92 * (1.0 - open)) / lerp(0.2, 0.75, open);
     float inside = exp(-0.5 * ring * ring);
 
-    // Il y a de la matière là où le bruit dépasse ce seuil.
-    float high = saturate(h / 3.0);
-    float bare = lerp(0.61, 0.32, inside) + 0.07 * (1.0 - open) + 0.1 * smoothstep(0.45, 1.0, worn) - 0.09 * high + 0.08 * close;
-
-    // Dans la vapeur d'une plaque, le regard traverse tant de volutes qu'elles se moyennent en un voile égal. De près, une octave bien plus
-    // large y ouvre donc de grands trous qui laissent voir la rue. Son décalage est choisi pour les instants où la caméra y passe (t = 35,5
-    // à 37,5).
-    float3 q = float3(at.x * 2.2 + seed * 31.0, born * 2.8 + seed * 7.0, at.y * 2.2);
+    // Il y a de la matière là où le bruit dépasse ce seuil. inmost : part de la matière de près, sur une plaque ; ailleurs, les volutes sont
+    // seulement plus tranchées de près.
     float inmost = close * plume.Wind.w;
-    float n = -bare;
+    float sharp = close - inmost;
+    float high = saturate(h / 3.0);
+    float bare = lerp(0.61, 0.32, inside) + 0.07 * (1.0 - open) + 0.1 * smoothstep(0.45, 1.0, worn) - 0.09 * high + 0.08 * sharp;
+    float body = 0.0;
+    float relief = 0.0;
+    [branch]
+    if (inmost < 1.0)
+    {
+        // Trois octaves, qui ne montent pas à la même vitesse : la vapeur bouillonne. Les fines comptent plus de près ; inutile de les lire
+        // là où, même au plus fort, elles ne passeraient pas le seuil. Celle d'une plaque, grande et vue en pleine rue, a des bords plus fondus.
+        float2 edge = float2(-0.1 * plume.Wind.w, 0.38 + 0.14 * high - 0.12 * sharp + 0.14 * plume.Wind.w);
+        float3 q = float3(at.x * 2.2 + seed * 31.0, born * 2.8 + seed * 7.0, at.y * 2.2);
+        float wide = TileNoise(q);
+        float n = wide * (0.53 - 0.11 * sharp) - bare;
+        [branch]
+        if (n + 0.47 + 0.11 * sharp > edge.x)
+        {
+            n += TileNoise(q * float3(2.3, 2.1, 2.3) + float3(5.3, 1.7 + age * 0.5, seed * 19.0)) * (0.31 + 0.02 * sharp)
+               + TileNoise(q * float3(5.1, 4.7, 5.1) + float3(1.9, 6.2 - age * 0.9, 3.7)) * (0.16 + 0.09 * sharp);
+            body = smoothstep(edge.x, edge.y, n) * (1.0 - inmost);
+
+            // Relief : la même volute, lue un peu plus loin vers la lumière. Plus mince de ce côté : c'est un bord, il est clair ; plus
+            // épaisse : un creux, il est à l'ombre.
+            const float reach = 0.35;
+            float2 side = float2(plume.Key.x * c - plume.Key.z * s, plume.Key.x * s + plume.Key.z * c) * reach;
+            relief = (wide - TileNoise(q + float3(side.x * 2.2, -plume.Key.y * reach * radius / plume.Look.y * 2.8, side.y * 2.2))) * (1.0 - inmost);
+        }
+    }
+
+    // De près, le regard prend en long cette colonne couchée par le vent : un bruit attaché à elle y ferait des rayures. Sa matière est alors
+    // un bruit aussi fin dans tous les sens, que le vent emporte d'un bloc : de larges volutes fondues, repliées par endroits, et des trous
+    // qui laissent voir la rue. Son décalage est choisi pour les instants où la caméra y passe (t = 36 à 37,5).
     [branch]
     if (inmost > 0.0)
     {
-        n += 1.6 * inmost * (TileNoise(q * 0.45 + float3(1.4, 20.6, 18.6)) - 0.5);
+        float3 q = (p - plume.Source.xyz - float3(SteamNearDrift, plume.Look.y, 0.0) * Time) * SteamNearScale + float3(seed * 3.0, 9.2, 11.0);
+        q.xz += TileBend(q.xy * 0.45 + q.z * 0.3) * 1.4;
+        float wide = TileNoise(q + float3(5.3, 1.7, 2.9));
+        float n = 0.8 * TileNoise(q * 0.7 + float3(1.4, 20.6, 18.6)) + 0.6 * wide - lerp(1.125, 0.675, inside);
+        [branch]
+        if (n + 0.35 > 0.0)
+        {
+            float2 fine = float2(TileNoise(q * 2.3 + float3(1.9, 6.2, 3.7)), TileNoise(q * 5.1 + float3(8.9, 2.2, 0.7)));
+            float fold = sin((wide * 0.55 + fine.x * 0.3 + fine.y * 0.15) * (PI / 0.35));
+            fold *= fold;
+            // Elle s'éclaircit bien avant la limite du panache, qui se verrait de si près comme une coupe droite.
+            float core = inmost * (1.0 - smoothstep(0.7, 2.1, r2));
+            body += smoothstep(0.0, 0.55, n + 0.25 * fine.x + 0.1 * fine.y) * (1.0 + 2.0 * fold * fold) * core;
+            relief += (wide - TileNoise(q + float3(5.3, 1.7, 2.9) + plume.Key.xyz * 0.5)) * inmost;
+        }
     }
 
-    // Trois octaves, qui ne montent pas à la même vitesse : la vapeur bouillonne. Les fines comptent plus de près ; inutile de les lire là
-    // où, même au plus fort, elles ne passeraient pas le seuil.
-    float wide = TileNoise(q);
-    n += wide * (0.53 - 0.11 * close);
-    if (n + 0.47 + 0.11 * close <= (inmost < 1.0 ? 0.0 : SteamFoldFrom))
-    {
-        return float2(0.0, 1.0);
-    }
-
-    n += TileNoise(q * float3(2.3, 2.1, 2.3) + float3(5.3, 1.7 + age * 0.5, seed * 19.0)) * (0.31 + 0.02 * close)
-       + TileNoise(q * float3(5.1, 4.7, 5.1) + float3(1.9, 6.2 - age * 0.9, 3.7)) * (0.16 + 0.09 * close);
-
-    // De près, la matière se range aussi en feuillets, à des valeurs régulières du bruit : là où un feuillet se plie, le regard le suit, et
-    // la volute se dessine.
-    float over = n - SteamFoldFrom * inmost;
-    float fold = sin(over * (PI / 0.22));
-    fold *= fold;
-    float body = lerp(smoothstep(0.0, 0.38 + 0.14 * high - 0.12 * close, n), smoothstep(0.0, 0.12, over) * (0.1 + 2.6 * fold * fold), inmost);
     body *= 1.0 - smoothstep(1.6, 2.25, r2);
     if (body <= 0.0)
     {
@@ -702,14 +734,7 @@ float2 PlumeSteam(Plume plume, float3 p, float close)
     float cold = h / plume.Wind.z;
     float seen = 1.0 - exp(-cold * sqrt(cold));
     float fade = exp(-h / plume.Look.z) * saturate((1.0 - worn) / 0.3);
-
-    // Relief : la même volute, lue un peu plus loin vers la lumière. Plus mince de ce côté : c'est un bord, il est clair ; plus épaisse :
-    // un creux, il est à l'ombre.
-    const float reach = 0.35;
-    float2 side = float2(plume.Key.x * c - plume.Key.z * s, plume.Key.x * s + plume.Key.z * c) * reach;
-    float toward = TileNoise(q + float3(side.x * 2.2, -plume.Key.y * reach * radius / plume.Look.y * 2.8, side.y * 2.2));
-    float relief = clamp(1.0 + SteamRelief * plume.Key.w * (wide - toward), 0.4, 1.8);
-    return float2(plume.Look.x * SteamDensity * thin * seen * fade * body * puff, relief);
+    return float2(plume.Look.x * SteamDensity * thin * seen * fade * body * puff, clamp(1.0 + SteamRelief * plume.Key.w * relief, 0.4, 1.8));
 }
 
 // Diffusion par la vapeur : plus dense que la brume, elle renvoie la lumière plus également (diffusions multiples), avec un pic avant.
@@ -760,6 +785,42 @@ float3 SteamLight(float3 p, float3 direction, float sigma, uint most)
     }
 
     return sum + lit * SteamLightScale;
+}
+
+// Part de la matière de près à cette distance de l'objectif.
+float SteamClose(float t)
+{
+    return 1.0 - smoothstep(SteamNear.x, SteamNear.y, t);
+}
+
+// Couleur des enseignes que la caméra voit à travers la vapeur où elle marche. Trop loin pour l'éclairer comme les autres sources
+// (SteamLight), elles s'y étalent en lueur autour d'elles : la vapeur renvoie surtout vers l'avant. Lues dans la zone du sol plus loin dans
+// l'axe du regard ; chacune s'éteint à sa portée de ce point, sans marche d'une zone à l'autre. Leur part blanche compte peu.
+float3 SteamSigns(float3 p, float3 direction, uint most)
+{
+    float3 ahead = p + float3(direction.x, 0.0, direction.z) * SteamAhead;
+    uint2 cell = LightCellAt(ahead);
+    uint count = LightInfo.x < 0.5 ? 0u : min(cell.y, most);
+    float3 sum = 0.0;
+    [loop]
+    for (uint i = 0; i < count; i++)
+    {
+        VilleLight light = Lights[CellLights[cell.x + i]];
+        if (abs(light.Kind.x - 1.0) > 0.5)
+        {
+            continue;
+        }
+
+        float3 to = light.PositionRadius.xyz - p;
+        float d2 = dot(to, to);
+        float gap = distance(light.PositionRadius.xz, ahead.xz) / light.PositionRadius.w;
+        float window = saturate(1.0 - gap * gap);
+        float flicker = light.Color.w >= 0.0 ? VilleSignFlicker((uint)light.Color.w, Time) : 1.0;
+        float3 tint = light.Color.rgb - 0.8 * min(light.Color.r, min(light.Color.g, light.Color.b));
+        sum += tint * (window * window * flicker * HenyeyGreenstein(dot(to, direction) * rsqrt(d2), 0.7) / (d2 + 20.0));
+    }
+
+    return sum * SteamAheadScale;
 }
 
 // Panaches que le rayon traverse, dans l'ordre de la distance : boîte de chacun coupée à [0, span]. Rangés par une suite fixe
@@ -846,7 +907,8 @@ bool PlumeReach(Plume plume, float3 origin, float3 direction, inout float a, ino
 }
 
 // Mouvement à l'écran de la vapeur en p depuis l'image précédente : elle monte, dérive, tourne et s'ouvre pendant que la caméra avance.
-float2 PlumeMotion(Plume plume, float3 p)
+// inmost : part de la matière de près (PlumeSteam), que le vent emporte d'un bloc.
+float2 PlumeMotion(Plume plume, float3 p, float inmost)
 {
     float past = plume.Low.w;
     float h = max(p.y - plume.Source.y, 0.0);
@@ -860,6 +922,7 @@ float2 PlumeMotion(Plume plume, float3 p)
     float c;
     sincos(PlumeTurn(h) - PlumeTurn(lower), s, c);
     from.xz += float2(off.x * c - off.z * s, off.x * s + off.z * c) * (narrower / radius);
+    from = lerp(from, p - float3(SteamNearDrift, plume.Look.y, 0.0) * past, inmost);
     float4 here = mul(float4(p, 1.0), ViewProjNoJitter);
     float4 before = mul(float4(from, 1.0), PrevViewProjNoJitter);
     return (here.xy / max(here.w, 0.05) - before.xy / max(before.w, 0.05)) * float2(0.5, -0.5);
@@ -896,7 +959,7 @@ void SteamBlock(uint index, float3 origin, float3 direction, float a, float b, f
         {
             float part = min(reads - j, 1.0);
             float t = a + dt * (j + part * frac(jitter + j * 0.618034));
-            float2 steam = PlumeSteam(plume, origin + direction * t, 1.0 - smoothstep(2.0, 6.0, t));
+            float2 steam = PlumeSteam(plume, origin + direction * t, SteamClose(t));
             float keep = exp(-steam.x * smoothstep(SteamClear.x, SteamClear.y, t) * dt * part);
             float seen = through * (1.0 - keep);
             weight += seen;
@@ -909,8 +972,16 @@ void SteamBlock(uint index, float3 origin, float3 direction, float a, float b, f
         if (weight > 1e-3)
         {
             float3 p = origin + direction * (middle / weight);
-            scatter += transmittance * lit * SteamLight(p, direction, sigma, min(most, SteamLights));
-            steamSeen += transmittance * weight * float3(PlumeMotion(plume, p), 1.0);
+            float inmost = SteamClose(middle / weight) * plume.Wind.w;
+            float3 light = SteamLight(p, direction, sigma, min(most, SteamLights));
+            [branch]
+            if (inmost > 0.0)
+            {
+                light = lerp(light, light * SteamNearLamp + SteamSigns(p, direction, most), inmost);
+            }
+
+            scatter += transmittance * lit * light;
+            steamSeen += transmittance * weight * float3(PlumeMotion(plume, p, inmost), 1.0);
         }
     }
 
