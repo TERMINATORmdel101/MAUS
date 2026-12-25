@@ -589,7 +589,7 @@ internal static class VilleAlleyMeshes
         if (!near)
         {
             b.Box(new(-half, -half, 0f), new(half, half, d), VilleMat.Trim, BoxOmit.Back);
-            b.Disc(new(0f, 0f, d + 0.002f), Vector3.UnitZ, r, 12, VilleMat.Void);
+            b.Disc(new(0f, 0f, d + 0.025f), Vector3.UnitZ, r, 12, VilleMat.Void);
             return;
         }
 
@@ -646,7 +646,7 @@ internal static class VilleAlleyMeshes
         if (!near)
         {
             b.Box(new(-hw, 0f, gap), new(hw, h, front), VilleMat.Trim, BoxOmit.Back);
-            b.Disc(new(-hw * 0.2f, h * 0.5f, front + 0.003f), Vector3.UnitZ, h * 0.4f, 10, VilleMat.Void);
+            b.Disc(new(-hw * 0.2f, h * 0.5f, front + 0.025f), Vector3.UnitZ, h * 0.4f, 10, VilleMat.Void);
             foreach (var x in new[] { -hw * 0.72f, hw * 0.72f })
             {
                 b.Box(new(x - 0.015f, -0.03f, 0f), new(x + 0.015f, 0f, front), VilleMat.Iron, BoxOmit.Back);

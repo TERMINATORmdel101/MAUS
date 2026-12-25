@@ -935,11 +935,12 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
                 previous = next;
             }
 
-            // Lanterne : capot en pente, vasque plate dessous.
+            // Lanterne : capot en pente, vasque plate dessous ; de loin plus basse, sinon capot et vasque passent l'un devant l'autre.
+            var glass = near ? 6.195f : 6.17f;
             b.Box(new Vector3(1.04f, 6.2f, -0.19f), new Vector3(1.78f, 6.3f, 0.19f), VilleMat.Trim);
             b.Quad(new Vector3(1.04f, 6.3f, 0.19f), new Vector3(1.78f, 6.3f, 0.19f), new Vector3(1.7f, 6.37f, 0f), new Vector3(1.1f, 6.38f, 0f), Vector3.Normalize(new Vector3(0f, 1f, 0.9f)), VilleMat.Trim);
             b.Quad(new Vector3(1.78f, 6.3f, -0.19f), new Vector3(1.04f, 6.3f, -0.19f), new Vector3(1.1f, 6.38f, 0f), new Vector3(1.7f, 6.37f, 0f), Vector3.Normalize(new Vector3(0f, 1f, -0.9f)), VilleMat.Trim);
-            b.Quad(new Vector3(1.1f, 6.195f, -0.14f), new Vector3(1.72f, 6.195f, -0.14f), new Vector3(1.72f, 6.195f, 0.14f), new Vector3(1.1f, 6.195f, 0.14f), -Vector3.UnitY, VilleMat.Emissive);
+            b.Quad(new Vector3(1.1f, glass, -0.14f), new Vector3(1.72f, glass, -0.14f), new Vector3(1.72f, glass, 0.14f), new Vector3(1.1f, glass, 0.14f), -Vector3.UnitY, VilleMat.Emissive);
         }
 
         // Plaque d'égout de 78 cm avec son cadre, à fleur de la chaussée : un disque plat, haut de deux millimètres et demi. Cadre, joint et plots

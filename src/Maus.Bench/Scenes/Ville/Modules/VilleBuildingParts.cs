@@ -559,10 +559,12 @@ internal sealed class VilleBuildingParts
         b.Tube(new(hw + 0.015f, 0.2f, 0.08f), new(hw + 0.015f, 0.2f, 0f), 0.009f, 0.009f, 5, VilleMat.Galvanized);
     }
 
+    // Vu de cinquante mètres et plus : à deux millimètres de la caisse, le noir du ventilateur et sa tôle passaient l'un devant l'autre.
     private static void AirUnitMid(VilleMeshBuilder b)
     {
+        const float hole = 0.33f;
         b.Box(new(-0.41f, 0f, 0f), new(0.41f, 0.58f, 0.3f), VilleMat.Trim, BoxOmit.Back);
-        b.Quad(new(-0.32f, 0.06f, 0.302f), new(0.15f, 0.06f, 0.302f), new(0.15f, 0.52f, 0.302f), new(-0.32f, 0.52f, 0.302f), Vector3.UnitZ, VilleMat.Void);
+        b.Quad(new(-0.32f, 0.06f, hole), new(0.15f, 0.06f, hole), new(0.15f, 0.52f, hole), new(-0.32f, 0.52f, hole), Vector3.UnitZ, VilleMat.Void);
     }
 
     // Store sur bras : largeur 1, descente 1, avancée 1 ; l'instance règle tout. Coordonnées x de 0 à 1 le long du store, y du mur au lambrequin
@@ -770,7 +772,7 @@ internal sealed class VilleBuildingParts
     {
         b.Tube(Vector3.Zero, new(0f, 0.75f, 0f), 0.22f, 0.22f, sides, VilleMat.Galvanized);
         b.Tube(new(0f, 0.8f, 0f), new(0f, 1.02f, 0f), 0.38f, 0.1f, sides, VilleMat.Galvanized, caps: true);
-        b.Disc(new(0f, 0.8f, 0f), -Vector3.UnitY, 0.38f, sides, VilleMat.Void);
+        b.Disc(new(0f, 0.785f, 0f), -Vector3.UnitY, 0.38f, sides, VilleMat.Void);
     }
 
     private static void ChimneyMesh(VilleMeshBuilder b, bool near)
@@ -824,7 +826,7 @@ internal sealed class VilleBuildingParts
         b.Box(new(-hw - 0.06f, top, -0.07f), new(hw + 0.06f, top + 0.12f, 0.07f), VilleMat.Iron);
         foreach (var x in new[] { -3f, 0f, 3f })
         {
-            b.Box(new(x - 0.07f, 0f, -0.07f), new(x + 0.07f, top, 0f), VilleMat.Iron);
+            b.Box(new(x - 0.07f, 0f, -0.07f), new(x + 0.07f, top - 0.05f, 0f), VilleMat.Iron);
             b.Bar(new(x, 0f, -1.4f), new(x, top - 0.8f, -0.05f), 0.04f, VilleMat.Iron);
         }
 

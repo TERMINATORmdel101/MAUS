@@ -80,6 +80,9 @@ KitPixel KitVS(KitVertex v)
     KitPixel o;
     o.World = KitWorld(v);
     o.Position = mul(float4(o.World, 1.0), ViewProj);
+    // La profondeur se tire de la distance (w) : sommées chacune de leur côté, les deux s'arrondissent différemment, et deux faces à quelques
+    // millimètres l'une de l'autre se croisent dès vingt mètres.
+    o.Position.z = Proj._43 - Proj._33 * o.Position.w;
     float3 x = v.AxisX.xyz / max(dot(v.AxisX.xyz, v.AxisX.xyz), 1e-6);
     float3 y = v.AxisY.xyz / max(dot(v.AxisY.xyz, v.AxisY.xyz), 1e-6);
     float3 z = v.AxisZ.xyz / max(dot(v.AxisZ.xyz, v.AxisZ.xyz), 1e-6);

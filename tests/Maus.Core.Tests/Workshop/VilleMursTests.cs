@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Text.RegularExpressions;
 using Maus.Bench.Gpu;
+using Maus.Bench.Render;
 using Maus.Bench.Scenes.Ville;
 using Vortice.D3DCompiler;
 
@@ -255,6 +256,46 @@ public class VilleMursTests
             static const uint Expected[{Count}] = {List(keys.Select(k => BitConverter.SingleToUInt32Bits(VilleBuildings.Hash01(k.Seed, k.A, k.B, k.Salt)) + "u"))};
             """;
         NoRed(Warp.Draw(ShaderLibrary.Resolve("ville_materials.hlsli", 0) + tables + DrawShader, Count, 2), Count);
+    }
+
+    [WarpFact]
+    public void The_depth_of_a_piece_is_exact_to_its_last_digits()
+    {
+        // Deux faces à un millimètre l'une de l'autre ne se séparent que si la profondeur de chacune est juste au dernier chiffre près.
+        const int Count = 64;
+        var random = new Random(1);
+        var pose = VilleCamera.At(60.0);
+        var proj = Matrix4x4.CreatePerspectiveFieldOfView(pose.FovYDegrees * MathF.PI / 180f, 16f / 9f, VilleCamera.NearPlane, VilleCamera.FarPlane);
+        proj.M31 = 0.0003f;
+        var constants = new FrameConstants { View = pose.ViewMatrix(), Proj = proj, ViewProj = pose.ViewMatrix() * proj };
+        var forward = Vector3.Normalize(pose.Target - pose.Position);
+        var cases = Enumerable.Range(0, Count).Select(i =>
+        {
+            var at = pose.Position + (forward * (3f + (25f * random.NextSingle()))) + new Vector3(random.NextSingle() - 0.5f, random.NextSingle(), random.NextSingle());
+            var (dx, dy, dz) = ((double)pose.Position.X - pose.Target.X, (double)pose.Position.Y - pose.Target.Y, (double)pose.Position.Z - pose.Target.Z);
+            var distance = -((((at.X - (double)pose.Position.X) * dx) + ((at.Y - (double)pose.Position.Y) * dy) + ((at.Z - (double)pose.Position.Z) * dz)) / Math.Sqrt((dx * dx) + (dy * dy) + (dz * dz)));
+            return (At: at, Depth: (float)((proj.M43 / distance) - proj.M33));
+        }).ToArray();
+        static string Bits(float value) => $"asfloat({BitConverter.SingleToUInt32Bits(value)}u)";
+        var source = ShaderLibrary.Resolve("ville_kit.hlsli", 0) + $$"""
+
+            static const float3 Points[{{Count}}] = {{List(cases.Select(c => $"float3({Bits(c.At.X)}, {Bits(c.At.Y)}, {Bits(c.At.Z)})"))}};
+            static const float Depths[{{Count}}] = {{List(cases.Select(c => Bits(c.Depth)))}};
+
+            float4 CheckPS(FullscreenOut input) : SV_Target
+            {
+                int i = (int)input.Position.x;
+                KitVertex v = (KitVertex)0;
+                v.Position = Points[i];
+                v.Normal = float3(0.0, 1.0, 0.0);
+                v.AxisX = float4(1.0, 0.0, 0.0, 0.0);
+                v.AxisY = float4(0.0, 1.0, 0.0, 0.0);
+                v.AxisZ = float4(0.0, 0.0, 1.0, 0.0);
+                float4 clip = KitVS(v).Position;
+                return float4(abs(clip.z / clip.w - Depths[i]) < 2.5e-7 ? 0.0 : 1.0, 0.0, 0.0, 1.0);
+            }
+            """;
+        NoRed(Warp.Draw(source, Count, 2, constants), Count);
     }
 
     [WarpFact]
