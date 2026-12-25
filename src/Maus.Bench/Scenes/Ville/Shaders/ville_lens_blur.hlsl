@@ -319,6 +319,8 @@ float4 StreetPrefilterPS(FullscreenOut input) : SV_Target
 {
     // Six pixels sur six, ligne par ligne : ce point couvre les quatre du milieu, sa couleur vient de seize, et chacun regarde ses voisins.
     float other[36];
+    float4 least = 1e6;
+    float4 most = -1e6;
     [unroll]
     for (int i = 0; i < 9; i++)
     {
@@ -329,24 +331,28 @@ float4 StreetPrefilterPS(FullscreenOut input) : SV_Target
         other[first + 1] = square.z;
         other[first + 6] = square.x;
         other[first + 7] = square.y;
+        least = min(least, square);
+        most = max(most, square);
     }
 
-    // Écart de chaque pixel avec ce point : 0 du même côté du contour, 1 de l'autre.
     float radius = max(max(other[14], other[15]), max(other[20], other[21]));
     float own = NearShare(radius.xxxx).x;
-    float most = 0.0;
-    [unroll]
-    for (int k = 0; k < 36; k++)
-    {
-        other[k] = abs(NearShare(other[k].xxxx).x - own);
-        most = max(most, other[k]);
-    }
-
+    float far = NearShare(min(min(least.x, least.y), min(least.z, least.w)).xxxx).x;
+    float near = NearShare(max(max(most.x, most.y), max(most.z, most.w)).xxxx).x;
     float4 whole = PrefilterPS(input);
     whole.a = own > 0.0 ? -radius : whole.a;
+
+    // Loin de tout contour, c'est-à-dire presque partout, rien d'autre à faire.
     [branch]
-    if (most > 0.5)
+    if (max(own - far, near - own) > 0.5)
     {
+        // Écart de chaque pixel avec ce point : 0 du même côté du contour, 1 de l'autre.
+        [unroll]
+        for (int k = 0; k < 36; k++)
+        {
+            other[k] = abs(NearShare(other[k].xxxx).x - own);
+        }
+
         int2 corner = int2(input.Position.xy) * 2 - 1;
         float4 sum = 0.0;
         [unroll]
