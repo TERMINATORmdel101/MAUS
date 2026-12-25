@@ -155,6 +155,9 @@ internal sealed class VilleScene : BenchScene
     {
         if (disposing)
         {
+            // Ses fils ont encore besoin d'un cœur pour s'arrêter.
+            using var ahead = GoAhead();
+
             // Un chargement interrompu calcule peut-être encore.
             _bank?.Stop();
 
@@ -209,9 +212,10 @@ internal sealed class VilleScene : BenchScene
 }
 
 /// <summary>
-/// Le programme un cran au-dessus des autres, le temps d'un chargement. Le ramasse-miettes arrête tous nos fils avant de travailler ; or ceux qui
-/// calculent à un rang réduit n'ont plus un seul cœur quand un autre programme les prend tous, et il attendait alors des secondes à chaque passage
-/// (quatre cœurs pris sur quatre : 135 s de chargement, contre 7 ainsi). Un cran plus haut, notre dernier rang vaut celui des autres programmes.
+/// Le programme un cran au-dessus des autres, le temps d'un chargement ou d'un départ. Le ramasse-miettes arrête tous nos fils avant de travailler ;
+/// or ceux qui calculent à un rang réduit n'ont plus un seul cœur quand un autre programme les prend tous, et il attendait alors des secondes à chaque
+/// passage (quatre cœurs pris sur quatre : 135 s de chargement, contre 7 ainsi). En partant, c'est la scène qui les attendait, jusqu'à dix secondes.
+/// Un cran plus haut, notre dernier rang vaut celui des autres programmes.
 /// </summary>
 internal sealed class VilleLoadRank : IDisposable
 {

@@ -176,7 +176,7 @@ public class VilleChargementTests
 
     /// <summary>
     /// Des fils à un rang réduit ne vont qu'avec un programme qui passe devant les autres : sinon, sur un PC occupé, le ramasse-miettes les attend des
-    /// secondes. Le rang n'est touché que s'il est celui de tout le monde, et il revient.
+    /// secondes, et la scène qui part aussi. Le rang n'est touché que s'il est celui de tout le monde, et il revient.
     /// </summary>
     [Fact]
     public void The_program_goes_one_step_ahead_for_a_loading_then_comes_back()
@@ -372,6 +372,7 @@ public class VilleChargementTests
         var watch = Stopwatch.StartNew();
         scene.Dispose();
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(9), $"libérée en {watch.Elapsed.TotalSeconds:0.0} s");
+        Assert.Equal((2, false), (device.TimesAhead, device.IsAhead));
         Assert.Equal([Environment.CurrentManagedThreadId], device.Threads.Distinct());
         return new WeakReference(device);
     }
@@ -555,6 +556,9 @@ public class VilleChargementTests
 
         public bool IsAhead { get; private set; }
 
+        /// <summary>Une fois pour le chargement, une fois pour le départ.</summary>
+        public int TimesAhead { get; private set; }
+
         /// <summary>Tampons encore acceptés.</summary>
         public int BuffersLeft { get; set; } = int.MaxValue;
 
@@ -585,6 +589,7 @@ public class VilleChargementTests
         public IDisposable GoAhead()
         {
             IsAhead = true;
+            TimesAhead++;
             return new Back(this);
         }
 
