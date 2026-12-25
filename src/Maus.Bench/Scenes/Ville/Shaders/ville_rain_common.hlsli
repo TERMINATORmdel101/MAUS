@@ -22,6 +22,23 @@ float RainRandom(uint id, uint salt)
     return HashU(id * 2654435761u ^ salt * 40503u) * (1.0 / 4294967296.0);
 }
 
+// Part d'eau libre d'une surface, d'après son canal mouillé, plein dans une flaque seulement (MatFlood). La rugosité ne le dirait pas seule :
+// les rides de la pluie la font monter jusqu'à 0,28.
+float OpenWater(float wet, float roughness)
+{
+    return smoothstep(0.95, 1.0, wet) * (1.0 - smoothstep(0.28, 0.34, roughness));
+}
+
+// La même, dormante seulement : un trou, une dalle affaissée. L'eau qui court dans un caniveau est plus rugueuse (MatAsphaltPainted), celle d'un
+// trou n'y arrive qu'à 40 m.
+static const float StillWaterFrom = 0.078;
+static const float StillWaterTo = 0.09;
+
+float StillWater(float wet, float roughness)
+{
+    return OpenWater(wet, roughness) * (1.0 - smoothstep(StillWaterFrom, StillWaterTo, roughness));
+}
+
 float2 AirUV(float3 world, float slice)
 {
     float x = clamp((world.x - AirXMin) / AirXStep, 0.0, AirXCount - 1.0);
@@ -79,18 +96,6 @@ float2 ViewAhead()
 float GroundHeight(float x)
 {
     return abs(x) > StreetShape.x && abs(x) < StreetShape.w ? StreetShape.y : 0.0;
-}
-
-// Part des ondulations du processeur en un point (même fondu que RippleSlope) : 1 au centre de leur fenêtre, 0 hors d'elle ou sans
-// processeur. Les anneaux tirés par la carte prennent le reste.
-float RippleShare(float2 xz)
-{
-    if (CpuInfo.z < 0.5)
-    {
-        return 0.0;
-    }
-
-    return 1.0 - smoothstep(0.7, 1.0, length(xz - RippleWindow.xy) / RippleWindow.z);
 }
 
 // Luminance qu'une goutte d'eau renvoie vers l'objectif, par unité d'éclairement reçu d'une source (optique géométrique d'une sphère

@@ -154,7 +154,8 @@ internal sealed class BenchmarkRunner : IDisposable
         catch (Exception ex)
         {
             // Toute autre panne, mémoire pleine comprise : les résultats déjà mesurés restent gardés, avec la raison de l'arrêt.
-            // La passe s'arrête là : la scène suivante manquerait de mémoire, elle aussi.
+            // La passe s'arrête là : une panne pendant un chargement ou un dessin laisse une image commencée et jamais finie, et
+            // Direct3D 12 refuse d'en commencer une autre par-dessus.
             Maus.Core.Diagnostics.CrashLog.Write(ex, "benchmark");
             error = BenchmarkProgram.FailureText(ex);
             MemoryWasFull = BenchmarkProgram.IsMemoryFull(ex);
@@ -362,6 +363,9 @@ internal sealed class BenchmarkRunner : IDisposable
         // que la limite de MeasureGap : une veille pendant ce temps ne se distingue pas d'une longue préparation, elle n'est pas cherchée.
         // Rien n'est mesuré à ce moment : la scène commence ensuite normalement.
         var context = new SceneContext(_device, _shaders, _post) { Light = _options.Light };
+
+        // Rien n'est mesuré ici : la mémoire dont la scène précédente ne se sert plus resservira à celle-ci, au lieu de s'y ajouter.
+        GC.Collect();
         if (!Interlude(scene.Title, scene.Subtitle, index, total, gpu: true, () => scene.Load(context)))
         {
             return false;

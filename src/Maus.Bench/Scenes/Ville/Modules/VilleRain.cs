@@ -8,11 +8,10 @@ namespace Maus.Bench.Scenes.Ville;
 /// <summary>
 /// Pluie : gouttes calculées par la carte d'après le temps seul, éclairées par les vraies sources selon l'angle de vue, nettes à la mise
 /// au point et floues près de l'objectif ; voiles en profondeur ; éclaboussures sur tout ce qui regarde le ciel ; gouttes et rideaux d'eau
-/// qui tombent des stores, des balcons, des enseignes et des corniches ; anneaux dans les flaques, ruissellement. Près de la caméra, les
-/// anneaux sont les ondulations du processeur, issues de tous ses
-/// impacts (lues par ville_water.hlsli), et une partie de ses impacts publiés (<see cref="VilleCpuFrame"/>) fait des couronnes. Plus loin,
-/// hors de la fenêtre des ondulations, des impacts tirés par la carte font les anneaux et les couronnes. Sans processeur, ces derniers
-/// prennent tout : l'image reste juste.
+/// qui tombent des stores, des balcons, des enseignes et des corniches ; ronds de pluie dans l'eau des trous et des flaques, pétillement du
+/// sol, filets sur les façades. L'eau est un miroir que les ondulations du processeur bercent (ville_water.hlsli) ; ses ronds sont posés ici,
+/// après l'anticrénelage, qui les effaçait (WaterRings). Les couronnes viennent des impacts tirés par la carte et, près de la caméra, de
+/// ceux que publie le processeur (<see cref="VilleCpuFrame"/>) ; sans lui, l'image reste juste.
 /// </summary>
 internal sealed class VilleRain : IVilleModule, IVilleCompute, IVilleOverlay
 {
@@ -24,16 +23,12 @@ internal sealed class VilleRain : IVilleModule, IVilleCompute, IVilleOverlay
     // Durée de vie supposée d'un impact publié : VilleCpuFrame ne donne que l'âge, de 0 à 1.
     private const float CpuImpactLife = 0.35f;
 
-    // Force des anneaux du processeur dans l'image. La passe 6 déforme déjà le reflet du sol par les mêmes ondulations : 0,4 pour ne pas
-    // compter la déformation deux fois.
-    private const float RippleStrength = 0.4f;
-
     // Demi-pose pour la pluie : la longueur d'une strie est le chemin de la goutte pendant la pose de la caméra (1/48 s), 15 à 20 cm à
     // la vitesse limite. Plus longue, la pluie fait des aiguilles qui rayent l'image.
     private const float HalfPose = VilleCamera.Shutter / 2f;
 
     // Pétillement du sol sous l'averse (ville_rain_ground.hlsl, ImpactFizz) : part du reflet que l'eau renvoie déjà à cet endroit.
-    private const float FizzStrength = 5f;
+    private const float FizzStrength = 1.2f;
 
     // Rideaux d'eau : 3 × 8 cases par rideau (ville_rain_curtain.hlsl), effacés au-delà de cette distance (m).
     private const int CurtainCells = 24;
@@ -102,7 +97,7 @@ internal sealed class VilleRain : IVilleModule, IVilleCompute, IVilleOverlay
         var overhangs = VilleRainAssets.CreateOverhangs(load.Layout, light);
         var edges = VilleRainAssets.CreateEdges(overhangs);
         _shelter = VilleRainAssets.CreateShelter(device, overhangs);
-        Vector4[] drips = [.. VilleRainAssets.CreateDripSources(load.Layout, light), .. VilleRainAssets.CreateEdgeDrips(edges, light)];
+        Vector4[] drips = [.. VilleRainAssets.CreateDripSources(load.Layout, light), .. VilleRainAssets.CreateEdgeDrips(edges, light), .. VilleRainAssets.CreateChosenDripSources(load.Layout, light)];
         _drips = drips.Length;
         var curtains = VilleRainAssets.CreateCurtains(edges);
         _curtains = curtains.Length / 3;
@@ -206,25 +201,19 @@ internal sealed class VilleRain : IVilleModule, IVilleCompute, IVilleOverlay
         cmd.SetTexture(8, depth);
         cmd.SetTexture(0, _shelter);
         cmd.SetPipeline(_runoff!);
-        frame.SetModuleConstants(new Vector4(1f, RippleStrength, FizzStrength, 0f));
+        frame.SetModuleConstants(new Vector4(1f, FizzStrength, Removed.Contains("anneaux") ? 0f : 1f, 0f));
         if (!Removed.Contains("ruissellement"))
         {
             cmd.Draw(3);
         }
 
-        // Anneaux dans les flaques : ce sont eux, plus que les couronnes, qui disent qu'il pleut sur l'eau. Ils cassent les reflets.
+        // Anneaux des filets qui tombent des bords, là où chaque goutte touche l'eau.
         if (!Removed.Contains("anneaux"))
         {
             cmd.SetPipeline(_rings!);
             cmd.SetBuffer(0, _hitBuffer);
-            frame.SetModuleConstants(new Vector4(0.7f, 1.1f, _hits, 0f));
-            cmd.Draw(6, _hits + _drips);
-            if (cpuHits > 0)
-            {
-                cmd.SetBuffer(0, _impacts);
-                frame.SetModuleConstants(new Vector4(1f, 1.2f, 0f, 0f));
-                cmd.Draw(6, cpuHits);
-            }
+            frame.SetModuleConstants(new Vector4(_hits, 1.1f, 0f, 0f));
+            cmd.Draw(6, _drips);
         }
 
         // Voiles en demi-résolution, puis ajoutés à l'image.
@@ -278,6 +267,8 @@ internal sealed class VilleRain : IVilleModule, IVilleCompute, IVilleOverlay
         var spatter = !Removed.Contains("gouttelettes");
         var splash = new Vector4(0f, 0f, HalfPose, 0f);
         frame.SetModuleConstants(new Vector4(HitLife, 1f, _hits, _alleyLights), default, splash);
+        // Le canal mouillé dit où est l'eau : les couronnes de la pluie s'y effacent, des ronds les remplacent.
+        cmd.SetTexture(6, frame.Targets.Normal);
         if (crowns)
         {
             cmd.SetPipeline(_crowns!);
@@ -313,6 +304,7 @@ internal sealed class VilleRain : IVilleModule, IVilleCompute, IVilleOverlay
         cmd.SetBuffer(1, null);
         cmd.SetBuffer(5, null);
         cmd.SetTexture(4, null);
+        cmd.SetTexture(6, null);
         cmd.SetTexture(7, null);
     }
 
@@ -369,29 +361,32 @@ internal sealed class VilleRain : IVilleModule, IVilleCompute, IVilleOverlay
         return new Vector4(focus, opening * focal / (focus - focal) / sensorWidth * size.Width, 0f, 0f);
     }
 
-    /// <summary>Copie réduite par étapes : demi-image, puis quatre niveaux à soi.</summary>
+    /// <summary>
+    /// Copie réduite par étapes : demi-image, puis quatre niveaux à soi. Leur alpha sert à l'eau des trous : part d'eau dormante du sol dans les
+    /// deux premiers, point le plus sombre des alentours dans les deux derniers.
+    /// </summary>
     private void Reduce(VilleFrame frame)
     {
         var cmd = frame.Commands;
         var half = frame.Targets.HalfA;
         cmd.SetPipeline(_down!);
-        ReduceInto(frame, half, _sceneCopy!);
-        var source = half;
-        foreach (var level in _blur)
-        {
-            ReduceInto(frame, level, source);
-            source = level;
-        }
+        cmd.SetTexture(4, frame.Targets.Albedo);
+        cmd.SetTexture(5, frame.Targets.Normal);
+        ReduceInto(frame, half, _sceneCopy!, 0f);
+        ReduceInto(frame, _blur[0], half, 1f);
+        ReduceInto(frame, _blur[1], _blur[0], 0f);
+        ReduceInto(frame, _blur[2], _blur[1], 2f);
+        ReduceInto(frame, _blur[3], _blur[2], 3f);
 
         cmd.SetTexture(0, null);
     }
 
-    private static void ReduceInto(VilleFrame frame, ITexture destination, ITexture source)
+    private static void ReduceInto(VilleFrame frame, ITexture destination, ITexture source, float alpha)
     {
         var cmd = frame.Commands;
         cmd.SetRenderTarget(destination);
         cmd.SetTexture(0, source);
-        frame.SetModuleConstants(new Vector4(1f / source.Desc.Width, 1f / source.Desc.Height, 0f, 0f));
+        frame.SetModuleConstants(new Vector4(1f / source.Desc.Width, 1f / source.Desc.Height, alpha, 0f));
         cmd.Draw(3);
     }
 
@@ -399,12 +394,14 @@ internal sealed class VilleRain : IVilleModule, IVilleCompute, IVilleOverlay
     /// Chemin parcouru avec le vent depuis le début de la scène (méthode de Simpson) : multiplier le vent du moment par le temps ferait
     /// sauter toute la pluie à chaque rafale. Ne dépend que du temps.
     /// </summary>
-    private static Vector2 WindTravel(float time)
+    internal static Vector2 WindTravel(float time)
     {
         const float step = 0.25f;
         var count = (int)(time / step) & ~1;
         var sum = Vector2.Zero;
-        for (var i = 0; i <= count; i++)
+
+        // Avant la première demi-seconde, rien à sommer : le vent du moment suffit.
+        for (var i = 0; count > 0 && i <= count; i++)
         {
             var weather = VilleWeather.At(i * step);
             var factor = i == 0 || i == count ? 1f : (i % 2 == 1 ? 4f : 2f);

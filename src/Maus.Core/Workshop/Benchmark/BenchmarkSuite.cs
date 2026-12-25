@@ -40,7 +40,8 @@ public sealed class BenchmarkSuite
     private static readonly BenchmarkItem MirrorHall = new("raytracing", "rt", 64, 2);
 
     // Préparations relevées pendant des captures. Les programmes de la carte (shaders) sont livrés déjà compilés, mais le pilote les finit
-    // à la première passe : pour la ville, 8 à 16 s sur les deux cartes du PC du projet (RTX 2080 Ti et puce AMD intégrée), 3 s ensuite.
+    // à la première passe : pour la ville, 4 s sur la RTX 2080 Ti (Direct3D 12, 24 cœurs logiques), 3 s ensuite. La marge est pour les PC
+    // qui ont moins de cœurs ou une autre carte.
     private static readonly BenchmarkItem City = new("ville", "gpu", 96, 10);
     private static readonly BenchmarkItem Earth = new("terre", "gpu", 96, 4);
     private static readonly BenchmarkItem Mountain = new("montagne", "gpu", 96, 7);
@@ -56,12 +57,16 @@ public sealed class BenchmarkSuite
         Items = items;
     }
 
-    /// <summary>Suite « ancienne » : l'édition 4 et ses six scènes notées ; la ville, la Terre et la montagne à côté, en démonstration.</summary>
+    /// <summary>Suite « ancienne » : l'édition 4 et ses six scènes notées ; la Terre, la montagne et la ville à côté, en démonstration.</summary>
     public static BenchmarkSuite Former { get; } = new(
         4,
         [
             Ring, Battle, new("galaxy", "gpu", 96, 2), new("materials", "gpu", 96, 2), new("fractal", "gpu", 96, 2), MirrorHall, .. Processor,
-            City with { State = BenchmarkItemState.Demonstration }, Earth with { State = BenchmarkItemState.Demonstration }, Mountain with { State = BenchmarkItemState.Demonstration },
+
+            // La ville, la plus lourde des trois, en dernier : une panne pendant une scène arrête la passe, et les deux autres ont déjà été vues.
+            Earth with { State = BenchmarkItemState.Demonstration },
+            Mountain with { State = BenchmarkItemState.Demonstration },
+            City with { State = BenchmarkItemState.Demonstration },
         ]);
 
     /// <summary>

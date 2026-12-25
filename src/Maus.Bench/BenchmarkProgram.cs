@@ -44,6 +44,10 @@ public static partial class BenchmarkProgram
     {
         _ = SetProcessDpiAwarenessContext(-4);
 
+        // Sur un PC lent, une scène se charge plusieurs secondes sans que la fenêtre réponde : Windows la remplacerait par une copie
+        // blanchie, « Ne répond pas ». Seul ce processus est concerné ; Alt+Tab et le Gestionnaire des tâches marchent toujours.
+        DisableProcessWindowsGhosting();
+
         // Une passe dure une douzaine de minutes sans clavier ni souris : l'écran et le PC restent éveillés, jusqu'au bilan (AllowSleep).
         _ = SetThreadExecutionState(0x80000003);
         if (!BenchOptions.TryParse(args, out var options, out var invalid))
@@ -299,6 +303,9 @@ public static partial class BenchmarkProgram
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetProcessDpiAwarenessContext(nint value);
+
+    [LibraryImport("user32.dll")]
+    private static partial void DisableProcessWindowsGhosting();
 }
 
 /// <summary>Options de la ligne de commande du benchmark.</summary>

@@ -9,7 +9,7 @@ namespace Maus.Core.Tests.Workshop;
 [Collection(WarpAlone.Name)]
 public class VilleRefletsTests
 {
-    /// <summary>Un cas par colonne de pixels : rouge si le cas échoue. Table des reflets et Fresnel de l'eau (PLAN.md, « Le sol mouillé »).</summary>
+    /// <summary>Un cas par colonne de pixels : rouge si le cas échoue. Table des reflets et Fresnel de l'eau (PLAN.md, « Les reflets »).</summary>
     private const string TableShader = """
 
         bool Near(float a, float b, float tolerance)
@@ -72,48 +72,12 @@ public class VilleRefletsTests
     [Fact]
     public void The_streak_levels_grow_by_the_same_ratio_as_read_by_the_ground_shader()
     {
-        var sigmas = VilleReflections.StreakSigmas;
+        var sigmas = VilleMirrorReflections.StreakSigmas;
         Assert.Equal(4, sigmas.Length);
         for (var i = 1; i < sigmas.Length; i++)
         {
             Assert.Equal(sigmas[1] / sigmas[0], sigmas[i] / sigmas[i - 1], 4);
         }
-    }
-
-    [Fact]
-    public void The_guarded_mirror_camera_puts_the_frame_on_its_window_at_the_same_pixel_density()
-    {
-        var frame = new RenderSize(2560, 1440);
-        var (side, bottom) = VilleReflections.MirrorGuard(frame);
-        Assert.True(side > 0 && bottom > side);
-        var window = VilleTargets.WindowOf(frame, side, bottom);
-        var mirror = new Vector2(frame.Width + (2 * side), frame.Height + bottom);
-        var guard = VilleTargets.GuardMatrix(window);
-
-        var view = Matrix4x4.CreateLookAt(new Vector3(3f, -1.6f, 0f), new Vector3(1f, -0.5f, 30f), Vector3.UnitY);
-        var proj = Matrix4x4.CreatePerspectiveFieldOfView(33f * MathF.PI / 180f, 16f / 9f, 0.1f, 1000f);
-        var viewProj = view * proj;
-        var guarded = viewProj * guard;
-        var random = new Random(7);
-        for (var i = 0; i < 64; i++)
-        {
-            var world = new Vector3((random.NextSingle() * 40f) - 20f, random.NextSingle() * 20f, 5f + (random.NextSingle() * 200f));
-            var screen = UV(Vector4.Transform(new Vector4(world, 1f), viewProj));
-            var inMirror = UV(Vector4.Transform(new Vector4(world, 1f), guarded));
-
-            // Même point : uv × a + b ; même pixel décalé du bord de gauche, à la même densité ; profondeur inchangée.
-            Assert.Equal((screen.X * window.X) + window.Z, inMirror.X, 4);
-            Assert.Equal((screen.Y * window.Y) + window.W, inMirror.Y, 4);
-            Assert.Equal((screen.X * frame.Width) + side, inMirror.X * mirror.X, 1);
-            Assert.Equal(screen.Y * frame.Height, inMirror.Y * mirror.Y, 1);
-            var a = Vector4.Transform(new Vector4(world, 1f), viewProj);
-            var b = Vector4.Transform(new Vector4(world, 1f), guarded);
-            Assert.Equal(a.Z / a.W, b.Z / b.W, 5);
-        }
-
-        Assert.Equal(new Vector4(1f, 1f, 0f, 0f), VilleTargets.WindowOf(frame, 0, 0));
-
-        static Vector2 UV(Vector4 clip) => new((clip.X / clip.W * 0.5f) + 0.5f, 0.5f - (clip.Y / clip.W * 0.5f));
     }
 
     [Theory]

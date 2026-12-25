@@ -11,8 +11,8 @@ internal sealed class TerreCpuFrame(int cells)
     /// <summary>Sans processeur : nuages immobiles, ni orages ni éclairs.</summary>
     public static readonly TerreCpuFrame Empty = new(0);
 
-    /// <summary>Deux mots par case de la carte du vent (voir <see cref="TerreWeather.Publish"/>).</summary>
-    public uint[] Cells { get; } = new uint[cells * 2];
+    /// <summary>Trois mots par case de la carte du vent (voir <see cref="TerreWeather.Publish"/>).</summary>
+    public uint[] Cells { get; } = new uint[cells * TerreWeather.CellWords];
 
     /// <summary>Version de la carte contenue dans <see cref="Cells"/> ; -1 avant la première.</summary>
     public long FlowVersion { get; set; } = -1;
@@ -24,6 +24,9 @@ internal sealed class TerreCpuFrame(int cells)
 
     /// <summary>Pas simulé que l'état montre ; -1 avant le premier.</summary>
     public long Tick { get; set; } = -1;
+
+    /// <summary>Instant de la carte du vent contenue dans <see cref="Cells"/> (s).</summary>
+    public double FlowTime => TerreWeather.FlowTime(Tick);
 
     public bool HasFlow => FlowVersion >= 0 && Cells.Length > 0;
 }

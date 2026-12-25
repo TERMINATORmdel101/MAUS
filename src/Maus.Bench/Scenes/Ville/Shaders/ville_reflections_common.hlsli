@@ -1,8 +1,8 @@
 // Benchmark MAUS, ville : outils communs des reflets (module VilleReflections) : sol mouillé, traînées, vitres. Règles dans PLAN.md,
-// « Le sol mouillé ». Fonctions sans état autant que possible : les tests les exécutent sur la carte (VilleRefletsTests).
+// « Les reflets ». Fonctions sans état autant que possible : les tests les exécutent sur la carte (VilleRefletsTests).
 #ifndef MAUS_VILLE_REFLECTIONS_COMMON_HLSLI
 #define MAUS_VILLE_REFLECTIONS_COMMON_HLSLI
-#include "ville_common.hlsli"
+#include "ville_water.hlsli"
 
 // Indices de réfraction : l'eau qui couvre le sol et les vitres, le verre sec.
 static const float WaterIndex = 1.333;
@@ -123,6 +123,26 @@ bool ReadWetGround(Texture2D<float4> albedo, Texture2D<float4> normal, int3 pixe
     return ground.Keep > 0.0;
 }
 
+// Part d'un sol mouillé qui n'est qu'un film pris dans son grain, d'après la rugosité lue : 0 sur l'eau calme d'une flaque, 1 sur le bitume.
+float GrainShare(float roughness)
+{
+    return smoothstep(0.1, 0.2, roughness);
+}
+
+// Frémissement du film d'eau sous les impacts, sur le bitume et les dalles mouillés : la part des ondes du processeur qui incline le
+// rayon réfléchi, et sa borne (pente). La traînée d'un néon tremble ; le sol, lui, ne bouge pas. Dans une flaque, les rides sont déjà
+// dans la normale de l'eau (MatWaterNormal).
+static const float FilmRipple = 0.12;
+static const float FilmRippleMost = 0.006;
+
+float3 RippledNormal(float3 normal, float3 world, float roughness)
+{
+    float film = GrainShare(roughness);
+    float2 slope = RippleSlope(world.xz, length(CameraPos - world)) * FilmRipple * film;
+    slope = clamp(slope, -FilmRippleMost, FilmRippleMost);
+    return normalize(normal - float3(slope.x, 0.0, slope.y));
+}
+
 // Part réfléchie par ce point du sol : Fresnel exact de l'eau avec la normale vue, rugosité, part mouillée.
 float GroundReflectance(WetGround ground)
 {
@@ -137,16 +157,12 @@ float2 ProjectUV(float3 world)
     return clip.xy / max(clip.w, 1e-4) * float2(0.5, -0.5) + 0.5;
 }
 
-// Coordonnées dans l'image du sol d'après celles de l'écran, et l'inverse. window : VilleTargets.MirrorWindow (échelle, décalage),
-// Module2 de la passe 6 ; hors mode léger, l'image du sol déborde du cadre à gauche, à droite et en bas (bord de garde).
-float2 MirrorFromScreen(float2 uv, float4 window)
+// Ce que le mouvement d'un reflet a de plus que celui de la surface qui le montre. Sur l'eau calme et les vitres, l'image d'un point est
+// derrière la surface, aussi loin que lui (behind). Sur un sol grenu, l'oeil suit les graviers que le reflet allume : cherchés à la place du
+// point reflété, ils s'étalaient en hachures, alors qu'une traînée suivie avec le sol ne glisse que le long d'elle-même.
+float2 ReflectedVelocity(float3 world, float3 view, float behind, float roughness)
 {
-    return uv * window.xy + window.zw;
-}
-
-float2 ScreenFromMirror(float2 uv, float4 window)
-{
-    return (uv - window.zw) / window.xy;
+    return (ScreenVelocity(world - view * behind) - ScreenVelocity(world)) * (1.0 - GrainShare(roughness));
 }
 
 // Point de fuite des verticales sous l'horizon, en coordonnées d'écran homogènes (u w, v w, w) : w nul quand la caméra est horizontale.

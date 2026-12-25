@@ -1,26 +1,19 @@
-// Benchmark MAUS, ville : reflets à l'écran sur les vitres et les murs couverts d'eau (module VilleReflections). Le rayon réfléchi est
+// Benchmark MAUS, ville : reflets à l'écran sur les vitres et les murs couverts d'eau, en mode léger (VilleMirrorReflections). Le rayon réfléchi est
 // suivi dans l'image, d'après la profondeur, jusqu'à ce qu'il traverse une surface ; la couleur lue est celle de l'image éclairée, avant
 // le reflet du sol : pas de reflet de reflet. Ce que l'image ne montre pas (au-dessus du cadre, sur les côtés) est lu dans
 // l'image du sol, qui voit la ville vers le haut depuis un point sous la rue, recalée sur la façade d'en face. Derrière la caméra, une
-// lueur sombre de ville. Le bord de l'image s'efface au lieu de couper ; l'image du sol déborde du cadre (bord de garde, Module2) : à
-// gauche, à droite et en bas, le reflet continue un peu au-delà de ce que l'écran montre.
+// lueur sombre de ville. Le bord de l'image s'efface au lieu de couper.
 #include "ville_reflections_common.hlsli"
 
 Texture2D<float4> GAlbedo : register(t0);
 Texture2D<float4> GNormal : register(t1);
-Texture2D<float4> Lit : register(t2);         // image éclairée (CopyPS), pleine résolution hors mode léger, luminance en alpha
-Texture2D<float4> MirrorImage : register(t3); // image dans le sol, six niveaux (cinq en mode léger)
+Texture2D<float4> Lit : register(t2);         // image éclairée (CopyPS), demi-image, luminance en alpha
+Texture2D<float4> MirrorImage : register(t3); // image dans le sol, cinq niveaux
 Texture2D<float> MirrorDepth : register(t4);   // sa profondeur
 
-// Pas de la marche, puis recherches par moitié : en 1440p, 64 pas font 40 pixels au plus, et 8 moitiés ramènent le point touché sous
-// le pixel. Mode léger : 12 pas et 5 moitiés.
-#ifdef MAUS_LIGHT
+// Pas de la marche, puis recherches par moitié.
 static const int MarchSteps = 12;
 static const int RefineSteps = 5;
-#else
-static const int MarchSteps = 64;
-static const int RefineSteps = 8;
-#endif
 
 static const float MarchReach = 90.0;
 
@@ -40,7 +33,7 @@ float LinearDepth(float depth)
 // voit donc vers le haut. D'abord la direction seule (pixel où la caméra regarde vers (r.x, -r.y, r.z)), qui donne l'objet d'en face ;
 // puis le rayon de la vitre prolongé jusqu'au plan de cet objet, parallèle à la vitre, et ce point relu dans l'image du sol : une
 // fenêtre haute voit le haut de la façade d'en face, pas les enseignes. Flou d'après la rugosité, au moins le deuxième niveau : le point
-// de vue reste celui d'en dessous. Rend la part trouvée en alpha (0 vers le bas, hors de l'image du sol, bord de garde compris).
+// de vue reste celui d'en dessous. Rend la part trouvée en alpha (0 vers le bas, hors de l'image du sol).
 float4 MirrorFallback(float3 world, float3 n, float3 r, float roughness)
 {
     float4 clip = mul(float4(r.x, -r.y, r.z, 0.0), ViewProj);
@@ -49,14 +42,13 @@ float4 MirrorFallback(float3 world, float3 n, float3 r, float roughness)
         return 0.0;
     }
 
-    float4 window = Module2;
     float2 uv = clip.xy / clip.w * float2(0.5, -0.5) + 0.5;
     float3 across = normalize(float3(n.x, 0.0, n.z) + 1e-5);
-    float2 inMirror = saturate(MirrorFromScreen(uv, window));
+    float2 inMirror = saturate(uv);
     float depth = MirrorDepth.SampleLevel(PointClamp, inMirror, 0);
     if (depth < 1.0)
     {
-        float3 image = WorldFromDepth(ScreenFromMirror(inMirror, window), depth);
+        float3 image = WorldFromDepth(inMirror, depth);
         float gap = dot(float3(image.x, -image.y, image.z) - world, across);
         float facing = dot(r, across);
         if (gap > 0.5 && facing > 0.05)
@@ -66,23 +58,14 @@ float4 MirrorFallback(float3 world, float3 n, float3 r, float roughness)
         }
     }
 
-    // Distance au bord de l'image du sol, comptée à l'écran : avec le bord de garde, le fondu tombe hors du cadre.
-    float2 low = uv + window.zw / window.xy;
-    float2 high = (1.0 - window.zw) / window.xy - uv;
-    float2 edge = min(low, high);
+    float2 edge = min(uv, 1.0 - uv);
     float keep = smoothstep(0.0, 0.08, min(edge.x, edge.y)) * smoothstep(-0.02, 0.02, r.y);
     if (keep <= 0.0)
     {
         return 0.0;
     }
 
-    // Le même flou qu'en demi-résolution : en pleine résolution, le niveau n + 1 a la taille de l'ancien niveau n.
-    float width;
-    float height;
-    float levels;
-    MirrorImage.GetDimensions(0, width, height, levels);
-    float level = clamp(2.0 + roughness * 10.0, 2.0, 4.0) + (levels - 5.0);
-    return float4(MirrorImage.SampleLevel(LinearClamp, MirrorFromScreen(uv, window), level).rgb, keep);
+    return float4(MirrorImage.SampleLevel(LinearClamp, uv, clamp(2.0 + roughness * 10.0, 2.0, 4.0)).rgb, keep);
 }
 
 SceneOut GlassPS(FullscreenOut input)

@@ -143,8 +143,9 @@ float3 LightReach(VilleLight light, float3 world, out float3 l)
 }
 
 // Lumières de la ruelle (VilleAlleyLighting en C#) : les AlleyLightCount dernières du tampon, hors du mode léger, hors des zones du
-// sol. Seuls les shaders du module Lumières les lisent, quand le point est dans la boîte où elles portent (AlleyReachX, AlleyReachZ) ;
-// la pluie et la brume les ont déjà par VilleAlley.Lights. Shape : x = 1 si elle n'éclaire que la ruelle, y = tirage du scintillement.
+// sol. Le module Lumières, les rayons et la vapeur les lisent à part, quand le point est dans la boîte où elles portent (AlleyReachX,
+// AlleyReachZ) ; la pluie et la brume les ont déjà par VilleAlley.Lights. Shape : x = 1 si elle n'éclaire que la ruelle, y = tirage du
+// scintillement.
 static const uint AlleyLightCount = 11;
 static const float AlleyReachX = -1.5;
 static const float2 AlleyReachZ = float2(109.5, 133.0);
@@ -332,17 +333,20 @@ float3 CityAmbient(float3 albedo, float3 n)
     return albedo * lerp(CityBelow, CityAbove, n.y * 0.5 + 0.5);
 }
 
-// Brillance des sources sur une surface mouillée : deux couches. Celle de l'eau, le reflet net, vient de la passe 6 (image du sol, où
-// vasques, tubes et feux sont dessinés) ; l'éclairage ne donne que celle du fond sous l'eau, large (rugosité 0,45 au moins) et réduite :
+// Brillance des sources sur une surface mouillée : deux couches. Celle de l'eau, le reflet net, vient de la passe 6 (les rayons en mode
+// normal, l'image du sol en mode léger) ; l'éclairage ne donne que celle du fond sous l'eau, large (rugosité 0,45 au moins) et réduite :
 // une même source ne brille pas deux fois, et les rides ne font pas scintiller des points très forts. Sec : la surface telle quelle.
-// L'image du sol ne vaut que pour le sol (normalY, composante verticale de la normale) : un mur, un poteau, une tôle mouillés gardent
-// toute leur brillance, un peu élargie (rugosité 0,24 au moins).
+// Eau profonde (wet près de 1 : flaque, trou de la chaussée, dalle enfoncée) : presque rien ne revient du fond, sinon un voile clair le
+// couvre et l'eau n'est plus le miroir sombre qu'elle doit être.
+// La brillance n'est réduite que pour le sol (normalY, composante verticale de la normale) : un mur, un poteau, une tôle mouillés la gardent
+// entière, un peu élargie (rugosité 0,24 au moins). En mode normal, les rayons y ajoutent l'image des enseignes, 15 à 25 % de plus : gardé
+// exprès.
 void WetSpecular(float roughness, float wet, float normalY, out float baseRoughness, out float keep)
 {
     float w = saturate(wet * 2.0);
     float ground = smoothstep(0.6, 0.9, normalY);
     baseRoughness = lerp(roughness, max(roughness, lerp(0.24, 0.45, ground)), w);
-    keep = lerp(1.0, 0.55, w * ground);
+    keep = lerp(1.0, lerp(0.55, 0.12, smoothstep(0.9, 1.0, wet)), w * ground);
 }
 
 // Comme ShadeDirect, avec une part de la brillance seulement (specularKeep, de 0 à 1).
@@ -415,21 +419,16 @@ float3 ShadeLightsFull(float3 albedo, float roughness, float metallic, float3 n,
     return color + direct * lerp(1.0, occlusion, 0.6);
 }
 
-// Lumière reçue en un point, sans ombre ni occlusion : pour un module qui éclaire hors de la passe 5.
-float3 ShadeLights(float3 albedo, float roughness, float metallic, float3 n, float3 world)
-{
-    return ShadeLightsFull(albedo, roughness, metallic, n, world, 1.0, 0.0, 1.0);
-}
-
-// Passe 3 : éclairage direct d'un objet vu dans le sol. world et n sont ceux de l'objet réel ; CameraPos est déjà la caméra
-// symétrique, donc la brillance suit le vrai trajet de la lumière. Moins cher que ShadeLights : les 32 plus fortes sources de la zone
-// (les huit plus fortes en mode léger), et celles de la ruelle près d'elle, sans ombre, diffus et brillance de Blinn ; l'eau la brouille.
+// Passe 3, en mode léger seulement : éclairage direct d'un objet vu dans le sol. world et n sont ceux de l'objet réel ; CameraPos est déjà
+// la caméra symétrique, donc la brillance suit le vrai trajet de la lumière. Moins cher que la passe 5 : les huit plus fortes sources de la
+// zone, sans ombre, diffus et brillance de Blinn ; l'eau la brouille.
 float3 MirrorShade(float3 albedo, float roughness, float metallic, float3 n, float3 world)
 {
     float3 v = normalize(CameraPos - world);
     float3 color = CityAmbient(albedo, n);
     uint2 cell = LightCellAt(world);
-    uint count = min(cell.y, Light ? 8u : 32u);
+    const int most = 8;
+    uint count = min(cell.y, most);
     float3 diffuse = albedo * (1.0 - metallic) / PI;
     float3 f0 = lerp(0.04.xxx, albedo, metallic);
     float power = 2.0 / max(roughness * roughness * roughness * roughness, 1e-3) - 2.0;
@@ -444,21 +443,6 @@ float3 MirrorShade(float3 albedo, float roughness, float metallic, float3 n, flo
         float3 h = normalize(l + v);
         float spec = norm * pow(saturate(dot(n, h)), min(power, 2048.0));
         color += (diffuse + f0 * spec) * reach * nl;
-    }
-
-    if (NearAlley(world))
-    {
-        uint first = AlleyLightFirst();
-        [loop]
-        for (uint k = 0; k < AlleyLightCount; k++)
-        {
-            float3 l;
-            float3 reach = AlleyLightReach(Lights[first + k], world, l);
-            float nl = saturate(dot(n, l));
-            float3 h = normalize(l + v);
-            float spec = norm * pow(saturate(dot(n, h)), min(power, 2048.0));
-            color += (diffuse + f0 * spec) * reach * nl;
-        }
     }
 
     return color;

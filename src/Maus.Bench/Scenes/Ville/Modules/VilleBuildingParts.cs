@@ -47,7 +47,7 @@ internal sealed class VilleBuildingParts
         _kit = kit;
         _light = light;
         var box = kit.Mesh(b => b.Box(new Vector3(-0.5f), new Vector3(0.5f), VilleMat.Own));
-        Mass = kit.Kind(box, box, -1, casts: true);
+        UnitBox = box;
         Facade = kit.Kind(box, box, -1, casts: true);
         Detail = kit.Kind(box, -1, -1);
         Proxy = kit.Kind(-1, -1, box);
@@ -59,10 +59,12 @@ internal sealed class VilleBuildingParts
 
         var pipe = kit.Mesh(b => b.Tube(Vector3.Zero, Vector3.UnitY, 0.5f, 0.5f, 8, VilleMat.Own, caps: true));
         var pipeMid = kit.Mesh(b => b.Tube(Vector3.Zero, Vector3.UnitY, 0.5f, 0.5f, 4, VilleMat.Own));
-        Pipe = kit.Kind(pipe, pipeMid, -1);
+        Pipe = kit.Kind(pipe, pipeMid, -1, casts: true);
         ThinPipe = kit.Kind(pipe, -1, -1);
+        Collar = kit.Kind(kit.Mesh(b => VilleAlleyMeshes.Collar(b, PipeRadius, PipeWall)), -1, -1);
+        PipeFoot = kit.Kind(kit.Mesh(b => VilleAlleyMeshes.PipeFoot(b, PipeRadius, PipeFootHeight, true)), kit.Mesh(b => VilleAlleyMeshes.PipeFoot(b, PipeRadius, PipeFootHeight, false)), -1, casts: true);
 
-        AirUnit = kit.Kind(kit.Mesh(AirUnitNear), kit.Mesh(AirUnitMid), -1);
+        AirUnit = kit.Kind(kit.Mesh(AirUnitNear), kit.Mesh(AirUnitMid), -1, casts: true);
         Awning = kit.Kind(kit.Mesh(b => AwningMesh(b, true)), kit.Mesh(b => AwningMesh(b, false)), -1);
         Cornice = kit.Kind(kit.Mesh(b => CorniceMesh(b, true)), kit.Mesh(b => CorniceMesh(b, false)), -1, casts: true);
         Door = kit.Kind(kit.Mesh(b => DoorMesh(b, true)), kit.Mesh(b => DoorMesh(b, false)), -1);
@@ -82,8 +84,8 @@ internal sealed class VilleBuildingParts
         Pot = kit.Kind(kit.Mesh(PotMesh), -1, -1);
     }
 
-    /// <summary>Volume plein de l'immeuble, en retrait derrière ses baies ; au loin, <see cref="Proxy"/> le remplace.</summary>
-    public int Mass { get; }
+    /// <summary>Maillage d'une boîte d'un mètre, de la matière de son instance : le volume des immeubles en fait sa propre sorte.</summary>
+    public int UnitBox { get; }
 
     /// <summary>Piles et allèges : le relief de la façade, jusqu'à moyenne distance.</summary>
     public int Facade { get; }
@@ -106,6 +108,11 @@ internal sealed class VilleBuildingParts
     public int Pipe { get; }
 
     public int ThinPipe { get; }
+
+    /// <summary>Collier d'une descente d'eau, et son dauphin de fonte : posés par <see cref="Downpipe"/>.</summary>
+    public int Collar { get; }
+
+    public int PipeFoot { get; }
 
     public int AirUnit { get; }
 
@@ -155,6 +162,43 @@ internal sealed class VilleBuildingParts
         kind = _kit.Kind(_light ? mid : _kit.Mesh(b => WindowMesh(b, style, w, h, r, true)), mid, -1);
         _windows[key] = kind;
         return kind;
+    }
+
+    /// <summary>Rayon d'une descente d'eau et distance de son axe au mur (m).</summary>
+    public const float PipeRadius = 0.05f;
+
+    public const float PipeWall = 0.09f;
+
+    /// <summary>Hauteur du premier collier et écart des suivants (m) : ceux de WallCollarFirst et WallCollarStep, d'où part leur rouille.</summary>
+    public const float CollarFirst = 0.9f;
+
+    public const float CollarStep = 2.1f;
+
+    private const float PipeFootHeight = 0.74f;
+
+    /// <summary>
+    /// Une descente d'eau : son dauphin de fonte si elle va jusqu'au sol (<paramref name="foot"/>), le tuyau, un collier tous les deux mètres.
+    /// Personne ne l'a posée d'aplomb : <paramref name="lean"/> est l'écart de son sommet (m).
+    /// </summary>
+    public void Downpipe(int group, VilleFacadeFrame frame, float u, float from, float top, float lean, bool foot, Vector4 color, Vector4 trim, Vector4 parameters)
+    {
+        float At(float y) => u + (lean * (((y - from) / (top - from)) - 0.5f));
+        var start = from;
+        if (foot)
+        {
+            _kit.Add(PipeFoot, group, frame.Place(At(from), from, PipeWall, Vector3.One, color, trim, parameters));
+            start = from + PipeFootHeight - 0.02f;
+        }
+
+        var up = (Vector3.UnitY * (top - start)) + (frame.Along * (At(top) - At(start)));
+        _kit.Add(Pipe, group, VilleInstance.Place(frame.At(At(start), start, PipeWall), frame.Along * (2f * PipeRadius), up, frame.Out * (2f * PipeRadius), color, trim, parameters));
+        for (var y = CollarFirst; y < top - 0.2f; y += CollarStep)
+        {
+            if (y > start + 0.1f)
+            {
+                _kit.Add(Collar, group, frame.Place(At(y), y, PipeWall, Vector3.One, color, trim, parameters));
+            }
+        }
     }
 
     /// <summary>Largeur réelle d'une baie telle que <see cref="Window"/> la dessine.</summary>
@@ -436,9 +480,9 @@ internal sealed class VilleBuildingParts
             b.Bar(start with { Y = rail - 0.1f, Z = z }, end with { Y = end.Y + rail - 0.1f, Z = z }, 0.013f, VilleMat.Iron);
         }
 
+        var steps = (int)(h / 0.2f);
         if (near)
         {
-            var steps = (int)(h / 0.2f);
             for (var k = 1; k < steps; k++)
             {
                 var f = k / (float)steps;
@@ -452,8 +496,13 @@ internal sealed class VilleBuildingParts
         }
         else
         {
-            var along = end - start;
-            b.Quad(start with { Z = 0.14f }, end with { Z = 0.14f }, end with { Z = 0.72f }, start with { Z = 0.72f }, Vector3.Normalize(new Vector3(-along.Y, along.X, 0f)), VilleMat.Iron);
+            // Le dessous de chaque marche suffit : la caméra passe toujours plus bas. Une rampe pleine cacherait le mur entre les marches.
+            for (var k = 1; k < steps; k++)
+            {
+                var p = Vector3.Lerp(start, end, k / (float)steps);
+                var (x0, x1, y) = (p.X - 0.08f, p.X + 0.08f, p.Y - 0.015f);
+                b.Quad(new(x0, y, 0.14f), new(x1, y, 0.14f), new(x1, y, 0.72f), new(x0, y, 0.72f), -Vector3.UnitY, VilleMat.Iron);
+            }
         }
     }
 
@@ -473,34 +522,35 @@ internal sealed class VilleBuildingParts
         const float hw = 0.41f;
         const float h = 0.58f;
         const float d = 0.3f;
-        b.Box(new(-hw, 0f, 0f), new(hw, h, d), VilleMat.Plastic, BoxOmit.Back | BoxOmit.Front);
+        b.Box(new(-hw, 0f, 0f), new(hw, h, d), VilleMat.Trim, BoxOmit.Back | BoxOmit.Front);
 
         // Façade avant : un panneau avec l'ouverture du ventilateur, à droite le coffret.
         var c = new Vector3(-0.085f, h / 2f, d);
         const float r = 0.235f;
-        b.Disc(c + new Vector3(0f, 0f, -0.012f), Vector3.UnitZ, r, 18, VilleMat.Void);
-        b.Ring(c, Vector3.UnitZ, r + 0.012f, 0.012f, 18, VilleMat.Plastic);
+
+        // Le fond noir déborde de l'ouverture : de biais, on voyait la fenêtre allumée par la fente.
+        b.Disc(c + new Vector3(0f, 0f, -0.012f), Vector3.UnitZ, r + 0.04f, 18, VilleMat.Void);
+        b.Ring(c, Vector3.UnitZ, r + 0.012f, 0.012f, 18, VilleMat.Trim);
         b.Ring(c, Vector3.UnitZ, r * 0.66f, 0.004f, 14, VilleMat.Galvanized);
         b.Ring(c, Vector3.UnitZ, r * 0.34f, 0.004f, 10, VilleMat.Galvanized);
         b.Box(c + new Vector3(-r, -0.003f, -0.006f), c + new Vector3(r, 0.003f, 0.001f), VilleMat.Galvanized, BoxOmit.Back);
         b.Box(c + new Vector3(-0.003f, -r, -0.006f), c + new Vector3(0.003f, r, 0.001f), VilleMat.Galvanized, BoxOmit.Back);
-        b.Disc(c + new Vector3(0f, 0f, 0.002f), Vector3.UnitZ, 0.05f, 8, VilleMat.Plastic);
+        b.Disc(c + new Vector3(0f, 0f, 0.002f), Vector3.UnitZ, 0.05f, 8, VilleMat.Trim);
 
         // Tôle autour de l'ouverture, en bandes.
-        b.Quad(new(-hw, 0f, d), new(hw, 0f, d), new(hw, c.Y - r - 0.024f, d), new(-hw, c.Y - r - 0.024f, d), Vector3.UnitZ, VilleMat.Plastic);
-        b.Quad(new(-hw, c.Y + r + 0.024f, d), new(hw, c.Y + r + 0.024f, d), new(hw, h, d), new(-hw, h, d), Vector3.UnitZ, VilleMat.Plastic);
-        b.Quad(new(c.X + r + 0.024f, c.Y - r - 0.024f, d), new(hw, c.Y - r - 0.024f, d), new(hw, c.Y + r + 0.024f, d), new(c.X + r + 0.024f, c.Y + r + 0.024f, d), Vector3.UnitZ, VilleMat.Plastic);
-        b.Quad(new(-hw, c.Y - r - 0.024f, d), new(c.X - r - 0.024f, c.Y - r - 0.024f, d), new(c.X - r - 0.024f, c.Y + r + 0.024f, d), new(-hw, c.Y + r + 0.024f, d), Vector3.UnitZ, VilleMat.Plastic);
+        b.Quad(new(-hw, 0f, d), new(hw, 0f, d), new(hw, c.Y - r - 0.024f, d), new(-hw, c.Y - r - 0.024f, d), Vector3.UnitZ, VilleMat.Trim);
+        b.Quad(new(-hw, c.Y + r + 0.024f, d), new(hw, c.Y + r + 0.024f, d), new(hw, h, d), new(-hw, h, d), Vector3.UnitZ, VilleMat.Trim);
+        b.Quad(new(c.X + r + 0.024f, c.Y - r - 0.024f, d), new(hw, c.Y - r - 0.024f, d), new(hw, c.Y + r + 0.024f, d), new(c.X + r + 0.024f, c.Y + r + 0.024f, d), Vector3.UnitZ, VilleMat.Trim);
+        b.Quad(new(-hw, c.Y - r - 0.024f, d), new(c.X - r - 0.024f, c.Y - r - 0.024f, d), new(c.X - r - 0.024f, c.Y + r + 0.024f, d), new(-hw, c.Y + r + 0.024f, d), Vector3.UnitZ, VilleMat.Trim);
 
-        // Coins restants, derrière le rond de l'ouverture.
-        for (var s = -1; s <= 1; s += 2)
+        // Les quatre coins, de l'angle au bord rond de l'ouverture : plus petits, on voyait la fenêtre à travers la tôle.
+        const int arcs = 20;
+        for (var k = 0; k < arcs; k++)
         {
-            for (var t = -1; t <= 1; t += 2)
-            {
-                var corner = c + new Vector3(s * (r + 0.024f), t * (r + 0.024f), -0.002f);
-                var inner = c + new Vector3(s * (r - 0.06f), t * (r - 0.06f), -0.002f);
-                b.Triangle(corner, corner with { X = inner.X }, corner with { Y = inner.Y }, Vector3.UnitZ, VilleMat.Plastic);
-            }
+            var (s0, c0) = MathF.SinCos(MathF.Tau * k / arcs);
+            var (s1, c1) = MathF.SinCos(MathF.Tau * (k + 1) / arcs);
+            var corner = c + new Vector3(MathF.Sign(c0 + c1) * (r + 0.024f), MathF.Sign(s0 + s1) * (r + 0.024f), 0f);
+            b.Triangle(corner, c + (new Vector3(c0, s0, 0f) * (r + 0.024f)), c + (new Vector3(c1, s1, 0f) * (r + 0.024f)), Vector3.UnitZ, VilleMat.Trim);
         }
 
         // Pieds et cornière du support.
@@ -514,35 +564,83 @@ internal sealed class VilleBuildingParts
         b.Tube(new(hw + 0.015f, 0.2f, 0.08f), new(hw + 0.015f, 0.2f, 0f), 0.009f, 0.009f, 5, VilleMat.Galvanized);
     }
 
+    // Vu de cinquante mètres et plus : à deux millimètres de la caisse, le noir du ventilateur et sa tôle passaient l'un devant l'autre.
     private static void AirUnitMid(VilleMeshBuilder b)
     {
-        b.Box(new(-0.41f, 0f, 0f), new(0.41f, 0.58f, 0.3f), VilleMat.Plastic, BoxOmit.Back);
-        b.Quad(new(-0.32f, 0.06f, 0.302f), new(0.15f, 0.06f, 0.302f), new(0.15f, 0.52f, 0.302f), new(-0.32f, 0.52f, 0.302f), Vector3.UnitZ, VilleMat.Void);
+        const float hole = 0.33f;
+        b.Box(new(-0.41f, 0f, 0f), new(0.41f, 0.58f, 0.3f), VilleMat.Trim, BoxOmit.Back);
+        b.Quad(new(-0.32f, 0.06f, hole), new(0.15f, 0.06f, hole), new(0.15f, 0.52f, hole), new(-0.32f, 0.52f, hole), Vector3.UnitZ, VilleMat.Void);
     }
 
-    // Store sur bras : largeur 1, descente 1, avancée 1 ; l'instance règle tout. Coordonnées x de 0 à 1 le long du store, y du mur au lambrequin.
+    // Store sur bras : largeur 1, descente 1, avancée 1 ; l'instance règle tout. Coordonnées x de 0 à 1 le long du store, y du mur au lambrequin
+    // (et 1,5 de plus dessous). De près, la toile pend entre ses trois bras et le lambrequin ondule : une toile n'est jamais une planche.
     private static void AwningMesh(VilleMeshBuilder b, bool near)
     {
-        var top = new Vector3(0f, 0f, 0f);
-        var low = new Vector3(0f, -1f, 1f);
-        var n = Vector3.Normalize(new Vector3(0f, 1f, 1f));
-        b.Quad(top with { X = -0.5f }, top with { X = 0.5f }, low with { X = 0.5f }, low with { X = -0.5f }, n, VilleMat.Awning, default, new(1f, 1f));
-        b.Quad(top with { X = 0.5f }, top with { X = -0.5f }, low with { X = -0.5f }, low with { X = 0.5f }, -n, VilleMat.Awning, new(0f, 1.5f), new(1f, 2.5f));
-
-        // Lambrequin qui pend à l'avant.
-        var hang = new Vector3(0f, -1.26f, 1f);
-        b.Quad(low with { X = -0.5f }, low with { X = 0.5f }, hang with { X = 0.5f }, hang with { X = -0.5f }, Vector3.UnitZ, VilleMat.Awning, new(0f, 1f), new(1f, 1.25f));
-        b.Quad(low with { X = 0.5f }, low with { X = -0.5f }, hang with { X = -0.5f }, hang with { X = 0.5f }, -Vector3.UnitZ, VilleMat.Awning, new(0f, 1f), new(1f, 1.25f));
-        if (near)
+        var across = near ? 18 : 1;
+        var down = near ? 5 : 1;
+        Vector3 Cloth(float u, float v)
         {
-            b.Box(new(-0.5f, -0.06f, -0.04f), new(0.5f, 0.09f, 0.1f), VilleMat.Galvanized, BoxOmit.Back);
-            foreach (var x in new[] { -0.46f, -0.02f, 0.46f })
+            var between = MathF.Abs(MathF.Sin(MathF.PI * (u - 0.04f) / 0.46f));
+            var sag = near ? (0.035f + (0.075f * between)) * MathF.Sin(MathF.PI * v) : 0f;
+            return new(u - 0.5f, -v - sag, v);
+        }
+
+        Vector3 Hem(float u, float t)
+        {
+            var wave = near ? t * ((0.016f * MathF.Sin(u * 41f)) + (0.01f * MathF.Sin((u * 97f) + 1f))) : 0f;
+            var end = near ? -1.25f - (0.02f * MathF.Sin((u * 23f) + 2f)) : -1.26f;
+            return new(u - 0.5f, -1f + ((end + 1f) * t), 1f + wave);
+        }
+
+        void Patch(Vector3 p, Vector3 q, Vector3 r, Vector3 s, Vector2 uv, Vector2 size, bool under)
+        {
+            var n = Vector3.Normalize(Vector3.Cross(q - p, s - p));
+            n = Vector3.Dot(n, new Vector3(0f, 0.3f, 1f)) < 0f ? -n : n;
+            b.Quad(p, q, r, s, n, VilleMat.Awning, uv, uv + size);
+            if (under)
             {
-                b.Bar(new(x, -0.05f, 0.02f), new(x, -0.96f, 0.97f), 0.012f, VilleMat.Iron);
+                b.Quad(p, q, r, s, -n, VilleMat.Awning, uv + new Vector2(0f, 1.5f), uv + size + new Vector2(0f, 1.5f));
+            }
+        }
+
+        for (var i = 0; i < across; i++)
+        {
+            var u0 = (float)i / across;
+            var u1 = (i + 1f) / across;
+            for (var j = 0; j < down; j++)
+            {
+                var v0 = (float)j / down;
+                var v1 = (j + 1f) / down;
+                Patch(Cloth(u0, v0), Cloth(u1, v0), Cloth(u1, v1), Cloth(u0, v1), new(u0, v0), new(u1 - u0, v1 - v0), true);
             }
 
-            b.Bar(new(-0.5f, -0.97f, 0.97f), new(0.5f, -0.97f, 0.97f), 0.012f, VilleMat.Iron);
+            Patch(Hem(u0, 0f), Hem(u1, 0f), Hem(u1, 1f), Hem(u0, 1f), new(u0, 1f), new(u1 - u0, 0.25f), true);
         }
+
+        if (near)
+        {
+            // Bras et tringle : fins en largeur (l'instance les étire jusqu'à onze mètres) et sous la toile, qui ne les laisse pas passer.
+            b.Box(new(-0.5f, -0.06f, -0.04f), new(0.5f, 0.09f, 0.1f), VilleMat.Galvanized, BoxOmit.Back);
+            foreach (var x in new[] { -0.46f, 0f, 0.46f })
+            {
+                Arm(b, x, new(-0.14f, 0f), new(-1.1f, 0.95f), 0.0016f, 0.02f);
+            }
+
+            b.Box(new(-0.5f, -1.12f, 0.93f), new(0.5f, -1.07f, 0.965f), VilleMat.Iron);
+        }
+    }
+
+    // Bras plat de from à to (y, z), large de 2 × hx et épais de 2 × t.
+    private static void Arm(VilleMeshBuilder b, float x, Vector2 from, Vector2 to, float hx, float t)
+    {
+        var d = Vector2.Normalize(to - from);
+        var m = new Vector2(d.Y, -d.X) * t;
+        Vector3 At(float side, Vector2 p) => new(x + (side * hx), p.X, p.Y);
+        var up = Vector3.Normalize(new Vector3(0f, m.X, m.Y));
+        b.Quad(At(-1f, from + m), At(1f, from + m), At(1f, to + m), At(-1f, to + m), up, VilleMat.Iron);
+        b.Quad(At(-1f, from - m), At(1f, from - m), At(1f, to - m), At(-1f, to - m), -up, VilleMat.Iron);
+        b.Quad(At(-1f, from - m), At(-1f, from + m), At(-1f, to + m), At(-1f, to - m), -Vector3.UnitX, VilleMat.Iron);
+        b.Quad(At(1f, from - m), At(1f, from + m), At(1f, to + m), At(1f, to - m), Vector3.UnitX, VilleMat.Iron);
     }
 
     // Corniche, un tronçon de 3 mètres : moulure en gradins et consoles.
@@ -679,7 +777,7 @@ internal sealed class VilleBuildingParts
     {
         b.Tube(Vector3.Zero, new(0f, 0.75f, 0f), 0.22f, 0.22f, sides, VilleMat.Galvanized);
         b.Tube(new(0f, 0.8f, 0f), new(0f, 1.02f, 0f), 0.38f, 0.1f, sides, VilleMat.Galvanized, caps: true);
-        b.Disc(new(0f, 0.8f, 0f), -Vector3.UnitY, 0.38f, sides, VilleMat.Void);
+        b.Disc(new(0f, 0.785f, 0f), -Vector3.UnitY, 0.38f, sides, VilleMat.Void);
     }
 
     private static void ChimneyMesh(VilleMeshBuilder b, bool near)
@@ -733,7 +831,7 @@ internal sealed class VilleBuildingParts
         b.Box(new(-hw - 0.06f, top, -0.07f), new(hw + 0.06f, top + 0.12f, 0.07f), VilleMat.Iron);
         foreach (var x in new[] { -3f, 0f, 3f })
         {
-            b.Box(new(x - 0.07f, 0f, -0.07f), new(x + 0.07f, top, 0f), VilleMat.Iron);
+            b.Box(new(x - 0.07f, 0f, -0.07f), new(x + 0.07f, top - 0.05f, 0f), VilleMat.Iron);
             b.Bar(new(x, 0f, -1.4f), new(x, top - 0.8f, -0.05f), 0.04f, VilleMat.Iron);
         }
 

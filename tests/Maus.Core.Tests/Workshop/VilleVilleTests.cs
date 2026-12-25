@@ -128,10 +128,13 @@ public class VilleVilleTests
         var shaders = new ShaderLibrary(missing.Add);
         foreach (var file in new[] { "ville_buildings.hlsl", "ville_props.hlsl" })
         {
-            foreach (var (entry, profile) in new[] { ("KitVS", "vs_5_0"), ("KitShadowVS", "vs_5_0"), ("OpaquePS", "ps_5_0"), ("MirrorPS", "ps_5_0") })
+            foreach (var (entry, profile) in new[] { ("KitVS", "vs_5_0"), ("KitShadowVS", "vs_5_0"), ("OpaquePS", "ps_5_0") })
             {
                 Assert.True(ShaderCompiler.IsCompleteBytecode(shaders.Get(file, entry, profile).Bytecode.Span), $"{file}, {entry}");
             }
+
+            // L'image dans le sol n'existe qu'en mode léger : ailleurs, les reflets viennent des rayons.
+            Assert.True(ShaderCompiler.IsCompleteBytecode(shaders.Get(file, "MirrorPS", "ps_5_0", ShaderManifest.LightDefines).Bytecode.Span), $"{file}, MirrorPS");
         }
 
         Assert.Empty(missing);

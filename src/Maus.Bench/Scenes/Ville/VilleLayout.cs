@@ -21,14 +21,35 @@ internal readonly record struct VilleLamp(Vector3 Foot, Vector3 Head, Vector3 Co
 /// <param name="Color">Couleur dominante de la lumière.</param>
 /// <param name="Seed">Tirage propre à l'enseigne (texte, clignotement), sur 20 bits (<see cref="VilleLayout.SeedMask"/>).</param>
 /// <param name="Across">Enseigne en drapeau : perpendiculaire à la façade, elle sort sur le trottoir.</param>
-internal readonly record struct VilleSignSlot(Vector3 Center, Vector3 Normal, Vector2 Size, Vector3 Color, int Seed, bool Across = false)
+/// <param name="Choice">Ce qu'elle montre, quand c'est choisi à la main ; sinon, tiré de <paramref name="Seed"/>.</param>
+internal readonly record struct VilleSignSlot(Vector3 Center, Vector3 Normal, Vector2 Size, Vector3 Color, int Seed, bool Across = false, VilleSignChoice? Choice = null)
 {
     /// <summary>Demi-tailles de la boîte qui l'enveloppe, selon x, y et z : la seule façon de lire la place d'une enseigne, dans les deux sens.</summary>
     /// <param name="thickness">Épaisseur de la boîte, le long de sa face.</param>
     public Vector3 HalfExtents(float thickness) => Across
         ? new Vector3(Size.X / 2f, Size.Y / 2f, thickness / 2f)
         : new Vector3(thickness / 2f, Size.Y / 2f, Size.X / 2f);
+
+    /// <summary>Vrai si les deux enseignes se traversent : leurs boîtes, de 30 cm d'épaisseur, ont une partie commune.</summary>
+    public bool Touches(VilleSignSlot other)
+    {
+        const float thickness = 0.3f;
+        var apart = Vector3.Abs(Center - other.Center);
+        var reach = HalfExtents(thickness) + other.HalfExtents(thickness);
+        return apart.X < reach.X && apart.Y < reach.Y && apart.Z < reach.Z;
+    }
 }
+
+/// <summary>Ce que montre une enseigne choisie à la main. Le reste (peinture, saleté, épaisseur des tubes) vient de son tirage.</summary>
+/// <param name="Kind">Caisson lumineux, ou tubes sur un panneau de tôle.</param>
+/// <param name="Trade">Commerce, par son nom latin (<see cref="VilleSignDesign"/>).</param>
+/// <param name="Text">Texte, dans une écriture de ce commerce.</param>
+/// <param name="Sub">Petite ligne de ce commerce ; vide : aucune.</param>
+/// <param name="Tint">Gaz des tubes ; encre d'un caisson blanc, ou film du fond d'un caisson de couleur.</param>
+/// <param name="Age">De 0 (neuve) à 1 (très vieille).</param>
+/// <param name="Framed">Un tube, ou un filet, cadre la face.</param>
+/// <param name="DeadTube">Tube mort derrière la face d'un caisson ; -1 : aucun.</param>
+internal sealed record VilleSignChoice(VilleSignKind Kind, string Trade, string Text, string Sub, Vector3 Tint, float Age, bool Framed = false, int DeadTube = -1);
 
 /// <summary>Une boutique en rez-de-chaussée : sa vitrine éclaire le trottoir (pour le module des lumières).</summary>
 /// <param name="Lot">Numéro de la parcelle dans <see cref="VilleLayout.Lots"/>.</param>
@@ -89,6 +110,27 @@ internal sealed class VilleLayout
         new(new Vector3(7.1f, 4.7f, 79.5f), -Vector3.UnitZ, new Vector2(1.7f, 3.1f), new Vector3(1f, 0.16f, 0.42f), 79501, true),
         new(new Vector3(7.1f, 4.7f, 91.2f), -Vector3.UnitZ, new Vector2(1.7f, 3.1f), new Vector3(0.1f, 0.75f, 1f), 91201, true),
         new(new Vector3(7.1f, 4.7f, 104.8f), -Vector3.UnitZ, new Vector2(1.7f, 3.1f), new Vector3(1f, 0.55f, 0.12f), 104801, true),
+    ];
+
+    // Six enseignes choisies en face, côté x négatif, où le tirage n'en a mis aucune de z = 67 à 170 : un grand pan noir devant la caméra
+    // de t = 27 à 75, et une chaussée sans rien à refléter. Toutes basses, pour que leur reflet traverse la rue jusqu'à la caméra (voir
+    // PLAN.md), entre les baies des étages, au-dessus des stores, avec du noir entre elles. Rouge, vert, ivoire, bleu, ambre : ce qui
+    // manque au côté d'en face, rose, cyan, orange et violet. La verte clignote rarement (tirage choisi : trois creux de t = 48 à 74), un tube
+    // du drapeau bleu est mort. En mode léger, le tirage est une autre rue : celles qui touchent une enseigne tirée n'y sont pas posées.
+    private static readonly VilleSignSlot[] FacingSigns =
+    [
+        new(new Vector3(-FacadeX + 0.05f, 4.45f, 107.4f), Vector3.UnitX, new Vector2(4.4f, 1.5f), new Vector3(1f, 0.16f, 0.42f), 107401, false,
+            new VilleSignChoice(VilleSignKind.Neon, "KARAOKE", "カラオケ", "2F", new Vector3(1f, 0.06f, 0.08f), 0.5f)),
+        new(new Vector3(-7.4f, 4.9f, 112.8f), -Vector3.UnitZ, new Vector2(0.95f, 3f), new Vector3(0.3f, 1f, 0.35f), 541969, true,
+            new VilleSignChoice(VilleSignKind.Neon, "DARTS BAR", "DARTS", "2F", new Vector3(0.3f, 1f, 0.22f), 0.35f, Framed: true)),
+        new(new Vector3(-FacadeX + 0.05f, 2.92f, 118.39f), Vector3.UnitX, new Vector2(1.15f, 0.42f), new Vector3(1f, 0.86f, 0.68f), 118401, false,
+            new VilleSignChoice(VilleSignKind.Lightbox, "BAR", "BAR", string.Empty, new Vector3(0.025f, 0.025f, 0.025f), 0.7f)),
+        new(new Vector3(-FacadeX + 0.05f, 3.95f, 122.5f), Vector3.UnitX, new Vector2(4.8f, 0.85f), new Vector3(1f, 0.92f, 0.8f), 122500, false,
+            new VilleSignChoice(VilleSignKind.Lightbox, "SNACK", "スナック 小川", string.Empty, new Vector3(0.75f, 0.02f, 0.2f), 0.45f)),
+        new(new Vector3(-7.38f, 6.6f, 139.25f), -Vector3.UnitZ, new Vector2(1f, 4.4f), new Vector3(0.12f, 0.38f, 1f), 139201, true,
+            new VilleSignChoice(VilleSignKind.Lightbox, "GAME", "ゲーム", "24H", new Vector3(0.12f, 0.38f, 1f), 0.6f, DeadTube: 2)),
+        new(new Vector3(-FacadeX + 0.05f, 4.65f, 149.5f), Vector3.UnitX, new Vector2(3.6f, 1.3f), new Vector3(1f, 0.55f, 0.12f), 149501, false,
+            new VilleSignChoice(VilleSignKind.Neon, "YAKITORI", "ヤキトリ", "生ビール", new Vector3(1f, 0.55f, 0.12f), 0.45f, Framed: true)),
     ];
 
     /// <summary>Part des enseignes en blanc chaud : la palette n'est pas le tout néon.</summary>
@@ -318,11 +360,14 @@ internal sealed class VilleLayout
                 Height = lot.Side > 0f && lot.ZMax > VilleAlley.ZMin - 1f && lot.ZMin < VilleAlley.ZMax + 1f ? MathF.Max(lot.Height, AlleyNeighbourHeight) : lot.Height,
             }),
         ];
-        VilleSignSlot[] finalSigns =
+        VilleSignSlot[] drawn =
         [
             .. VilleAlley.CutSigns(signs).Where(sign => !(sign.Across && sign.Center.X > 0f && SidewalkBlades.Any(blade => MathF.Abs(blade.Center.Z - sign.Center.Z) < 1f))),
             .. SidewalkBlades,
         ];
+
+        // Les choisies en dernier : les tirées gardent leur rang.
+        VilleSignSlot[] finalSigns = [.. drawn, .. FacingSigns.Where(chosen => !drawn.Any(sign => chosen.Touches(sign)))];
 
         // Boutiques : tirées d'après chaque parcelle, sans toucher à la suite principale, après la coupe pour que VilleShop.Lot reste juste.
         var shops = new List<VilleShop>();

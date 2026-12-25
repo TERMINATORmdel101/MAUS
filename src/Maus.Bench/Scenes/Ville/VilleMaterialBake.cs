@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace Maus.Bench.Scenes.Ville;
 
@@ -7,18 +8,14 @@ namespace Maus.Bench.Scenes.Ville;
 /// lancement. Calculer ici plutôt que dans les shaders donne des niveaux de détail : la route ne scintille pas au loin, et chaque
 /// matériau ne coûte qu'une ou deux lectures par pixel. Chaque image est en RVBA 8 bits ; ce que contient chaque composante est
 /// décrit dans ville_materials.hlsli. Les bruits bouclent sur le bord de l'image : aucune couture.
+/// Le joueur attend devant ce calcul. Deux règles le gardent court, sans changer un octet : une case de bruit est tirée une fois, pas à
+/// chaque point qu'elle couvre (<see cref="Clouds"/>, <see cref="Cells"/>) ; les boucles sont optimisées dès leur premier tour
+/// (AggressiveOptimization), car .NET ne le fait sinon qu'après un dixième de seconde, la moitié de leur durée.
 /// </summary>
 internal static class VilleMaterialBake
 {
     /// <summary>Taille réelle d'une répétition (mètres) ; mêmes valeurs dans ville_materials.hlsli.</summary>
-    public const float AsphaltTile = 2f;
-
     public const float ConcreteTile = 3f;
-
-    /// <summary>16 briques de 22,5 cm, 48 rangs de 7,5 cm : joints compris.</summary>
-    public const float BrickTile = 3.6f;
-
-    public const float RustTile = 1.5f;
 
     public const float CrackTile = 12f;
 
@@ -27,209 +24,232 @@ internal static class VilleMaterialBake
 
     public const float StreetLength = VilleLayout.StreetEnd - VilleLayout.StreetStart;
 
-    private const int BrickColumns = 16;
-    private const int BrickCourses = 48;
-
     /// <summary>Distance couverte par les images de fissures : 0 à cette distance, 1 sur la fissure (mètres).</summary>
     private const float CrackRange = 0.06f;
 
-    /// <summary>Asphalte : RG = normale, B = hauteur, A = part de cailloux clairs.</summary>
-    public static byte[] Asphalt(int size)
-    {
-        const int Stones = 180;
-        const int Sand = 430;
-        var height = new float[size * size];
-        var stone = new float[size * size];
-        Parallel.For(0, size, y =>
-        {
-            for (var x = 0; x < size; x++)
-            {
-                var u = x / (float)size;
-                var v = y / (float)size;
-                Worley(u * Stones, v * Stones, Stones, Stones, 11u, out var f1, out var f2, out var id);
-                var top = SmoothStep(0.06f, 0.30f, f2 - f1);
-                var kind = Random01(id, 1u);
-                var isStone = kind > 0.32f ? 1f : 0f;
-                var stoneHeight = isStone * top * (0.55f + (0.45f * Random01(id, 2u))) * (1f - (0.4f * f1));
-
-                Worley(u * Sand, v * Sand, Sand, Sand, 12u, out var s1, out var s2, out var sandId);
-                var sandTop = SmoothStep(0.05f, 0.35f, s2 - s1);
-                var sand = sandTop * 0.22f * Random01(sandId, 3u);
-
-                var matrix = Value(u * 700f, v * 700f, 700, 700, 13u) * 0.12f;
-
-                // Les plus hauts cailloux sont usés à plat par les pneus.
-                height[(y * size) + x] = MathF.Min(MathF.Max(stoneHeight, matrix) + sand, 0.85f);
-                stone[(y * size) + x] = Math.Clamp((isStone * top * (0.35f + (0.65f * Random01(id, 4u)))) + (sand * 0.9f), 0f, 1f);
-            }
-        });
-
-        return Pack(height, stone, size, size, AsphaltTile / size, AsphaltTile / size, 0.003f, 0.5f);
-    }
+    /// <summary>Rapiéçages de la chaussée : une seule liste pour l'image de la rue et pour le sol abîmé (<see cref="VilleGroundShape"/>).</summary>
+    internal static VilleMaterialPatch[] Patches { get; } = MakePatches();
 
     /// <summary>Béton : RG = normale, B = hauteur, A = taches en nuages (sert aussi de grand bruit à tous les matériaux).</summary>
-    public static byte[] Concrete(int size)
+    public static byte[] Concrete(int size, ParallelOptions loops)
     {
         var height = new float[size * size];
         var stain = new float[size * size];
-        Parallel.For(0, size, y =>
+        var columns = Columns(size);
+        var bodies = new Clouds(4, 4, 7, 21u);
+        var sands = new Clouds(128, 128, 3, 22u);
+        var pits = new Cells(200, 200, 23u);
+        var warpsU = new Clouds(3, 3, 3, 24u);
+        var warpsV = new Clouds(3, 3, 3, 25u);
+        var clouds = new Clouds(3, 3, 6, 26u);
+        Parallel.For(0, size, loops, Row);
+        return Pack(height, stain, size, size, ConcreteTile / size, ConcreteTile / size, 0.0012f, 0.8f, loops);
+
+        [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+        void Row(int y)
         {
+            Span<float> body = stackalloc float[size];
+            Span<float> sand = stackalloc float[size];
+            Span<float> bendU = stackalloc float[size];
+            Span<float> bendV = stackalloc float[size];
+            var v = y / (float)size;
+            bodies.Line(columns, v, body);
+            sands.Line(columns, v, sand);
+            warpsU.Line(columns, v, bendU);
+            warpsV.Line(columns, v, bendV);
             for (var x = 0; x < size; x++)
             {
-                var u = x / (float)size;
-                var v = y / (float)size;
-                var body = Fbm(u, v, 4, 4, 7, 21u);
-                var sand = Fbm(u, v, 128, 128, 3, 22u);
-                Worley(u * 200f, v * 200f, 200, 200, 23u, out var f1, out _, out var id);
+                var u = columns[x];
+                var f1 = pits.Nearest(u * 200f, v * 200f, out var id);
                 var pit = Random01(id, 5u) > 0.72f ? SmoothStep(0.34f, 0.08f, f1) : 0f;
-                height[(y * size) + x] = Math.Clamp(0.55f + ((body - 0.5f) * 0.55f) + ((sand - 0.5f) * 0.45f) - (pit * 0.42f), 0f, 1f);
+                height[(y * size) + x] = Math.Clamp(0.55f + ((body[x] - 0.5f) * 0.55f) + ((sand[x] - 0.5f) * 0.45f) - (pit * 0.42f), 0f, 1f);
 
                 // Bords francs des coulures : le bruit plié donne des contours, pas un simple flou.
-                var warpU = u + ((Fbm(u, v, 3, 3, 3, 24u) - 0.5f) * 0.18f);
-                var warpV = v + ((Fbm(u, v, 3, 3, 3, 25u) - 0.5f) * 0.18f);
-                var cloud = Fbm(Wrap01(warpU), Wrap01(warpV), 3, 3, 6, 26u);
-                stain[(y * size) + x] = SmoothStep(0.26f, 0.74f, cloud);
+                var warpU = u + ((bendU[x] - 0.5f) * 0.18f);
+                var warpV = v + ((bendV[x] - 0.5f) * 0.18f);
+                stain[(y * size) + x] = SmoothStep(0.26f, 0.74f, clouds.At(Wrap01(warpU), Wrap01(warpV)));
             }
-        });
-
-        return Pack(height, stain, size, size, ConcreteTile / size, ConcreteTile / size, 0.0012f, 0.8f);
-    }
-
-    /// <summary>Briques en appareil courant : RG = normale, B = hauteur (joints sous 0,45), A = teinte propre à chaque brique.</summary>
-    public static byte[] Brick(int size)
-    {
-        var height = new float[size * size];
-        var tint = new float[size * size];
-        Parallel.For(0, size, y =>
-        {
-            for (var x = 0; x < size; x++)
-            {
-                var u = x / (float)size;
-                var v = y / (float)size;
-                var rowPosition = v * BrickCourses;
-                var course = (int)MathF.Floor(rowPosition);
-                var columnPosition = (u * BrickColumns) + ((course & 1) * 0.5f);
-                var column = (int)MathF.Floor(columnPosition);
-                var wrapped = ((column % BrickColumns) + BrickColumns) % BrickColumns;
-                var id = (uint)((course * BrickColumns) + wrapped + 1);
-
-                // Chaque brique a sa taille, sa place et son relief, à quelques millimètres près.
-                var localX = ((columnPosition - column - 0.5f) * 0.225f) - ((Random01(id, 1u) - 0.5f) * 0.003f);
-                var localY = ((rowPosition - course - 0.5f) * 0.075f) - ((Random01(id, 2u) - 0.5f) * 0.0024f);
-                var halfX = 0.1065f + (Random01(id, 3u) * 0.002f);
-                var halfY = 0.0315f + (Random01(id, 4u) * 0.0015f);
-                var dx = MathF.Abs(localX) - halfX + 0.003f;
-                var dy = MathF.Abs(localY) - halfY + 0.003f;
-                var outside = MathF.Sqrt((MathF.Max(dx, 0f) * MathF.Max(dx, 0f)) + (MathF.Max(dy, 0f) * MathF.Max(dy, 0f)));
-                var distance = outside + MathF.Min(MathF.Max(dx, dy), 0f) - 0.003f;
-
-                // Arêtes écornées, davantage sur certaines briques.
-                var chipped = Random01(id, 5u) > 0.82f ? 0.014f : 0.005f;
-                distance += (Fbm(u, v, 96, 96, 3, 31u) - 0.5f) * chipped;
-                var mask = SmoothStep(0.0026f, -0.0026f, distance);
-
-                var surface = 0.70f + (0.10f * Random01(id, 6u)) + ((Fbm(u, v, 48, 48, 5, 32u) - 0.5f) * 0.26f);
-                var rounded = SmoothStep(0f, -0.009f, distance);
-                var brickHeight = surface * (0.86f + (0.14f * rounded));
-                var mortarHeight = 0.30f + ((Value(u * 384f, v * 384f, 384, 384, 33u) - 0.5f) * 0.14f);
-                height[(y * size) + x] = Math.Clamp(mortarHeight + ((brickHeight - mortarHeight) * mask), 0f, 1f);
-                tint[(y * size) + x] = Math.Clamp((Random01(id, 7u) * 0.72f) + ((Fbm(u, v, 24, 24, 3, 34u) - 0.5f) * 0.5f) + 0.14f, 0f, 1f);
-            }
-        });
-
-        return Pack(height, tint, size, size, BrickTile / size, BrickTile / size, 0.008f, 0.7f);
-    }
-
-    /// <summary>Rouille : RG = normale, B = hauteur des écailles, A = ordre d'apparition (plus c'est haut, plus tôt ça rouille).</summary>
-    public static byte[] Rust(int size)
-    {
-        var height = new float[size * size];
-        var order = new float[size * size];
-        Parallel.For(0, size, y =>
-        {
-            for (var x = 0; x < size; x++)
-            {
-                var u = x / (float)size;
-                var v = y / (float)size;
-                var warpU = Wrap01(u + ((Fbm(u, v, 5, 5, 3, 41u) - 0.5f) * 0.1f));
-                var warpV = Wrap01(v + ((Fbm(u, v, 5, 5, 3, 42u) - 0.5f) * 0.1f));
-                var blotch = Fbm(warpU, warpV, 6, 6, 7, 43u);
-                Worley(u * 120f, v * 120f, 120, 120, 44u, out var f1, out var f2, out var id);
-                var scale = SmoothStep(0.02f, 0.24f, f2 - f1) * (0.45f + (0.55f * Random01(id, 6u)));
-                Worley(u * 300f, v * 300f, 300, 300, 45u, out var g1, out _, out var pitId);
-                var pit = Random01(pitId, 7u) > 0.6f ? SmoothStep(0.34f, 0.05f, g1) : 0f;
-                var grain = Fbm(u, v, 96, 96, 3, 46u);
-                height[(y * size) + x] = Math.Clamp((scale * 0.55f) + ((grain - 0.5f) * 0.8f) + 0.25f - (pit * 0.3f), 0f, 1f);
-                order[(y * size) + x] = SmoothStep(0.30f, 0.70f, blotch + ((grain - 0.5f) * 0.2f));
-            }
-        });
-
-        return Pack(height, order, size, size, RustTile / size, RustTile / size, 0.0015f, 0.9f);
+        }
     }
 
     /// <summary>
     /// Fissures, en distance : nettes de près malgré la taille des pixels. R = faïençage serré (cases de 30 cm), G = longues fissures
     /// qui s'arrêtent et repartent, B et A = variations de largeur. Le module choisit où elles apparaissent.
     /// </summary>
-    public static byte[] Cracks(int size)
+    public static byte[] Cracks(int size, ParallelOptions loops)
     {
         const int Fine = 40;
         const int LongX = 6;
         const int LongY = 4;
         var pixels = new byte[size * size * 4];
-        Parallel.For(0, size, y =>
+        var columns = Columns(size);
+        var warpsX = new Clouds(24, 24, 3, 91u);
+        var warpsY = new Clouds(24, 24, 3, 92u);
+        var fine = new Cells(Fine, Fine, 93u);
+        var bendsX = new Clouds(5, 5, 4, 94u);
+        var ripplesX = new Clouds(64, 64, 2, 95u);
+        var bendsY = new Clouds(5, 5, 4, 96u);
+        var ripplesY = new Clouds(64, 64, 2, 97u);
+        var large = new Cells(LongX, LongY, 98u);
+        var widths = new Clouds(40, 40, 3, 99u);
+        var grains = new Clouds(160, 160, 2, 100u);
+        Parallel.For(0, size, loops, Row);
+        return pixels;
+
+        [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+        void Row(int y)
         {
+            Span<float> warpX = stackalloc float[size];
+            Span<float> warpY = stackalloc float[size];
+            Span<float> wideX = stackalloc float[size];
+            Span<float> wideY = stackalloc float[size];
+            Span<float> tightX = stackalloc float[size];
+            Span<float> tightY = stackalloc float[size];
+            Span<float> width = stackalloc float[size];
+            Span<float> grain = stackalloc float[size];
+            var v = y / (float)size;
+            warpsX.Line(columns, v, warpX);
+            warpsY.Line(columns, v, warpY);
+            bendsX.Line(columns, v, wideX);
+            bendsY.Line(columns, v, wideY);
+            ripplesX.Line(columns, v, tightX);
+            ripplesY.Line(columns, v, tightY);
+            widths.Line(columns, v, width);
+            grains.Line(columns, v, grain);
             for (var x = 0; x < size; x++)
             {
-                var u = x / (float)size;
-                var v = y / (float)size;
-                var warpX = Fbm(u, v, 24, 24, 3, 91u) - 0.5f;
-                var warpY = Fbm(u, v, 24, 24, 3, 92u) - 0.5f;
-                var fineEdge = WorleyEdge((u * Fine) + warpX, (v * Fine) + warpY, Fine, Fine, 93u, out _) * (CrackTile / Fine);
+                var u = columns[x];
+                var fineEdge = fine.Edge((u * Fine) + (warpX[x] - 0.5f), (v * Fine) + (warpY[x] - 0.5f), out _) * (CrackTile / Fine);
 
-                var bendX = ((Fbm(u, v, 5, 5, 4, 94u) - 0.5f) * 1.4f) + ((Fbm(u, v, 64, 64, 2, 95u) - 0.5f) * 0.1f);
-                var bendY = ((Fbm(u, v, 5, 5, 4, 96u) - 0.5f) * 1.4f) + ((Fbm(u, v, 64, 64, 2, 97u) - 0.5f) * 0.1f);
-                var longEdge = WorleyEdge((u * LongX) + bendX, (v * LongY) + bendY, LongX, LongY, 98u, out var edgeId) * (CrackTile / LongX);
+                var bendX = ((wideX[x] - 0.5f) * 1.4f) + ((tightX[x] - 0.5f) * 0.1f);
+                var bendY = ((wideY[x] - 0.5f) * 1.4f) + ((tightY[x] - 0.5f) * 0.1f);
+                var longEdge = large.Edge((u * LongX) + bendX, (v * LongY) + bendY, out var edgeId) * (CrackTile / LongX);
                 var o = ((y * size) + x) * 4;
                 pixels[o] = ToByte(1f - (fineEdge / CrackRange));
                 pixels[o + 1] = ToByte(Random01(edgeId, 9u) > 0.45f ? 1f - (longEdge / CrackRange) : 0f);
-                pixels[o + 2] = ToByte(Fbm(u, v, 40, 40, 3, 99u));
-                pixels[o + 3] = ToByte(Fbm(u, v, 160, 160, 2, 100u));
+                pixels[o + 2] = ToByte(width[x]);
+                pixels[o + 3] = ToByte(grain[x]);
             }
-        });
-
-        return pixels;
+        }
     }
 
     /// <summary>
-    /// Toute la rue en une seule image, sans répétition le long de z. R = creux du sol, en rang de 0 à 1 parmi ceux de la chaussée :
-    /// « R &lt; 0,3 » couvre 30 % de la chaussée, d'où un niveau d'eau qu'on choisit sans tâtonner. G = bords des rapiéçages, en distance.
-    /// B = rapiéçages (0 dehors, sinon leur âge). A = usure et saletés.
+    /// Toute la rue en une seule image, sans répétition le long de z. R = petits nuages de la chaussée ; sur le trottoir, état de la dalle
+    /// (<see cref="VilleSlabState"/>), le même sur toute sa surface. G = bords des rapiéçages, en distance. B = rapiéçages (0 dehors, sinon
+    /// leur âge). A = usure et saletés.
     /// </summary>
-    public static byte[] Street(int width, int length)
+    public static byte[] Street(int width, int length, ParallelOptions loops)
     {
-        var patches = MakePatches();
-        var count = width * length;
-        var raw = new float[count];
-        var pixels = new byte[count * 4];
-        Parallel.For(0, length, y =>
+        var pixels = new byte[width * length * 4];
+        var columns = new StreetColumn[width];
+        var places = new float[width];
+        for (var x = 0; x < width; x++)
         {
+            columns[x] = new StreetColumn(((x + 0.5f) / width * StreetWidth) - (StreetWidth / 2f));
+            places[x] = (columns[x].X + (StreetWidth / 2f)) / StreetWidth;
+        }
+
+        var ragged = StreetNoise(3f, 58u);
+        var stains = StreetNoise(0.6f, 81u);
+        var spots = StreetNoise(2.1f, 82u);
+        var oils = StreetNoise(0.3f, 83u);
+        Parallel.For(0, length, loops, Row);
+        return pixels;
+
+        [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+        void Row(int y)
+        {
+            Span<float> border = stackalloc float[width];
+            Span<float> stain = stackalloc float[width];
+            Span<float> spot = stackalloc float[width];
+            Span<float> oil = stackalloc float[width];
             var worldZ = ((y + 0.5f) / length * StreetLength) + VilleLayout.StreetStart;
-            var row = patches.Where(p => worldZ > p.ZMin - 0.2f && worldZ < p.ZMax + 0.2f).ToArray();
+            var v = (worldZ - VilleLayout.StreetStart) / StreetLength;
+            stains.Line(places, v, stain);
+            spots.Line(places, v, spot);
+            oils.Line(places, v, oil);
+            var row = Patches.Where(p => worldZ > p.ZMin - 0.2f && worldZ < p.ZMax + 0.2f).ToArray();
+            if (row.Length > 0)
+            {
+                ragged.Line(places, v, border);
+            }
+
+            var clouds = new StreetClouds();
+            var slab = int.MinValue;
+            byte state = 0;
             for (var x = 0; x < width; x++)
             {
-                var worldX = ((x + 0.5f) / width * StreetWidth) - (StreetWidth / 2f);
-                var inside = StreetInside(worldX, worldZ, row, out var patchAge, out var patchEdge);
-                raw[(y * width) + x] = StreetHollow(worldX, worldZ, inside);
+                var column = columns[x];
+                var inside = StreetInside(column.X, worldZ, row, border[x], out var patchAge, out var patchEdge);
                 var o = ((y * width) + x) * 4;
+                if (MathF.Abs(column.X) > VilleLayout.RoadHalfWidth)
+                {
+                    // Une dalle a le même état d'un bord à l'autre.
+                    var here = (int)MathF.Floor(column.X / VilleCpuGround.SlabSize);
+                    if (here != slab)
+                    {
+                        slab = here;
+                        state = (byte)((int)VilleGroundShape.StateAt(column.X, worldZ) * VilleGroundShape.StateStep);
+                    }
+
+                    pixels[o] = state;
+                }
+                else
+                {
+                    pixels[o] = ToByte(clouds.At(column.X, worldZ));
+                }
+
                 pixels[o + 1] = ToByte(1f - (patchEdge / CrackRange));
                 pixels[o + 2] = ToByte(inside ? 0.3f + (0.7f * patchAge) : 0f);
-                pixels[o + 3] = ToByte(StreetWear(worldX, worldZ));
+                pixels[o + 3] = ToByte(column.Wear((stain[x] * 0.6f) + (spot[x] * 0.4f), oil[x]));
             }
-        });
+        }
+    }
 
-        Equalize(raw, width, length, pixels);
+    /// <summary>
+    /// Dégâts du sol (<see cref="VilleGroundShape"/>), une seule image de façade à façade, sur toute la rue que la caméra voit de près. R =
+    /// profondeur, en racine : fine là où le sol affleure. G = niveau de l'eau, 1 au ras du plan, 0 sans eau. B = distance à la fissure la plus
+    /// proche, en racine, 1 dans la fissure. A = saleté, 0,5 = rien. Un grain d'arrondi évite les marches d'un huitième de degré que le reflet
+    /// d'un sol mouillé montrerait.
+    /// </summary>
+    /// <param name="width">Points en travers de la rue.</param>
+    /// <param name="length">Points le long de la rue.</param>
+    /// <param name="loops">Où tournent ses boucles, et leur arrêt ; sans précision, sur les fils partagés.</param>
+    public static byte[] Damage(int width, int length, ParallelOptions? loops = null)
+    {
+        // Mode léger : une case couvre quatre points, sinon le bord d'un trou de 3 cm par pixel se crénelle.
+        var side = width < 1024 ? 2 : 1;
+        var pixels = new byte[width * length * 4];
+        Parallel.For(0, length, loops ?? new ParallelOptions(), Row);
         return pixels;
+
+        [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+        void Row(int y)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var sum = Vector4.Zero;
+                for (var k = 0; k < side * side; k++)
+                {
+                    var worldX = VilleGroundShape.MapMinX + ((x + (((k % side) + 0.5f) / side)) / width * VilleGroundShape.MapWidth);
+                    var worldZ = VilleGroundShape.MapMinZ + ((y + (((k / side) + 0.5f) / side)) / length * VilleGroundShape.MapLength);
+                    var point = VilleGroundShape.At(worldX, worldZ);
+                    sum += new Vector4(
+                        MathF.Sqrt(point.Depth / VilleGroundShape.DepthRange),
+                        MathF.Max(1f - (point.Level / VilleGroundShape.LevelRange), 0f),
+                        1f - MathF.Sqrt(point.Edge / VilleGroundShape.EdgeRange),
+                        0.5f + (0.5f * point.Dirt));
+                }
+
+                sum /= side * side;
+                var o = ((y * width) + x) * 4;
+                var grain = sum.X > 0f ? (Random01((uint)o, 7u) - 0.5f) / 255f : 0f;
+                pixels[o] = ToByte(sum.X + grain);
+                pixels[o + 1] = ToByte(sum.Y);
+                pixels[o + 2] = ToByte(sum.Z);
+                pixels[o + 3] = ToByte(sum.W);
+            }
+        }
     }
 
     /// <summary>Vrai si <paramref name="pixels"/> se raccordent de part et d'autre du bord : pour vérifier une texture répétée.</summary>
@@ -246,7 +266,8 @@ internal static class VilleMaterialBake
         return worst / 255f;
     }
 
-    private static bool StreetInside(float x, float z, VilleMaterialPatch[] row, out float age, out float edge)
+    /// <param name="ragged">Bruit fin en ce point : le bord d'un rapiéçage n'est jamais tout à fait droit.</param>
+    private static bool StreetInside(float x, float z, VilleMaterialPatch[] row, float ragged, out float age, out float edge)
     {
         var inside = false;
         age = 0f;
@@ -262,41 +283,15 @@ internal static class VilleMaterialBake
             }
 
             var border = MathF.Abs(MathF.Max(dx, dz));
-            edge = MathF.Min(edge, border + ((Noise(x, z, 3f, 58u) - 0.5f) * 0.012f));
+            edge = MathF.Min(edge, border + ((ragged - 0.5f) * 0.012f));
         }
 
         return inside;
     }
 
-    /// <summary>Hauteur du sol, avant le classement : bombé, ornières, ondulations, de quoi faire de vraies flaques et non des taches rondes.</summary>
-    private static float StreetHollow(float x, float z, bool patched)
-    {
-        var distance = MathF.Abs(x);
-        var large = (Noise(x, z, 0.09f, 51u) * 0.55f) + (Noise(x, z, 0.19f, 52u) * 0.45f);
-        var medium = Noise(x, z, 0.5f, 53u);
-        var small = (Noise(x, z, 1.7f, 54u) * 0.65f) + (Noise(x, z, 5.5f, 55u) * 0.35f);
-        var relief = ((large - 0.5f) * 1.35f) + ((medium - 0.5f) * 0.5f) + ((small - 0.5f) * 0.24f);
-        if (distance >= VilleLayout.RoadHalfWidth)
-        {
-            return relief + 0.25f;
-        }
-
-        var crown = distance / VilleLayout.RoadHalfWidth;
-        var gutter = SmoothStep(3.5f, 4.45f, distance);
-        var rutDepth = 0.4f + (0.6f * Noise(x, z, 0.04f, 56u));
-        var ruts = (Bump(distance, 1.35f, 0.34f) + Bump(distance, 3.15f, 0.34f)) * rutDepth;
-        return relief + (crown * crown * -0.25f) - (gutter * 0.42f) - (ruts * 0.3f) + (patched ? 0.06f : 0f);
-    }
-
-    /// <summary>Usure : sombre sur les voies (gouttes d'huile, pneus), clair et sale vers les bordures.</summary>
-    private static float StreetWear(float x, float z)
-    {
-        var distance = MathF.Abs(x);
-        var patches = (Noise(x, z, 0.6f, 81u) * 0.6f) + (Noise(x, z, 2.1f, 82u) * 0.4f);
-        var oil = Bump(distance, 2.25f, 0.42f) * (0.5f + (0.5f * Noise(x, z, 0.3f, 83u)));
-        var curb = SmoothStep(3.9f, 4.4f, distance) * (1f - SmoothStep(4.45f, 4.55f, distance));
-        return Math.Clamp(0.5f + ((patches - 0.5f) * 0.9f) - (oil * 0.3f) + (curb * 0.28f), 0f, 1f);
-    }
+    /// <summary>Bruit à l'échelle de la rue, pour <paramref name="frequency"/> cases par mètre ; boucle sur l'image de la rue.</summary>
+    private static Clouds StreetNoise(float frequency, uint seed) =>
+        new(Math.Max(1, (int)MathF.Round(StreetWidth * frequency)), Math.Max(1, (int)MathF.Round(StreetLength * frequency)), 1, seed);
 
     private static VilleMaterialPatch[] MakePatches()
     {
@@ -309,64 +304,31 @@ internal static class VilleMaterialBake
             var length = trench ? 10f + (random.NextSingle() * 22f) : 1.5f + (random.NextSingle() * 7f);
             var x = -4.3f + (random.NextSingle() * (8.6f - width));
             var z = VilleLayout.StreetStart + (random.NextSingle() * (StreetLength - length));
-            patches[i] = new VilleMaterialPatch(x, x + width, z, z + length, random.NextSingle());
+            patches[i] = new VilleMaterialPatch(x, x + width, z, z + length, random.NextSingle(), trench);
         }
 
-        return patches;
-    }
-
-    /// <summary>Remplace les hauteurs par leur rang parmi celles de la chaussée : voir <see cref="Street"/>.</summary>
-    private static void Equalize(float[] raw, int width, int length, byte[] pixels)
-    {
-        const int Bins = 4096;
-        var low = float.MaxValue;
-        var high = float.MinValue;
-        var firstRoad = (int)((StreetWidth / 2f - VilleLayout.RoadHalfWidth) / StreetWidth * width);
-        var lastRoad = width - firstRoad;
-        for (var y = 0; y < length; y++)
-        {
-            for (var x = firstRoad; x < lastRoad; x++)
-            {
-                low = MathF.Min(low, raw[(y * width) + x]);
-                high = MathF.Max(high, raw[(y * width) + x]);
-            }
-        }
-
-        var histogram = new long[Bins];
-        var span = MathF.Max(high - low, 1e-5f);
-        var total = 0L;
-        for (var y = 0; y < length; y++)
-        {
-            for (var x = firstRoad; x < lastRoad; x++)
-            {
-                histogram[Math.Clamp((int)((raw[(y * width) + x] - low) / span * Bins), 0, Bins - 1)]++;
-                total++;
-            }
-        }
-
-        var rank = new float[Bins];
-        var sum = 0L;
-        for (var i = 0; i < Bins; i++)
-        {
-            sum += histogram[i];
-            rank[i] = sum / (float)total;
-        }
-
-        Parallel.For(0, length, y =>
-        {
-            for (var x = 0; x < width; x++)
-            {
-                var bin = Math.Clamp((int)((raw[(y * width) + x] - low) / span * Bins), 0, Bins - 1);
-                pixels[((y * width) + x) * 4] = ToByte(rank[bin]);
-            }
-        });
+        // Ceux que la caméra regarde de près, posés à la main : des branchements qui coupent la rue, une longue tranchée, des reprises.
+        return
+        [
+            .. patches,
+            new VilleMaterialPatch(0.7f, 1.6f, 15.5f, 40.8f, 0.45f, true),
+            new VilleMaterialPatch(-4.1f, 4.1f, 28.4f, 29.3f, 0.2f, true),
+            new VilleMaterialPatch(-4.0f, -2.3f, 22.2f, 26.4f, 0.12f, false),
+            new VilleMaterialPatch(-3.9f, -1.7f, 34.2f, 37.6f, 0.65f, false),
+            new VilleMaterialPatch(-4.1f, 4.1f, 66.2f, 67.0f, 0.55f, true),
+            new VilleMaterialPatch(-1.6f, 1.2f, 87.6f, 92.8f, 0.1f, false),
+            new VilleMaterialPatch(-4.1f, 4.1f, 96.1f, 97.1f, 0.35f, true),
+            new VilleMaterialPatch(-2.6f, -1.6f, 99.5f, 129.0f, 0.5f, true),
+            new VilleMaterialPatch(0.4f, 2.4f, 108.2f, 113.0f, 0.16f, false),
+            new VilleMaterialPatch(1.3f, 4.0f, 119.6f, 125.4f, 0.4f, false),
+        ];
     }
 
     /// <summary>Assemble une image : normale d'après la hauteur (en mètres, donc la vraie pente), hauteur, et une valeur libre.</summary>
-    private static byte[] Pack(float[] height, float[] extra, int width, int rows, float texelU, float texelV, float relief, float strength)
+    private static byte[] Pack(float[] height, float[] extra, int width, int rows, float texelU, float texelV, float relief, float strength, ParallelOptions loops)
     {
         var pixels = new byte[width * rows * 4];
-        Parallel.For(0, rows, y =>
+        Parallel.For(0, rows, loops, y =>
         {
             var up = ((y + rows - 1) % rows) * width;
             var down = ((y + 1) % rows) * width;
@@ -414,135 +376,291 @@ internal static class VilleMaterialBake
 
     private static float Random01(uint id, uint salt) => Hash(id ^ (salt * 2654435761u)) / (float)uint.MaxValue;
 
-    private static float Lattice(int x, int y, int periodX, int periodY, uint seed)
-    {
-        var wx = ((x % periodX) + periodX) % periodX;
-        var wy = ((y % periodY) + periodY) % periodY;
-        return Hash(Hash((uint)wx ^ (seed * 16777619u)) ^ (uint)wy) / (float)uint.MaxValue;
-    }
+    /// <summary>Le tirage d'une case.</summary>
+    internal static uint Draw(int x, int y, uint seed) => Hash(Hash((uint)x ^ (seed * 16777619u)) ^ (uint)y);
 
-    /// <summary>Bruit de valeur qui boucle sur <paramref name="periodX"/> × <paramref name="periodY"/> cases.</summary>
-    private static float Value(float x, float y, int periodX, int periodY, uint seed)
-    {
-        var ix = (int)MathF.Floor(x);
-        var iy = (int)MathF.Floor(y);
-        var fx = x - ix;
-        var fy = y - iy;
-        var sx = fx * fx * fx * ((fx * ((fx * 6f) - 15f)) + 10f);
-        var sy = fy * fy * fy * ((fy * ((fy * 6f) - 15f)) + 10f);
-        var a = Lattice(ix, iy, periodX, periodY, seed);
-        var b = Lattice(ix + 1, iy, periodX, periodY, seed);
-        var c = Lattice(ix, iy + 1, periodX, periodY, seed);
-        var d = Lattice(ix + 1, iy + 1, periodX, periodY, seed);
-        return a + ((b - a) * sx) + ((c - a) * sy) + ((a - b - c + d) * sx * sy);
-    }
+    /// <summary>Le numéro de la case, ramené dans la répétition.</summary>
+    private static int Wrap(int cell, int period) => (uint)cell < (uint)period ? cell : ((cell % period) + period) % period;
 
-    private static float Fbm(float u, float v, int periodX, int periodY, int octaves, uint seed)
+    private static float Smooth(float f) => f * f * f * ((f * ((f * 6f) - 15f)) + 10f);
+
+    /// <summary>La place de chaque colonne d'une image carrée, de 0 compris à 1 exclu.</summary>
+    private static float[] Columns(int size)
     {
-        var sum = 0f;
-        var weight = 0.5f;
-        var total = 0f;
-        for (var i = 0; i < octaves; i++)
+        var columns = new float[size];
+        for (var x = 0; x < size; x++)
         {
-            sum += weight * Value(u * periodX, v * periodY, periodX, periodY, seed + ((uint)i * 131u));
-            total += weight;
-            weight *= 0.5f;
-            periodX *= 2;
-            periodY *= 2;
+            columns[x] = x / (float)size;
         }
 
-        return sum / total;
+        return columns;
     }
 
-    /// <summary>Bruit à l'échelle de la rue, en mètres, pour <paramref name="frequency"/> cases par mètre ; boucle sur l'image de la rue.</summary>
-    private static float Noise(float x, float z, float frequency, uint seed)
+    /// <summary>
+    /// Bruit de valeur à plusieurs tailles, chacune deux fois plus fine et deux fois plus faible que la précédente ; la première boucle sur
+    /// <c>periodX</c> × <c>periodY</c> cases.
+    /// </summary>
+    internal sealed class Clouds
     {
-        var px = Math.Max(1, (int)MathF.Round(StreetWidth * frequency));
-        var pz = Math.Max(1, (int)MathF.Round(StreetLength * frequency));
-        return Value((x + (StreetWidth / 2f)) / StreetWidth * px, (z - VilleLayout.StreetStart) / StreetLength * pz, px, pz, seed);
-    }
+        /// <summary>Pour chaque taille, les coins de ses cases ; la première colonne et la première ligne y sont répétées à la fin.</summary>
+        private readonly (int PeriodX, int PeriodY, float[] Corners)[] _sizes;
 
-    /// <summary>Bruit cellulaire de S. Worley (1996), qui boucle : distances aux deux points les plus proches, en cases, et numéro du plus proche.</summary>
-    private static void Worley(float x, float y, int periodX, int periodY, uint seed, out float f1, out float f2, out uint id)
-    {
-        var ix = (int)MathF.Floor(x);
-        var iy = (int)MathF.Floor(y);
-        var fx = x - ix;
-        var fy = y - iy;
-        var d1 = 64f;
-        var d2 = 64f;
-        id = 0u;
-        for (var j = -1; j <= 1; j++)
+        public Clouds(int periodX, int periodY, int octaves, uint seed)
         {
-            for (var i = -1; i <= 1; i++)
+            _sizes = new (int, int, float[])[octaves];
+            for (var i = 0; i < octaves; i++)
             {
-                var wx = (((ix + i) % periodX) + periodX) % periodX;
-                var wy = (((iy + j) % periodY) + periodY) % periodY;
-                var h = Hash(Hash((uint)wx ^ (seed * 16777619u)) ^ (uint)wy);
-                var ox = i + ((h & 0xFFFF) / 65535f) - fx;
-                var oy = j + ((h >> 16) / 65535f) - fy;
-                var d = (ox * ox) + (oy * oy);
-                if (d < d1)
+                var corners = new float[(periodX + 1) * (periodY + 1)];
+                for (var y = 0; y <= periodY; y++)
                 {
-                    d2 = d1;
-                    d1 = d;
-                    id = h;
+                    for (var x = 0; x <= periodX; x++)
+                    {
+                        corners[(y * (periodX + 1)) + x] = Draw(x % periodX, y % periodY, seed + ((uint)i * 131u)) / (float)uint.MaxValue;
+                    }
                 }
-                else if (d < d2)
-                {
-                    d2 = d;
-                }
+
+                _sizes[i] = (periodX, periodY, corners);
+                periodX *= 2;
+                periodY *= 2;
             }
         }
 
-        f1 = MathF.Sqrt(d1);
-        f2 = MathF.Sqrt(d2);
-    }
-
-    /// <summary>Distance à la frontière entre les deux cellules les plus proches (bissectrice : vraie distance, en cases), et numéro de cette frontière.</summary>
-    private static float WorleyEdge(float x, float y, int periodX, int periodY, uint seed, out uint edgeId)
-    {
-        var ix = (int)MathF.Floor(x);
-        var iy = (int)MathF.Floor(y);
-        var fx = x - ix;
-        var fy = y - iy;
-        var d1 = 64f;
-        var d2 = 64f;
-        var near = Vector2.Zero;
-        var second = Vector2.Zero;
-        var id1 = 0u;
-        var id2 = 0u;
-        for (var j = -1; j <= 1; j++)
+        /// <summary>Une ligne entière d'image, à <paramref name="v"/> fixé : un résultat par place de <paramref name="us"/> (de 0 compris à 1 exclu).</summary>
+        [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+        public void Line(ReadOnlySpan<float> us, float v, Span<float> result)
         {
-            for (var i = -1; i <= 1; i++)
+            result.Clear();
+            var weight = 0.5f;
+            var total = 0f;
+            foreach (var (periodX, periodY, corners) in _sizes)
             {
-                var wx = (((ix + i) % periodX) + periodX) % periodX;
-                var wy = (((iy + j) % periodY) + periodY) % periodY;
-                var h = Hash(Hash((uint)wx ^ (seed * 16777619u)) ^ (uint)wy);
-                var offset = new Vector2(i + ((h & 0xFFFF) / 65535f) - fx, j + ((h >> 16) / 65535f) - fy);
-                var d = offset.LengthSquared();
-                if (d < d1)
+                var y = v * periodY;
+                var iy = (int)MathF.Floor(y);
+                var sy = Smooth(y - iy);
+                var top = corners.AsSpan(iy * (periodX + 1), periodX + 1);
+                var bottom = corners.AsSpan((iy + 1) * (periodX + 1), periodX + 1);
+                for (var i = 0; i < us.Length; i++)
                 {
-                    d2 = d1;
-                    second = near;
-                    id2 = id1;
-                    d1 = d;
-                    near = offset;
-                    id1 = h;
+                    var x = us[i] * periodX;
+                    var ix = (int)MathF.Floor(x);
+                    result[i] += weight * Between(top[ix], top[ix + 1], bottom[ix], bottom[ix + 1], Smooth(x - ix), sy);
                 }
-                else if (d < d2)
-                {
-                    d2 = d;
-                    second = offset;
-                    id2 = h;
-                }
+
+                total += weight;
+                weight *= 0.5f;
+            }
+
+            foreach (ref var value in result)
+            {
+                value /= total;
             }
         }
 
-        edgeId = id1 ^ id2;
-        var between = second - near;
-        return Vector2.Dot((near + second) * 0.5f, between / MathF.Max(between.Length(), 1e-5f));
+        /// <summary>Un point quelconque.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+        public float At(float u, float v)
+        {
+            var sum = 0f;
+            var weight = 0.5f;
+            var total = 0f;
+            foreach (var (periodX, periodY, corners) in _sizes)
+            {
+                var x = u * periodX;
+                var y = v * periodY;
+                var ix = (int)MathF.Floor(x);
+                var iy = (int)MathF.Floor(y);
+                var top = (Wrap(iy, periodY) * (periodX + 1)) + Wrap(ix, periodX);
+                var bottom = top + periodX + 1;
+                sum += weight * Between(corners[top], corners[top + 1], corners[bottom], corners[bottom + 1], Smooth(x - ix), Smooth(y - iy));
+                total += weight;
+                weight *= 0.5f;
+            }
+
+            return sum / total;
+        }
+
+        private static float Between(float a, float b, float c, float d, float sx, float sy) =>
+            a + ((b - a) * sx) + ((c - a) * sy) + ((a - b - c + d) * sx * sy);
     }
 
-    private readonly record struct VilleMaterialPatch(float XMin, float XMax, float ZMin, float ZMax, float Age);
+    /// <summary>Bruit cellulaire de S. Worley (1996), qui boucle sur <c>periodX</c> × <c>periodY</c> cases : un point tiré dans chacune.</summary>
+    internal sealed class Cells
+    {
+        private readonly int _periodX;
+        private readonly int _periodY;
+
+        /// <summary>Les points, avec une case de plus de chaque côté : les voisines d'une case se lisent sans tester le bord.</summary>
+        private readonly (float X, float Y, uint Id)[] _points;
+
+        public Cells(int periodX, int periodY, uint seed)
+        {
+            _periodX = periodX;
+            _periodY = periodY;
+            _points = new (float, float, uint)[(periodX + 2) * (periodY + 2)];
+            for (var i = 0; i < _points.Length; i++)
+            {
+                var h = Draw(Wrap((i % (periodX + 2)) - 1, periodX), Wrap((i / (periodX + 2)) - 1, periodY), seed);
+                _points[i] = ((h & 0xFFFF) / 65535f, (h >> 16) / 65535f, h);
+            }
+        }
+
+        /// <summary>Distance au point le plus proche, en cases, et son numéro.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+        public float Nearest(float x, float y, out uint id)
+        {
+            var at = Find(x, y, out var fx, out var fy);
+            var nearest = 64f;
+            id = 0u;
+            for (var j = -1; j <= 1; j++)
+            {
+                for (var i = -1; i <= 1; i++)
+                {
+                    ref readonly var point = ref _points[at + (j * (_periodX + 2)) + i];
+                    var ox = i + point.X - fx;
+                    var oy = j + point.Y - fy;
+                    var d = (ox * ox) + (oy * oy);
+                    if (d < nearest)
+                    {
+                        nearest = d;
+                        id = point.Id;
+                    }
+                }
+            }
+
+            return MathF.Sqrt(nearest);
+        }
+
+        /// <summary>Distance à la frontière entre les deux cellules les plus proches (bissectrice : vraie distance, en cases), et numéro de cette frontière.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+        public float Edge(float x, float y, out uint edgeId)
+        {
+            var at = Find(x, y, out var fx, out var fy);
+            var d1 = 64f;
+            var d2 = 64f;
+            var near = Vector2.Zero;
+            var second = Vector2.Zero;
+            var id1 = 0u;
+            var id2 = 0u;
+            for (var j = -1; j <= 1; j++)
+            {
+                for (var i = -1; i <= 1; i++)
+                {
+                    ref readonly var point = ref _points[at + (j * (_periodX + 2)) + i];
+                    var offset = new Vector2(i + point.X - fx, j + point.Y - fy);
+                    var d = offset.LengthSquared();
+                    if (d < d1)
+                    {
+                        d2 = d1;
+                        second = near;
+                        id2 = id1;
+                        d1 = d;
+                        near = offset;
+                        id1 = point.Id;
+                    }
+                    else if (d < d2)
+                    {
+                        d2 = d;
+                        second = offset;
+                        id2 = point.Id;
+                    }
+                }
+            }
+
+            edgeId = id1 ^ id2;
+            var between = second - near;
+            return Vector2.Dot((near + second) * 0.5f, between / MathF.Max(between.Length(), 1e-5f));
+        }
+
+        /// <summary>La case où tombe un point, et sa place dedans (0 à 1).</summary>
+        private int Find(float x, float y, out float fx, out float fy)
+        {
+            var ix = (int)MathF.Floor(x);
+            var iy = (int)MathF.Floor(y);
+            fx = x - ix;
+            fy = y - iy;
+            return ((Wrap(iy, _periodY) + 1) * (_periodX + 2)) + Wrap(ix, _periodX) + 1;
+        }
+    }
+
+    /// <summary>Ce qui, dans l'usure de la rue, ne dépend que de la distance à l'axe.</summary>
+    private readonly struct StreetColumn
+    {
+        private readonly float _oil;
+        private readonly float _curb;
+
+        public StreetColumn(float x)
+        {
+            X = x;
+            var distance = MathF.Abs(x);
+            _oil = Bump(distance, 2.25f, 0.42f);
+            _curb = SmoothStep(3.9f, 4.4f, distance) * (1f - SmoothStep(4.45f, 4.55f, distance));
+        }
+
+        /// <summary>Distance à l'axe de la rue, négative à gauche (m).</summary>
+        public float X { get; }
+
+        /// <summary>Usure : sombre sur les voies (gouttes d'huile, pneus), clair et sale vers les bordures.</summary>
+        /// <param name="patches">Grandes taches.</param>
+        /// <param name="spots">Bruit des gouttes d'huile.</param>
+        public float Wear(float patches, float spots)
+        {
+            var oil = _oil * (0.5f + (0.5f * spots));
+            return Math.Clamp(0.5f + ((patches - 0.5f) * 0.9f) - (oil * 0.3f) + (_curb * 0.28f), 0f, 1f);
+        }
+    }
+
+    /// <summary>
+    /// Nuages de 90 à 15 cm, jamais deux fois les mêmes. Le film d'eau les suit : avec un carreau répété tous les mètres, le regard rasant
+    /// en faisait des rangées régulières dans les reflets lointains. Chaque taille est tournée à sa façon : ses cases ne s'alignent pas.
+    /// </summary>
+    private struct StreetClouds()
+    {
+        private Trail _large = new(51u);
+        private Trail _middle = new(52u);
+        private Trail _small = new(53u);
+
+        /// <summary>À lire de proche en proche : une case de bruit sert à tous les points qui s'y suivent.</summary>
+        public float At(float x, float z)
+        {
+            var sum = (_large.Value((x * 0.88f) - (z * 0.66f), (x * 0.66f) + (z * 0.88f)) * 0.48f)
+                + (_middle.Value((x * 1.1f) + (z * 2.5f), (z * 1.1f) - (x * 2.5f)) * 0.32f)
+                + (_small.Value((x * 5.9f) - (z * 2.4f), (x * 2.4f) + (z * 5.9f)) * 0.2f);
+            return SmoothStep(0.2f, 0.8f, sum);
+        }
+    }
+
+    /// <summary><see cref="VilleCpuNoise.Value"/> le long d'un trajet : les coins d'une case sont gardés tant qu'on n'en sort pas.</summary>
+    internal struct Trail(uint seed)
+    {
+        private float _x = float.NaN;
+        private float _y;
+        private float _a;
+        private float _b;
+        private float _c;
+        private float _d;
+
+        public float Value(float x, float y)
+        {
+            var fx = MathF.Floor(x);
+            var fy = MathF.Floor(y);
+            if (fx != _x || fy != _y)
+            {
+                // À un coin de case, le bruit vaut le tirage de ce coin.
+                (_x, _y) = (fx, fy);
+                _a = VilleCpuNoise.Value(fx, fy, seed);
+                _b = VilleCpuNoise.Value(fx + 1f, fy, seed);
+                _c = VilleCpuNoise.Value(fx, fy + 1f, seed);
+                _d = VilleCpuNoise.Value(fx + 1f, fy + 1f, seed);
+            }
+
+            var tx = x - fx;
+            var ty = y - fy;
+            tx = tx * tx * (3f - (2f * tx));
+            ty = ty * ty * (3f - (2f * ty));
+            return _a + ((_b - _a) * tx) + ((_c - _a) * ty) + ((_a - _b - _c + _d) * tx * ty);
+        }
+    }
 }
+
+/// <summary>Un rapiéçage de la chaussée, en mètres. Age : 0 neuf et noir, 1 vieux et gris. Trench : une tranchée, longue et droite.</summary>
+internal readonly record struct VilleMaterialPatch(float XMin, float XMax, float ZMin, float ZMax, float Age, bool Trench);

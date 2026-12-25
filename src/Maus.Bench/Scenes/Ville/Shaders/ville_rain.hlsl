@@ -18,7 +18,7 @@ StructuredBuffer<float4> Hits : register(t1);
 StructuredBuffer<float4> DripSources : register(t2);
 Texture2D<float> Shelter : register(t3);
 Texture2D<float4> BlurWide : register(t4);
-Texture2D<float4> HitNormal : register(t6);
+Texture2D<float4> HitNormal : register(t6);   // calcul des impacts, puis éclaboussures
 Texture2D<float4> BlurNear : register(t7);
 
 static const float Gravity = 9.81;
@@ -75,7 +75,8 @@ float HalfPose()
 Drop FallingDrop(uint i)
 {
     // Trois groupes, chacun dans sa boîte posée devant la caméra, dans le sens du regard ; ils se relaient en fondu selon la distance.
-    // Le groupe proche commence à 50 cm de l'objectif : ses gouttes y sont de grandes taches floues.
+    // Le groupe proche commence à 60 cm de l'objectif et n'est complet qu'à 2 m : plus près, une goutte n'est qu'une grande tache, et
+    // plusieurs à la fois se voyaient avant la rue.
     float3 box;
     float ahead;
     float2 fadeIn;
@@ -85,7 +86,7 @@ Drop FallingDrop(uint i)
     {
         box = float3(9.0, 6.0, 9.0);
         ahead = 4.0;
-        fadeIn = float2(0.5, 1.1);
+        fadeIn = float2(0.6, 2.2);
         fadeOut = float2(7.0, 8.6);
         weight = 1.0;
     }
@@ -426,9 +427,9 @@ StreakPixel StreakVS(uint vertex : SV_VertexID, uint instance : SV_InstanceID)
     // moins de 0,001 : invisible, comme sur une vraie image.
     float share = diameter / (2.0 * halfLength + diameter);
     float spread = (truePixels * (lengthPixels + truePixels)) / (widthPixels * (lengthPixels + widthPixels));
-    // Les gouttes des deux premiers mètres, larges et floues, seraient invisibles à cette échelle ; sur un film on les voit comme de
-    // larges rubans pâles devant les lumières : gain de 2,5 à 50 cm, 1 au-delà de 4 m.
-    float nearGain = lerp(2.5, 1.0, smoothstep(0.5, 4.0, distance));
+    // Les gouttes des deux premiers mètres, larges et floues, seraient invisibles à cette échelle ; sur un film on les devine comme des
+    // traînées pâles devant les lumières : gain de 1,5 au plus près, 1 au-delà de 4 m.
+    float nearGain = lerp(1.5, 1.0, smoothstep(0.8, 4.0, distance));
     float force = share * saturate(spread) * strength * nearGain;
     // Une goutte claire laisse presque tout passer : l'opacité reste faible, la lumière s'ajoute.
     o.Color = float4(light * force, saturate(force));
@@ -440,16 +441,18 @@ StreakPixel StreakVS(uint vertex : SV_VertexID, uint instance : SV_InstanceID)
 
 float4 StreakPS(StreakPixel input) : SV_Target
 {
-    // Capsule : un segment de la longueur de la strie, élargi de la largeur. Nette, le profil d'une goutte ; floue, une tache presque
-    // égale au bord largement adouci : une goutte faible et floue, tout près de l'objectif, ne doit pas se lire comme une baguette de
-    // verre à bords nets (vu dans la ruelle, t = 90). Plus elle est floue, plus elle s'efface.
+    // Capsule : un segment de la longueur de la strie, élargi de la largeur. Nette, le profil d'une goutte. Floue, celui d'une tache ronde
+    // qui a glissé pendant la pose : bombé en travers, et montant sur toute une largeur à chaque bout. Égale d'un bord à l'autre et coupée
+    // à ses bouts, elle se lisait comme une baguette de verre pâle devant le ciel. Plus elle est floue, plus elle s'efface.
     float core = input.Shape.x;
     float halfSpan = 0.5 * (core + 1.0);
     float2 p = float2(input.Local.x * 0.5, input.Local.y * halfSpan);
     float d = length(float2(p.x, max(abs(p.y) - core * 0.5, 0.0))) * 2.0;
     float sharpProfile = pow(saturate(1.0 - d), 1.6) * 2.2;
-    float discProfile = smoothstep(0.0, 0.55, 1.0 - d) * (0.85 + 0.15 * d) * lerp(1.0, 0.6, smoothstep(0.7, 1.0, input.Shape.y));
-    float shape = lerp(sharpProfile, discProfile, smoothstep(0.2, 0.8, input.Shape.y));
+    float dome = saturate(1.0 - input.Local.x * input.Local.x);
+    float ends = smoothstep(0.0, 1.0, (halfSpan - abs(p.y)) / min(halfSpan, 1.6));
+    float softProfile = dome * dome * ends * lerp(1.1, 0.5, smoothstep(0.7, 1.0, input.Shape.y));
+    float shape = lerp(sharpProfile, softProfile, smoothstep(0.2, 0.8, input.Shape.y));
     // Une goutte qui tombe oscille : sa strie porte de petits renflements clairs, pas une ligne égale.
     float beads = input.Shape.z > 0.0 ? 0.75 + 0.25 * sin(input.Local.y * input.Shape.z * 3.14159 + input.Shape.w) : 1.0;
     return input.Color * shape * beads;
@@ -462,25 +465,29 @@ float4 StreakPS(StreakPixel input) : SV_Target
 struct SplashPixel
 {
     float4 Position : SV_Position;
-    float2 Local : TEXCOORD0;
-    nointerpolation float4 Color : COLOR0;
-    nointerpolation float2 Shape : COLOR1;       // ouverture de la couronne, tirage
+    float2 Local : TEXCOORD0;                // couronne : en rayons, y = 0 au sol ; gouttelette : en pixels
+    nointerpolation float4 Color : COLOR0;   // lumière (rgb) ; couronne : aplatissement de son ouverture vue d'ici (a)
+    nointerpolation float4 Shape : COLOR1;   // couronne : rayon de l'ouverture, hauteur, taille d'un pixel, tirage ; gouttelette : demi-longueur
 };
 
 // Éclaboussures. Module0 : x = durée de vie d'un impact (s), y = force, z = nombre d'impacts tirés avant les filets (0 : aucun filet),
 // w = lumières de la ruelle.
 
-// Une couronne d'eau est faite de lames et de gouttelettes tournées dans tous les sens : elle renvoie la lumière des sources qui la
-// touchent, et surtout ce que l'eau renvoie déjà à cet endroit (la traînée d'un néon ou d'une lampe dans le sol). Sur le bitume sombre,
-// presque rien : c'est dans les reflets colorés qu'un impact s'allume, et il en prend la couleur, pas du sel blanc partout.
-static const float SplashLightScale = 0.12;
+// Une couronne d'eau est translucide : elle renvoie la lumière des sources qui la touchent, à moitié teintée par le sol qu'on voit au
+// travers, et un peu de ce que l'eau renvoie déjà à cet endroit (la traînée d'un néon ou d'une lampe). Nette sous une lampe, colorée près
+// d'une enseigne, presque rien sur le bitume sombre : du sel blanc partout se lisait comme de petits caractères.
+static const float SplashLightScale = 0.32;
+static const float SplashReflected = 1.2;
 
 float3 SplashLight(float3 world, float4 clip)
 {
     float2 uv = clip.xy / clip.w * float2(0.5, -0.5) + 0.5;
     float3 here = BlurNear.SampleLevel(LinearClamp, uv, 0.0).rgb;
     here /= 1.0 + Luminance(here) * 0.5;
-    return RainLight(world + float3(0.0, 0.05, 0.0), (uint)Module0.w) * SplashLightScale + here * 3.0 + SurroundLight(uv) * 0.05;
+    float3 through = clamp(here / max(Luminance(here), 1e-3), 0.3, 2.0);
+    float3 light = RainLight(world + float3(0.0, 0.05, 0.0), (uint)Module0.w) * lerp(1.0, through, 0.5) * SplashLightScale;
+    light /= 1.0 + Luminance(light) * 0.4;
+    return light + here * SplashReflected + SurroundLight(uv) * 0.05;
 }
 
 // Part des impacts de pluie qui font une couronne visible : les autres ne se voient que par leurs anneaux dans l'eau. Toutes ensemble
@@ -493,9 +500,18 @@ bool CrownShown(float4 hit, bool drip)
     return drip || RainRandom(HashU(asuint(hit.x) ^ asuint(hit.z)), 5u) <= CrownShare;
 }
 
-// Une couronne de goutte de pluie fait 1 à 5 cm avec ses gouttelettes et dure un peu plus d'un dixième de seconde, jet compris ; celle
-// d'une goutte tombée d'un store, plus grosse, 5 à 9 cm : assez pour que le sol pétille, là où une lumière l'éclaire.
+// Une couronne de goutte de pluie fait 2 à 5 cm de large avec ses gouttelettes et dure un peu plus d'un dixième de seconde ; celle d'une
+// goutte tombée d'un store, plus grosse, 6 à 11 cm.
 static const float CrownLife = 0.14;
+
+// Part de l'eau d'une flaque où les couronnes de la pluie s'effacent : là, une goutte fait un rond (WaterRings, ville_rain_ground.hlsl), et
+// l'eau doit rester un miroir. Le canal mouillé du G-buffer n'est plein que dans l'eau (MatFlood).
+bool OnWater(float3 world)
+{
+    float4 clip = mul(float4(world, 1.0), ViewProjNoJitter);
+    float2 uv = clip.xy / max(clip.w, 0.1) * float2(0.5, -0.5) + 0.5;
+    return all(uv > 0.0) && all(uv < 1.0) && HitNormal.Load(int3(int2(uv * Resolution), 0)).z > 0.985;
+}
 
 SplashPixel CrownVS(uint vertex : SV_VertexID, uint instance : SV_InstanceID)
 {
@@ -506,63 +522,85 @@ SplashPixel CrownVS(uint vertex : SV_VertexID, uint instance : SV_InstanceID)
     float life = drip ? 0.6 : Module0.x;
     float age = hit.w * life / (drip ? 0.16 : CrownLife);
     float distance = length(hit.xyz - CameraPos);
-    if (age >= 1.0 || distance > 90.0 || !CrownShown(hit, drip))
+    float reach = drip ? 45.0 : 20.0;
+    if (age >= 1.0 || distance > reach || !CrownShown(hit, drip) || (!drip && OnWater(hit.xyz)))
     {
         return o;
     }
 
     uint seed = HashU(asuint(hit.x) ^ asuint(hit.z));
-    // Tailles très inégales (beaucoup de petites, quelques grosses, au carré du tirage) et éclat propre à chaque couronne : deux
-    // impacts voisins ne se ressemblent pas.
-    float size = drip ? lerp(0.05, 0.09, RainRandom(seed, 1u)) : lerp(0.008, 0.05, pow(RainRandom(seed, 1u), 2.0));
-    float pixels = max(size * PixelsPerMeter(distance), 0.001);
-    float grown = max(size, 1.3 / PixelsPerMeter(distance));
-    float dim = saturate(pixels / 1.3) * lerp(0.4, 1.4, RainRandom(seed, 2u));
+    // Tailles très inégales (beaucoup de petites, quelques grosses), éclat propre à chaque couronne : deux impacts voisins ne se
+    // ressemblent pas.
+    float size = drip ? lerp(0.030, 0.055, RainRandom(seed, 1u)) : lerp(0.010, 0.030, pow(RainRandom(seed, 1u), 1.7));
+    float pixel = 1.0 / (size * PixelsPerMeter(distance));
 
+    // Le dessin tient dans un rayon de la couronne, plus la marge où il s'adoucit.
+    float2 local = RainQuad[vertex];
+    local = float2(local.x * (1.0 + 1.5 * pixel), local.y < 0.0 ? -1.5 * pixel : 1.35 + 1.5 * pixel);
     float3 toCamera = CameraPos - hit.xyz;
     float3 right = normalize(float3(toCamera.z, 0.0, -toCamera.x));
-    float2 corner = RainQuad[vertex];
-    float height = grown * 1.15;
-    float3 world = hit.xyz + right * corner.x * grown + float3(0.0, (corner.y * 0.5 + 0.5) * height, 0.0);
-    o.Position = mul(float4(world, 1.0), ViewProjNoJitter);
-    o.Local = corner * float2(1.0, 0.5) + float2(0.0, 0.5);
-    // Au-delà de 15 à 20 m, une couronne d'un ou deux centimètres ne se voit plus : seuls les filets des stores, plus gros, vont plus loin.
-    float fade = (1.0 - age) * (1.0 - (drip ? smoothstep(25.0, 45.0, distance) : smoothstep(12.0, 20.0, distance)));
-    o.Color = float4(SplashLight(hit.xyz, o.Position) * fade * dim * Module0.y * (drip ? 1.6 : 1.0), 0.0);
-    o.Shape = float2(0.25 + 0.75 * sqrt(age), (float)(seed & 0xFFFFu));
+    o.Position = mul(float4(hit.xyz + (right * local.x + float3(0.0, local.y, 0.0)) * size, 1.0), ViewProjNoJitter);
+    o.Local = local;
+    float4 foot = mul(float4(hit.xyz, 1.0), ViewProjNoJitter);
+
+    // Au-delà d'une quinzaine de mètres, une couronne de deux centimètres ne se voit plus : seuls les filets des stores vont plus loin. La
+    // plupart se devinent à peine, quelques-unes attrapent la lumière : toutes du même éclat, elles semaient le trottoir de grains de sel.
+    float glow = drip ? lerp(0.5, 1.4, RainRandom(seed, 2u)) : lerp(0.12, 1.5, pow(RainRandom(seed, 2u), 2.2));
+    float fade = (1.0 - age * age) * (1.0 - smoothstep(reach * 0.45, reach, distance)) * glow;
+    o.Color = float4(SplashLight(hit.xyz, foot) * fade * Module0.y, clamp(toCamera.y / distance, 0.12, 1.0));
+    // Elle s'ouvre vite, monte, puis retombe en s'évasant.
+    o.Shape = float4(lerp(0.22, 0.8, sqrt(age)), 0.8 * sin(3.14159 * pow(age, 0.6)) + 0.05, pixel, (float)(seed & 0xFFFFu));
     return o;
 }
 
 float4 CrownPS(SplashPixel input) : SV_Target
 {
-    // Un point clair à la base et quelques gouttelettes projetées en éventail : de loin il ne reste que le point. Puis, quand la
-    // couronne retombe, un jet vertical d'une goutte qui remonte du cratère (jet de Worthington), court et bref.
     float2 q = input.Local;
-    uint seed = (uint)input.Shape.y;
-    float open = input.Shape.x;
-    float base = exp(-dot(q, q) * 70.0) * (1.15 - open * 0.75);
-    float sum = base;
-    [unroll]
-    for (uint i = 0u; i < 5u; i++)
+    float mouth = input.Shape.x;
+    float height = input.Shape.y;
+    float pixel = input.Shape.z;
+    uint seed = (uint)input.Shape.w;
+
+    // Rien de plus fin que le pixel : posé après l'anticrénelage, un trait d'un pixel ferait un signe d'écriture sur le sol.
+    float soft = max(0.12, 0.8 * pixel);
+
+    // Une gerbe évasée et translucide, plus dense au pied, sans contour : en un cinquantième de seconde, l'eau bouge de toute sa taille.
+    float lean = (RainRandom(seed, 66u) - 0.5) * 0.5;
+    float x = q.x - lean * q.y;
+    float wall = max(mouth * lerp(0.45, 0.8, saturate(q.y / height)), soft);
+    float rise = saturate(q.y / soft + 0.5) * saturate((height + soft - q.y) / (height + soft));
+    float sum = exp(-x * x / (wall * wall)) * rise * 0.85;
+
+    // De tout près seulement (les gros filets des stores), la lèvre de la couronne se devine : une ellipse très plate vue d'aussi bas, plus
+    // claire d'un côté que de l'autre. Plus loin, ses deux bords feraient deux tirets l'un sur l'autre : un signe, pas de l'eau.
+    float near = smoothstep(0.13, 0.05, pixel);
+    if (near > 0.0)
     {
-        float lean = (RainRandom(seed + i, 61u) - 0.5) * 1.5;
-        float reach = lerp(0.3, 0.95, RainRandom(seed + i, 62u));
-        float radius = lerp(0.03, 0.065, RainRandom(seed + i, 63u));
-        float2 tip = float2(lean * open, reach * open * (1.7 - open * 0.9));
-        float2 miss = (q - tip) / radius;
-        sum += exp(-dot(miss, miss)) * 0.85;
+        float2 e = float2(x, (q.y - height) / input.Color.a);
+        float around = max(length(e), 1e-3);
+        float off = (around - mouth) * around / max(length(float2(e.x, e.y / input.Color.a)), 1e-3);
+        sum += near * exp(-off * off / (soft * soft)) * (0.35 + 0.25 * e.x / around * (lean > 0.0 ? 1.0 : -1.0));
     }
 
-    // open va de 0,25 à 1 avec l'âge : le jet monte entre 0,55 et 0,8, puis retombe ; une couronne sur deux en a un.
-    float jetAge = saturate((open - 0.55) / 0.45);
-    float jetHeight = sin(jetAge * 3.14159) * lerp(0.5, 0.95, RainRandom(seed, 64u));
-    float jet = exp(-q.x * q.x * 300.0) * step(q.y, jetHeight) * step(0.0, jetHeight - 0.02) * step(0.5, RainRandom(seed, 65u));
-    sum += jet * 0.7;
-    return input.Color * sum;
+    // Quatre gouttelettes qui s'en détachent et retombent ; de loin, leurs points séparés se liraient comme de l'écriture.
+    float age = saturate((mouth - 0.22) / 0.58);
+    age *= age;
+    [unroll]
+    for (uint i = 0u; i < 4u; i++)
+    {
+        float out_ = RainRandom(seed + i, 61u) * 2.0 - 1.0;
+        float up = lerp(0.5, 1.5, RainRandom(seed + i, 62u));
+        float2 miss = q - float2(out_ * (mouth + 0.25 * age), height + (up - 1.3 * age) * age);
+        float radius = lerp(0.05, 0.1, RainRandom(seed + i, 63u));
+        float spread = radius * radius + 0.5 * pixel * pixel;
+        sum += exp(-dot(miss, miss) / spread) * radius * radius / spread * lerp(0.3, 0.8, near);
+    }
+
+    return float4(input.Color.rgb * sum, 0.0);
 }
 
-// Deux gouttelettes par impact proche : mouvement balistique, étirées par la pose. Plus fines qu'un pixel, leur lumière s'étale et
-// elles disparaissent : de loin, elles feraient des poils clairs sur tout le sol.
+// Deux gouttelettes par impact proche : mouvement balistique, étirées par la pose. Plus fines qu'un pixel, elles sont dessinées sur deux ou
+// trois et leur lumière s'étale : d'un pixel de large, elles feraient des poils clairs sur tout le sol.
 SplashPixel SpatterVS(uint vertex : SV_VertexID, uint instance : SV_InstanceID)
 {
     SplashPixel o = (SplashPixel)0;
@@ -572,7 +610,7 @@ SplashPixel SpatterVS(uint vertex : SV_VertexID, uint instance : SV_InstanceID)
     float life = Module0.x;
     float flight = hit.w * life;
     float distance = length(hit.xyz - CameraPos);
-    if (flight >= 0.42 || distance > 10.0 || !CrownShown(hit, false))
+    if (flight >= 0.42 || distance > 10.0 || !CrownShown(hit, false) || OnWater(hit.xyz))
     {
         return o;
     }
@@ -596,19 +634,20 @@ SplashPixel SpatterVS(uint vertex : SV_VertexID, uint instance : SV_InstanceID)
     float2 direction = pixels / span;
     float2 side = float2(-direction.y, direction.x);
     float truePixels = 0.0016 * PixelsPerMeter(distance);
-    float width = max(truePixels, 1.2);
+    const float margin = 2.0;
     float2 corner = RainQuad[vertex];
     float4 clip = corner.y < 0.0 ? a : b;
-    clip.xy += (side * corner.x + direction * corner.y) * width * 0.5 * 2.0 * InvResolution * clip.w;
+    clip.xy += (side * corner.x + direction * corner.y) * margin * 2.0 * InvResolution * clip.w;
     o.Position = clip;
-    o.Local = corner;
-    float fade = (1.0 - smoothstep(5.0, 10.0, distance)) * saturate(truePixels / width) * saturate(truePixels / width);
+    o.Local = corner * float2(margin, 0.5 * span + margin);
+    o.Shape = float4(0.5 * span, 0.0, 0.0, 0.0);
+    float fade = (1.0 - smoothstep(5.0, 10.0, distance)) * saturate(truePixels / 1.7);
     o.Color = float4(SplashLight(centre, clip) * 0.35 * fade * Module0.y, 0.0);
     return o;
 }
 
 float4 SpatterPS(SplashPixel input) : SV_Target
 {
-    float d = saturate(1.0 - length(input.Local * float2(1.0, 0.8)));
-    return input.Color * d * d;
+    float2 miss = float2(input.Local.x, max(abs(input.Local.y) - input.Shape.x, 0.0));
+    return input.Color * exp(-dot(miss, miss) * 1.1);
 }

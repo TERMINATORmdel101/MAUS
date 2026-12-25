@@ -39,9 +39,9 @@ internal sealed class VilleLighting : IVilleModule, IVilleCompute, IVilleShadowS
     private bool _ownAtlas;
     private Vector4 _without;
 
-    // Réglage d'essai, comme MAUS_VILLE_SANS : MAUS_VILLE_LUMIERES_SANS=douces,contact,cases,cones retire les ombres douces (lecture
-    // simple de l'atlas), les ombres de contact, les sources en plus par case (32 au lieu de 64), ou la lumière des lampes de la ruelle
-    // dans sa pluie, pour voir et chronométrer ce que chacune apporte.
+    // Réglage d'essai, comme MAUS_VILLE_SANS : MAUS_VILLE_LUMIERES_SANS=douces,contact,cones retire les ombres douces (lecture simple de
+    // l'atlas), les ombres de contact, ou la lumière des lampes de la ruelle dans sa pluie, pour voir et chronométrer ce que chacune
+    // apporte.
     private static readonly HashSet<string> Removed = new(
         (Environment.GetEnvironmentVariable("MAUS_VILLE_LUMIERES_SANS") ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
         StringComparer.OrdinalIgnoreCase);
@@ -60,7 +60,7 @@ internal sealed class VilleLighting : IVilleModule, IVilleCompute, IVilleShadowS
         // Ruelle, hors du mode léger : ses vues d'ombre sont prises avant les vitrines, qui gardent les petites cases restantes.
         var alley = light ? [] : VilleAlleyLighting.Create();
         var list = VilleLightList.Create(load.Layout, light, alley.Count(a => a.Eye is { Large: true }), alley.Count(a => a.Eye is { Large: false }));
-        var grid = VilleLightGrid.Create(list.Lights, light ? VilleLightGrid.LightPerCell : Removed.Contains("cases") ? 32 : VilleLightGrid.FullPerCell);
+        var grid = VilleLightGrid.Create(list.Lights, light ? VilleLightGrid.LightPerCell : VilleLightGrid.FullPerCell);
         _without = new Vector4(Removed.Contains("douces") ? 1f : 0f, Removed.Contains("contact") ? 1f : 0f, 0f, 0f);
         var lights = new List<VilleLightData>(list.Lights);
         var eyes = new List<VilleShadowEye>(list.ShadowEyes);
@@ -382,11 +382,11 @@ internal static class VilleLightList
                 new Vector4(VilleLightKind.Opening, -1f, 0.15f, 0f)));
         }
 
-        // Enseignes : un caisson ou des tubes, à l'échelle de PLAN.md. Le blanc chaud est un caisson (luminance 3), la couleur un néon
-        // (tubes de 6 à 16 sur environ un sixième de la face) : même ordre d'intensité. Elles clignotent avec leur panneau, et suivent
+        // Enseignes : un caisson ou des tubes, à l'échelle de PLAN.md. Le blanc chaud est un caisson (luminance 1 à 2,4), la couleur un néon
+        // (tubes de 6 à 14 sur environ un sixième de la face) : même ordre d'intensité. Elles clignotent avec leur panneau, et suivent
         // le dessin du module des enseignes : éteinte, aucune lumière ; lettres mortes, moins ; néon, la teinte de ses tubes.
         // La source est 0,3 m sous l'enseigne, tournée vers le trottoir : elle n'éclaire pas sa propre face. Plus forte que la face seule
-        // (luminance 8 et 7 au lieu de 3 et 2,4) : le caisson rayonne aussi par ses côtés et ses tubes nus, et une enseigne doit teinter
+        // (luminance 8 et 7, contre 2,4 au plus pour une face) : le caisson rayonne aussi par ses côtés et ses tubes nus, et une enseigne doit teinter
         // nettement le trottoir mouillé, le distributeur et le mur sous elle (un caisson de 3 m² vaut environ la moitié d'un lampadaire).
         foreach (var (sign, color, scale) in LitSigns(layout))
         {
@@ -551,7 +551,7 @@ internal sealed class VilleLightGrid
     public const float Cell = 4f;
     public const int Columns = 18;
     public const int Rows = 152;
-    /// <summary>Sources par case : 64 en complet (la passe 5 les éclaire toutes, par pixel), 16 en mode léger ; l'image du sol en garde 32.</summary>
+    /// <summary>Sources par case : 64 en complet (la passe 5 les éclaire toutes, par pixel) ; 16 en mode léger, l'image du sol en garde 8.</summary>
     public const int FullPerCell = 64;
     public const int LightPerCell = 16;
 
@@ -709,9 +709,10 @@ internal readonly record struct VilleShadowView(Vector3 Eye, Matrix4x4 ViewProj,
 
 /// <summary>
 /// Les lumières de la ruelle (<see cref="VilleAlley.Lights"/>) dans le tampon t9, hors du mode léger : après les sources de la rue, hors
-/// des zones du sol. Les shaders de ce module les lisent à part, quand le point est près de la ruelle (AlleyLightReach de
-/// ville_lights.hlsli) ; la pluie et la brume, qui les prennent déjà dans <see cref="VilleAlley.Lights"/>, ne les voient pas : rien
-/// n'y est compté deux fois. Une lumière enfermée n'éclaire que la ruelle ; les murs arrêtent les autres comme ceux de la rue.
+/// des zones du sol. Les shaders de ce module, les rayons et la vapeur les lisent à part, quand le point est près de la ruelle
+/// (AlleyLightReach de ville_lights.hlsli) ; la pluie et la brume, qui les prennent déjà dans <see cref="VilleAlley.Lights"/>, ne les
+/// voient pas : rien n'y est compté deux fois. Une lumière enfermée n'éclaire que la ruelle ; les murs arrêtent les autres comme ceux de
+/// la rue.
 /// Ombres : une grande case par lampe murale ; une petite pour l'imposte, la fenêtre de cuisine et l'enseigne du fond. Les enseignes en
 /// drapeau et le bandeau de l'entrée, lumineux des deux faces, n'ont que les ombres de contact, comme les enseignes de la rue.
 /// </summary>

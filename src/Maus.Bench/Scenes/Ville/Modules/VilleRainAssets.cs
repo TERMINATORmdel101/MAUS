@@ -165,7 +165,8 @@ internal static class VilleRainAssets
     }
 
     /// <summary>
-    /// Tuile d'eau, raccordée sur ses bords : pente du bruit (rg), bruit large (b), bruit fin (a), avec ses niveaux de détail.
+    /// Tuile d'eau, raccordée sur ses bords : pente du bruit (rg), bruit large (b), bruit fin (a), avec ses niveaux de détail. Lus : r, qui
+    /// fait serpenter les filets des façades, et b, qui module les rideaux de pluie.
     /// </summary>
     public static ITexture CreateFlowTile(IGpuDevice device)
     {
@@ -218,9 +219,24 @@ internal static class VilleRainAssets
     public static Vector4[] CreateDripSources(VilleLayout layout, bool light)
     {
         var random = new Random(20261104);
+        var sources = SignDrips(layout.Signs.Where(sign => sign.Choice is null), random, light);
+        foreach (var lamp in layout.Lamps)
+        {
+            sources.Add(new Vector4(lamp.Head.X, lamp.Head.Y - 0.1f, lamp.Head.Z + (random.NextSingle() - 0.5f), 0.5f + random.NextSingle()));
+        }
+
+        return [.. sources];
+    }
+
+    /// <summary>Les mêmes sous les enseignes choisies à la main : un tirage à part, à lire après tous les autres, qui gardent leur place et leur rythme.</summary>
+    public static Vector4[] CreateChosenDripSources(VilleLayout layout, bool light) =>
+        [.. SignDrips(layout.Signs.Where(sign => sign.Choice is not null), new Random(20261109), light)];
+
+    private static List<Vector4> SignDrips(IEnumerable<VilleSignSlot> signs, Random random, bool light)
+    {
         var sources = new List<Vector4>();
         var perSign = light ? 1 : 3;
-        foreach (var sign in layout.Signs)
+        foreach (var sign in signs)
         {
             for (var k = 0; k < perSign; k++)
             {
@@ -232,12 +248,7 @@ internal static class VilleRainAssets
             }
         }
 
-        foreach (var lamp in layout.Lamps)
-        {
-            sources.Add(new Vector4(lamp.Head.X, lamp.Head.Y - 0.1f, lamp.Head.Z + (random.NextSingle() - 0.5f), 0.5f + random.NextSingle()));
-        }
-
-        return [.. sources];
+        return sources;
     }
 
     /// <summary>Bords d'où l'eau tombe, d'après les pièces des immeubles (voir <see cref="CreateOverhangs"/>).</summary>

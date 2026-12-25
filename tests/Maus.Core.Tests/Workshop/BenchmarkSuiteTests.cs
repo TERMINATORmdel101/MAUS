@@ -79,7 +79,7 @@ public sealed class BenchmarkSuiteTests
     public void The_two_suites_contain_what_was_decided()
     {
         Assert.Equal(["ring", "battle", "galaxy", "materials", "fractal", "raytracing"], BenchmarkSuite.Former.Scored.Where(i => i.Device != "cpu").Select(i => i.Id));
-        Assert.Equal(["ville", "terre", "montagne"], BenchmarkSuite.Former.Demonstrations.Select(i => i.Id));
+        Assert.Equal(["terre", "montagne", "ville"], BenchmarkSuite.Former.Demonstrations.Select(i => i.Id));
         Assert.Equal(["ring", "battle", "ville", "terre", "montagne", "raytracing"], BenchmarkSuite.New.Scored.Where(i => i.Device != "cpu").Select(i => i.Id));
         Assert.Empty(BenchmarkSuite.New.Demonstrations);
         Assert.Equal([4, 5], Suites.Select(s => s.Edition));
@@ -191,6 +191,33 @@ public sealed class BenchmarkSuiteTests
         using var tried = BenchmarkSuite.Try(BenchmarkSuite.New);
         Assert.Equal(0, BenchReference.For("fractal", Options()));
         Assert.True(BenchReference.For("ring", Options()) > 0);
+    }
+
+    /// <summary>D'une démonstration, la page ne reçoit que le code de sortie : la mémoire pleine a le sien, au démarrage comme en passe.</summary>
+    [Fact]
+    public void A_full_memory_has_its_own_exit_code()
+    {
+        static SharpGen.Runtime.SharpGenException Native(uint code) => new(new SharpGen.Runtime.Result(unchecked((int)code)));
+        var card = Native(0x8007000E);
+        Exception[] full = [new InsufficientMemoryException(), card, new AggregateException(new AggregateException(card))];
+        Assert.All(full, e => Assert.True(BenchmarkProgram.IsMemoryFull(e)));
+        Assert.All(full, e => Assert.Equal(BenchmarkTexts.MemoryFull, BenchmarkProgram.FailureText(e)));
+        Assert.All(full, e => Assert.Equal(BenchmarkOutcome.MemoryFull, BenchmarkProgram.StartFailureCode(e)));
+        Exception[] others = [new InvalidOperationException(), new IOException(), Native(0x80070057), Native(0x887A0005)];
+        Assert.All(others, e => Assert.False(BenchmarkProgram.IsMemoryFull(e)));
+
+        // Sans la mémoire pleine, une panne garde le code des autres pannes ; et ce code-ci n'est à personne d'autre.
+        Assert.Equal(BenchmarkOutcome.MemoryFull, BenchmarkProgram.ExitCode(false, false, false, memoryFull: true, "une panne"));
+        Assert.Equal(4, BenchmarkProgram.ExitCode(false, false, false, memoryFull: false, "une panne"));
+        int[] taken = [0, 2, 3, 4, 5, BenchmarkOutcome.Interrupted, BenchmarkOutcome.NoGraphicsCard, BenchmarkOutcome.MissingFiles];
+        Assert.DoesNotContain(BenchmarkOutcome.MemoryFull, taken);
+
+        // La passe elle-même demande une fenêtre et une carte : son code dit que la panne y donne bien ce code de sortie.
+        var folder = Path.Combine(Published.PublishedList.SourceFolder(), "Maus.Bench");
+        var runner = File.ReadAllText(Path.Combine(folder, "BenchmarkRunner.cs"));
+        var program = File.ReadAllText(Path.Combine(folder, "BenchmarkProgram.cs"));
+        Assert.Contains("MemoryWasFull = BenchmarkProgram.IsMemoryFull(ex);", runner, StringComparison.Ordinal);
+        Assert.Contains("runner.MemoryWasFull, report.Error);", program, StringComparison.Ordinal);
     }
 
     /// <summary>Une démonstration ne rend aucun résultat ; sans résultat, ni bilan ni image ; et la passe est un essai, jamais gardé.</summary>

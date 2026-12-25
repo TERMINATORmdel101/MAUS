@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
+using Maus.Bench.Gpu;
 using Maus.Bench.Scenes.Ville;
 using Xunit.Abstractions;
 
@@ -15,7 +16,7 @@ public class VilleProcesseurTests(ITestOutputHelper output)
     public void The_water_stays_bounded_over_a_long_run()
     {
         // Une capture ne voit que quelques pas : ici, vingt secondes continues après la fin du remplissage.
-        using var pool = new VilleCpuPool(4, new VilleCpuLoad());
+        using var pool = new VilleCpuPool(4, new VilleCpuLoad()) { LimitSeconds = 60 };
         var workload = new VilleCpuWorkload();
         workload.Prepare(pool);
         const long First = 96 * VilleCpuThread.TicksPerSecond;
@@ -48,7 +49,7 @@ public class VilleProcesseurTests(ITestOutputHelper output)
     [Fact]
     public void The_ground_has_puddles_film_and_rings_in_believable_amounts()
     {
-        using var pool = new VilleCpuPool(4, new VilleCpuLoad());
+        using var pool = new VilleCpuPool(4, new VilleCpuLoad()) { LimitSeconds = 60 };
         var workload = new VilleCpuWorkload();
         var frame = new VilleCpuFrame();
         workload.Prepare(pool);
@@ -97,9 +98,58 @@ public class VilleProcesseurTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void The_street_drains_to_a_thin_stream_along_the_kerbs()
+    {
+        // Une rue mouillée, pas inondée : l'eau libre (celle que le dessin montre comme une flaque) court au pied des bordures, le milieu de la
+        // chaussée et les trottoirs s'égouttent et ne gardent que quelques flaques.
+        using var pool = new VilleCpuPool(4, new VilleCpuLoad()) { LimitSeconds = 60 };
+        var water = new VilleCpuStreetWater();
+        var frame = new VilleCpuFrame();
+        water.Prepare(pool);
+        var puddleStart = VilleMateriauxTests.Constant(ShaderLibrary.Resolve("ville_water.hlsli", 0), "PuddleStart");
+        foreach (var time in new[] { 0.0, 50.0, 96.0 })
+        {
+            water.Reset(time, pool);
+            water.Publish(pool, frame);
+
+            double Share(float from, float to)
+            {
+                var cells = 0;
+                var free = 0;
+                for (var row = 0; row < VilleWaterSpec.WaterLength; row++)
+                {
+                    var z = VilleWaterSpec.WaterMinZ + ((row + 0.5f) * VilleWaterSpec.WaterCell);
+                    for (var column = 0; z < 130f && column < VilleWaterSpec.WaterWidth; column++)
+                    {
+                        var across = MathF.Abs(VilleWaterSpec.WaterMinX + ((column + 0.5f) * VilleWaterSpec.WaterCell));
+                        if (across >= from && across < to)
+                        {
+                            cells++;
+                            free += frame.Water[(row * VilleWaterSpec.WaterWidth) + column].A * VilleWaterSpec.WaterUnit > puddleStart ? 1 : 0;
+                        }
+                    }
+                }
+
+                return 100.0 * free / cells;
+            }
+
+            const float Kerb = VilleLayout.RoadHalfWidth;
+            var middle = Share(0f, 1f);
+            var lanes = Share(0f, Kerb - VilleCpuGround.GutterWidth - 0.2f);
+            var stream = Share(Kerb - 0.25f, Kerb);
+            var walks = Share(Kerb, VilleLayout.FacadeX);
+            output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"t = {time:0} s : milieu {middle:0.0} %, voies {lanes:0.0} %, pied des bordures {stream:0.0} %, trottoirs {walks:0.0} %"));
+            Assert.InRange(middle, 0.0, 1.0);
+            Assert.InRange(lanes, 0.5, 12.0);
+            Assert.InRange(stream, 60.0, 100.0);
+            Assert.InRange(walks, 1.0, 15.0);
+        }
+    }
+
+    [Fact]
     public void The_crowns_fall_on_the_ground_in_front_of_the_camera()
     {
-        using var pool = new VilleCpuPool(2, new VilleCpuLoad());
+        using var pool = new VilleCpuPool(2, new VilleCpuLoad()) { LimitSeconds = 60 };
         var workload = new VilleCpuWorkload();
         var frame = new VilleCpuFrame();
         workload.Prepare(pool);
@@ -120,7 +170,7 @@ public class VilleProcesseurTests(ITestOutputHelper output)
     [Fact]
     public void Steps_and_publications_allocate_nothing()
     {
-        using var pool = new VilleCpuPool(3, new VilleCpuLoad());
+        using var pool = new VilleCpuPool(3, new VilleCpuLoad()) { LimitSeconds = 60 };
         var workload = new VilleCpuWorkload();
         var frame = new VilleCpuFrame();
         workload.Prepare(pool);
@@ -151,7 +201,7 @@ public class VilleProcesseurTests(ITestOutputHelper output)
     {
         foreach (var workers in new[] { 1, 2, 4, VilleCpuThread.DefaultWorkers(light: false) })
         {
-            using var pool = new VilleCpuPool(workers, new VilleCpuLoad());
+            using var pool = new VilleCpuPool(workers, new VilleCpuLoad()) { LimitSeconds = 60 };
             var workload = new VilleCpuWorkload();
             var frame = new VilleCpuFrame();
             var watch = Stopwatch.StartNew();

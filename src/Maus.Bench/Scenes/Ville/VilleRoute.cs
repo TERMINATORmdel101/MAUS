@@ -26,7 +26,7 @@ internal sealed class VilleRoute
     private readonly IVilleOpaque[] _opaque;
     private readonly IVilleResolve[] _resolve;
     private readonly IVilleOverlay[] _overlay;
-    private readonly bool _withMirror = !VilleDevelopment.IsRemoved("miroir");
+    private readonly bool _withMirror;
 
     /// <param name="frame">Objet de l'image, réutilisé.</param>
     /// <param name="modules">Modules, dans l'ordre où ils sont appelés à l'intérieur de chaque passe.</param>
@@ -46,6 +46,24 @@ internal sealed class VilleRoute
         _opaque = [.. modules.OfType<IVilleOpaque>()];
         _resolve = [.. modules.OfType<IVilleResolve>()];
         _overlay = [.. modules.OfType<IVilleOverlay>()];
+        _withMirror = frame.Light;
+        BuildRays(frame, modules);
+    }
+
+    /// <summary>
+    /// La géométrie des rayons, une fois tous les modules chargés : les lots que chacun montre aux reflets (<see cref="IVilleTraced"/>). La
+    /// copie des autres est rendue (sol de la ruelle, déchets à plat, plans noirs derrière les murs) ; toutes en mode léger.
+    /// </summary>
+    private static void BuildRays(VilleFrame frame, IReadOnlyList<IVilleModule> modules)
+    {
+        var tracer = frame.Light ? null : modules.OfType<IVilleRayTracer>().FirstOrDefault();
+        VilleKitBatch[] traced = tracer is null ? [] : [.. modules.OfType<IVilleTraced>().SelectMany(m => m.TracedBatches)];
+        foreach (var batch in VilleKitBatch.TakeSent(frame.Context.Device).Except(traced))
+        {
+            batch.ReleaseShape();
+        }
+
+        tracer?.SetRayScene(VilleRayScene.Create(frame.Context.Device, frame.Layout, traced));
     }
 
     /// <summary>Vues d'ombre réellement dessinées depuis le chargement : le bilan le dit, car une capture peut n'en montrer aucune.</summary>
@@ -71,7 +89,11 @@ internal sealed class VilleRoute
         }
 
         Shadows(frame, cmd);
-        Mirror(frame, cmd);
+        if (_withMirror)
+        {
+            Mirror(frame, cmd);
+        }
+
         GBuffer(frame, cmd);
 
         var post = frame.Post;
@@ -140,9 +162,9 @@ internal sealed class VilleRoute
     private void Mirror(VilleFrame frame, ICommandList cmd)
     {
         var targets = frame.Targets;
-        cmd.Clear(targets.Mirror, ColorF.Transparent);
-        cmd.ClearDepth(targets.MirrorDepth, 1f);
-        if (!_withMirror)
+        cmd.Clear(targets.Mirror!, ColorF.Transparent);
+        cmd.ClearDepth(targets.MirrorDepth!, 1f);
+        if (VilleDevelopment.IsRemoved("miroir"))
         {
             return;
         }

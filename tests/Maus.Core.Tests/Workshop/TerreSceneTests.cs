@@ -1,8 +1,10 @@
 using System.Numerics;
 using Maus.Bench;
+using Maus.Bench.Gpu;
 using Maus.Bench.Render;
 using Maus.Bench.Scenes.Terre;
 using Maus.Bench.Scenes.Ville;
+using Vortice.WIC;
 
 namespace Maus.Core.Tests.Workshop;
 
@@ -113,8 +115,9 @@ public class TerreSceneTests
     [Fact]
     public void The_storm_clouds_near_sardinia_stay_apart_from_each_other()
     {
-        // Couverture en cloche (exp(-d²/r²)) : le nuage se voit jusqu'à une couverture d'environ 0,16, soit 1,35 rayon.
-        const double Visible = 1.35;
+        // Couverture en cloche (exp(-d²/r²)) : le gros du nuage tient dans 1,35 rayon (couverture 0,16) ; au-delà, le bruit ne laisse que
+        // des lambeaux, qui peuvent rejoindre l'orage voisin.
+        const double Bulk = 1.35;
         var weather = new TerreWeather(light: true);
         int[] group = [5, 10, 28, 32, 41, 43];
         for (var t = 50f; t <= 70f; t += 1f)
@@ -124,7 +127,7 @@ public class TerreSceneTests
                 foreach (var b in group.Where(b => b > a))
                 {
                     var (one, two) = (weather.StormAt(a, t), weather.StormAt(b, t));
-                    var gap = Kilometers(one, two) - (Visible * (one.Radius + two.Radius));
+                    var gap = Kilometers(one, two) - (Bulk * (one.Radius + two.Radius));
                     Assert.True(gap > 10, $"à t = {t} s, les nuages des orages {a} et {b} se touchent (écart {gap:0} km)");
                 }
             }
@@ -184,6 +187,104 @@ public class TerreSceneTests
         }
 
         Assert.True(lit > weather.StormCount / 2, $"seulement {lit} orages allumés sur {weather.StormCount}");
+    }
+
+    [Fact]
+    public void Between_two_wind_maps_the_clouds_go_where_the_next_map_will_put_them()
+    {
+        var weather = new TerreWeather(light: true);
+        using var pool = new VilleCpuPool(2, new VilleCpuLoad());
+        weather.Prepare(pool);
+        var tick = TerreCpuThread.TickOf(30.0);
+        weather.Reset(tick);
+        var maps = new uint[3][];
+        for (var map = 0; map < maps.Length; map++)
+        {
+            maps[map] = new uint[weather.Cells * TerreWeather.CellWords];
+            weather.Publish(tick, maps[map], new Vector4[TerreWeather.MaxFlashes * 2], out _);
+            for (var k = 0; k < TerreWeather.FlowTicks; k++)
+            {
+                weather.Advance(++tick);
+            }
+        }
+
+        // Déplacement vers l'est, en km, de 0 à 70° nord : ce que la caméra voit.
+        double moved = 0, missed = 0;
+        for (var y = weather.Height / 9; y < weather.Height / 2; y++)
+        {
+            var km = 2 * Math.PI * TerreAtmosphere.GroundRadius * Math.Cos((0.5 - ((y + 0.5) / weather.Height)) * Math.PI);
+            for (var x = 0; x < weather.Width; x++)
+            {
+                var word = ((y * weather.Width) + x) * TerreWeather.CellWords;
+                var (first, second, third) = (East(maps[0]), East(maps[1]), East(maps[2]));
+                moved = Math.Max(moved, Math.Abs(third - second) * km);
+                missed = Math.Max(missed, Math.Abs(third - (second + (second - first))) * km);
+
+                double East(uint[] map) => BitConverter.UInt32BitsToSingle(map[word]);
+            }
+        }
+
+        // Un pixel couvre environ 0,3 km au plus près : sans prolongation, le saut se voit ; avec elle, il reste plus petit qu'un pixel.
+        Assert.True(moved > 0.6, $"les nuages n'avancent que de {moved:0.000} km d'une carte à l'autre");
+        Assert.True(missed < 0.3, $"la carte prolongée se trompe de {missed:0.000} km");
+    }
+
+    [Fact]
+    public void In_light_mode_no_storm_fades_away_between_two_cells()
+    {
+        // Mode léger : une case fait 156 km, un orage 35 à 105. Posé à sa vraie taille, il s'effaçait en passant entre deux cases.
+        var weather = new TerreWeather(light: true);
+        using var pool = new VilleCpuPool(2, new VilleCpuLoad());
+        weather.Prepare(pool);
+        var tick = TerreCpuThread.TickOf(50.0);
+        weather.Reset(tick);
+        var cells = new uint[weather.Cells * TerreWeather.CellWords];
+        var strongest = new float[weather.StormCount];
+        for (var t = 50; t <= 70; t++)
+        {
+            weather.Publish(tick, cells, new Vector4[TerreWeather.MaxFlashes * 2], out _);
+            for (var storm = 0; storm < strongest.Length; storm++)
+            {
+                var (latitude, longitude, _) = weather.StormAt(storm, t);
+                var cover = 0f;
+                for (var y = -1; y <= 1; y++)
+                {
+                    for (var x = -1; x <= 1; x++)
+                    {
+                        var row = Math.Clamp((int)((90f - latitude) * weather.Height / 180f) + y, 0, weather.Height - 1);
+                        var column = ((int)MathF.Floor((longitude + 180f) * weather.Width / 360f) + x + weather.Width) % weather.Width;
+                        var word = cells[(((row * weather.Width) + column) * TerreWeather.CellWords) + 2];
+                        cover = MathF.Max(cover, (float)BitConverter.UInt16BitsToHalf((ushort)word));
+                    }
+                }
+
+                strongest[storm] = MathF.Max(strongest[storm], cover);
+                Assert.True(cover > 0.35f * strongest[storm], $"orage {storm}, t = {t} s : couverture {cover:0.00} après {strongest[storm]:0.00}");
+            }
+
+            for (var k = 0; k < 60; k++)
+            {
+                weather.Advance(++tick);
+            }
+        }
+
+        Assert.True(strongest.Count(s => s > 0.5f) > strongest.Length / 2, "presque aucun orage sur la carte");
+    }
+
+    [Fact]
+    public void The_wind_map_is_carried_on_only_from_two_maps_close_in_time()
+    {
+        Assert.Equal(62.0, TerreWeather.FlowTime(TerreCpuThread.TickOf(62.0) + TerreWeather.FlowTicks - 1));
+        Assert.Equal(0f, TerreScene.FlowAhead(62.0, 62.0, 61.9));
+        Assert.Equal(0.5f, TerreScene.FlowAhead(62.05, 62.0, 61.9), 0.001f);
+
+        // Processeur débordé : les nuages attendent la carte suivante.
+        Assert.Equal(TerreScene.MaxAhead, TerreScene.FlowAhead(65.0, 62.0, 61.9));
+
+        // Une seule carte, saut d'un instant à un autre, retour en arrière : la carte telle quelle.
+        Assert.Equal(0f, TerreScene.FlowAhead(0.05, 0.0, double.NaN));
+        Assert.Equal(0f, TerreScene.FlowAhead(90.05, 90.0, 62.0));
+        Assert.Equal(0f, TerreScene.FlowAhead(10.05, 10.0, 62.0));
     }
 
     [Fact]
@@ -285,6 +386,52 @@ public class TerreSceneTests
     }
 
     [Fact]
+    public void The_shallow_seas_send_the_sun_back_and_the_forests_do_not()
+    {
+        // Le relief range les fonds peu profonds avec les terres basses : c'est la couleur de la surface qui dit où est l'eau, sans quoi
+        // le reflet du soleil s'arrête net en pleine mer (mer Noire, à la fin de la scène).
+        var orbit = ShaderLibrary.Resolve("terre_orbit.hlsl", 0);
+        Assert.Contains("seaMix = max(seaMix, WaterByColor(", orbit, StringComparison.Ordinal);
+        var (redLow, redHigh) = (VilleMateriauxTests.Constant(orbit, "WaterRedLow"), VilleMateriauxTests.Constant(orbit, "WaterRedHigh"));
+        var (excessLow, excessHigh) = (VilleMateriauxTests.Constant(orbit, "WaterExcessLow"), VilleMateriauxTests.Constant(orbit, "WaterExcessHigh"));
+
+        var (pixels, width, height) = SmallSurface();
+        float Water(float latitude, float longitude)
+        {
+            var at = (((int)((90f - latitude) / 180f * height) * width) + (int)((longitude + 180f) / 360f * width)) * 4;
+            var (red, blue) = (Linear(pixels[at]), Linear(pixels[at + 2]));
+            return (1f - Step(redLow, redHigh, red)) * (1f - Step(excessLow, excessHigh, red - blue));
+        }
+
+        foreach (var (place, latitude, longitude) in new[]
+        {
+            ("mer du Nord", 56f, 3f), ("Manche", 50.2f, -1.5f), ("Baltique", 55.6f, 17.5f), ("golfe de Botnie", 62f, 19.5f), ("mer d'Azov", 46.2f, 36.7f),
+            ("nord-ouest de la mer Noire", 45.4f, 31f), ("nord de l'Adriatique", 44.6f, 13.2f), ("golfe de Gabès", 34.2f, 11.5f), ("golfe du Lion", 43.1f, 4f),
+            ("mer d'Irlande", 53.7f, -5f), ("golfe Persique", 27.5f, 51f), ("milieu de l'Atlantique", 30f, -40f),
+        })
+        {
+            Assert.True(Water(latitude, longitude) > 0.99f, $"{place} : {Water(latitude, longitude)}");
+        }
+
+        foreach (var (place, latitude, longitude) in new[]
+        {
+            ("Sahara", 25f, 5f), ("Forêt-Noire", 48.3f, 8.2f), ("plaine du Pô", 45.1f, 10f), ("Landes", 44.3f, -0.7f), ("Suède", 60.5f, 14f), ("Finlande", 63f, 28f),
+            ("delta du Danube", 45.2f, 29.3f), ("Pays-Bas", 52.2f, 5.8f), ("Écosse", 57f, -4.5f), ("taïga", 62f, 45f), ("forêts de la mer Noire", 40.9f, 38.5f),
+        })
+        {
+            Assert.True(Water(latitude, longitude) < 0.01f, $"{place} : {Water(latitude, longitude)}");
+        }
+
+        static float Linear(byte value) => value <= 10 ? value / 255f / 12.92f : MathF.Pow(((value / 255f) + 0.055f) / 1.055f, 2.4f);
+
+        static float Step(float from, float to, float x)
+        {
+            var part = Math.Clamp((x - from) / (to - from), 0f, 1f);
+            return part * part * (3f - (2f * part));
+        }
+    }
+
+    [Fact]
     public void The_camera_does_not_shake_from_one_frame_to_the_next()
     {
         // Dérivée seconde à 60 images par seconde, en double : écart au mouvement régulier, en pixels de l'image à 1440 lignes.
@@ -341,7 +488,7 @@ public class TerreSceneTests
             weather.Advance(++tick);
         }
 
-        var cells = new uint[weather.Cells * 2];
+        var cells = new uint[weather.Cells * TerreWeather.CellWords];
         var flashes = new Vector4[TerreWeather.MaxFlashes * 2];
         weather.Publish(tick, cells, flashes, out _);
         return (weather.Checksum(), cells, flashes);
@@ -364,6 +511,23 @@ public class TerreSceneTests
                 return segment[5];
             }
         }
+    }
+
+    /// <summary>Surface au huitième (2 048 × 1 024, RVBA) : WIC la réduit en la décodant, l'image entière prendrait 512 Mo.</summary>
+    private static (byte[] Pixels, int Width, int Height) SmallSurface()
+    {
+        using var stream = SceneFiles.Open(TerreTextures.Surface);
+        using var factory = new IWICImagingFactory();
+        using var decoder = factory.CreateDecoderFromStream(stream);
+        using var frame = decoder.GetFrame(0);
+        var (width, height) = (frame.Size.Width / 8, frame.Size.Height / 8);
+        using var scaler = factory.CreateBitmapScaler();
+        scaler.Initialize(frame, (uint)width, (uint)height, BitmapInterpolationMode.Fant);
+        using var converter = factory.CreateFormatConverter();
+        converter.Initialize(scaler, Vortice.WIC.PixelFormat.Format32bppRGBA);
+        var pixels = new byte[width * height * 4];
+        converter.CopyPixels((uint)(width * 4), pixels);
+        return (pixels, width, height);
     }
 
     /// <summary>Distance au sol entre deux orages proches (km).</summary>

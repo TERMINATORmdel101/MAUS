@@ -93,13 +93,21 @@ public interface IGpuDevice : IDisposable
 
     ITexture CreateTexture(TextureDesc desc);
 
-    /// <summary>Remplit un niveau de détail d'une texture depuis la mémoire du processeur (chargement, hors mesure).</summary>
-    void UploadTexture(ITexture texture, int mip, ReadOnlySpan<byte> data, int rowPitch);
+    /// <summary>
+    /// Remplit un niveau de détail d'une texture depuis la mémoire du processeur (chargement, hors mesure). <paramref name="slice"/> : numéro
+    /// de l'image dans un tableau.
+    /// </summary>
+    void UploadTexture(ITexture texture, int mip, ReadOnlySpan<byte> data, int rowPitch, int slice = 0);
 
     IBuffer CreateBuffer(BufferDesc desc, ReadOnlySpan<byte> initialData = default);
 
+    /// <summary>
+    /// Pipeline de dessin. Demandé pendant une image (le chargement d'une scène), Direct3D 12 le prépare à côté : s'il est refusé, l'erreur sort
+    /// de <see cref="WaitIdle"/>, avec son nom.
+    /// </summary>
     IPipeline CreatePipeline(GraphicsPipelineDesc desc);
 
+    /// <summary>Pipeline de calcul, préparé comme <see cref="CreatePipeline"/>.</summary>
     IComputePipeline CreateComputePipeline(ShaderCode computeShader);
 
     /// <summary>Début d'une image : à appeler avant d'enregistrer des commandes.</summary>
@@ -108,7 +116,10 @@ public interface IGpuDevice : IDisposable
     /// <summary>Fin d'une image : soumet les commandes et affiche l'image (sans attendre la synchronisation verticale).</summary>
     void Present();
 
-    /// <summary>Attend que la carte ait terminé tout le travail soumis (fin d'une mesure, capture).</summary>
+    /// <summary>
+    /// Attend que la carte ait terminé tout le travail soumis (fin d'un chargement, d'une mesure, capture), et que chaque pipeline demandé soit
+    /// prêt : aucun ne se prépare pendant une mesure.
+    /// </summary>
     void WaitIdle();
 
     /// <summary>Copie l'image affichée en mémoire (RVBA 8 bits par composante) : captures de contrôle.</summary>

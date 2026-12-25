@@ -213,6 +213,22 @@ public partial class VilleAtmosphereTests
     }
 
     [Fact]
+    public void The_ground_dries_around_every_steaming_mouth_of_the_street()
+    {
+        // La chaleur sort avec la vapeur : une zone sèche par bouche de la rue (StreetWarmth en lit quatre, une par constante du module), à sa
+        // place, plus large que la bouche sans gagner toute la chaussée.
+        var mouths = VilleAtmosphere.PlumeSources(alley: false);
+        Assert.InRange(mouths.Length, 1, 4);
+        Assert.Equal(mouths.Length, VilleStreet.WarmSpots.Length);
+        foreach (var (spot, mouth) in VilleStreet.WarmSpots.Zip(mouths))
+        {
+            Assert.Equal(new Vector2(mouth.Mouth.X, mouth.Mouth.Z), new Vector2(spot.X, spot.Y));
+            Assert.InRange(spot.Z, mouth.Radius * 2f, VilleLayout.RoadHalfWidth / 3f);
+            Assert.True(MathF.Abs(spot.X) < VilleLayout.RoadHalfWidth, $"{mouth.What} : hors de la chaussée");
+        }
+    }
+
+    [Fact]
     public void The_plumes_depend_only_on_time_and_stay_in_their_boxes()
     {
         var sources = VilleAtmosphere.PlumeSources();

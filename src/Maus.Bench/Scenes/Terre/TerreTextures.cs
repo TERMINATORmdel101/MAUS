@@ -52,7 +52,7 @@ internal static class TerreTextures
 
     /// <summary>
     /// Détail calculé, périodique sur 1024 texels : r = amas (période 4), g = moutonnement (16), b = grain (64), a = cellules
-    /// (bords nets, pour les champs, les rues et les bords des nuages). Chaque canal étalé sur toute la plage des octets.
+    /// (bords nets, pour les champs, les rues et les dômes des orages). Chaque canal étalé sur toute la plage des octets.
     /// </summary>
     public static ITexture CreateDetail(IGpuDevice device)
     {

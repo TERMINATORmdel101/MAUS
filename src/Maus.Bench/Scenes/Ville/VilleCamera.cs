@@ -4,11 +4,11 @@ using Maus.Bench.Render;
 namespace Maus.Bench.Scenes.Ville;
 
 /// <summary>
-/// Caméra, la seule de la scène : lent plan à hauteur d'épaule, 96 secondes pour environ 135 mètres. Elle remonte la chaussée près de la
+/// Caméra, la seule de la scène : lent plan à hauteur d'épaule, 96 secondes pour environ 127 mètres. Elle remonte la chaussée près de la
 /// bordure de droite, la traverse en biais, passe sur le trottoir côté x positif sous les enseignes en drapeau, dépasse le coin et entre
 /// dans la ruelle (<see cref="VilleAlley"/>) le long de son mur sud. Objectif de 34 mm dans la rue, qui s'ouvre vers 29 mm pendant le
 /// panoramique du coin, là où le changement ne se remarque pas. Point de fuite hors du centre : vers 70 % de la largeur au départ, au
-/// premier tiers sur le trottoir et dans la ruelle ; il ne passe au centre que le temps d'un panoramique, vers t = 44.
+/// premier tiers sur le trottoir et dans la ruelle ; il ne passe au centre que le temps d'un panoramique, vers t = 46 puis t = 71.
 /// Tenue comme un stabilisateur : un souffle à peine visible, jamais de secousse. Ne dépend que du temps : mêmes images d'une passe à l'autre.
 /// </summary>
 internal static class VilleCamera
@@ -53,7 +53,7 @@ internal static class VilleCamera
         (96, new CameraPose(new Vector3(19.5f, 1.56f, 121.0f), new Vector3(31f, 2.5f, 122.7f), 38f)));
 
     // Mise au point du pointeur (temps, distance en mètres) : elle suit ce que le plan regarde, sans jamais pomper. Sur le trottoir,
-    // l'enseigne en drapeau qui vient (13 m vers t = 60) : le distributeur, au bord du cadre, reste flou devant elle. Au coin, le bandeau
+    // l'enseigne en drapeau qui vient (environ 12,5 m vers t = 61) : le distributeur, au bord du cadre, reste flou devant elle. Au coin, le bandeau
     // de l'entrée (6 m) ; dans la ruelle, l'enseigne du fond, que le pointeur rattrape à mesure que la caméra avance (11,5 m à la fin).
     private static readonly (double Time, float Value)[] Focus =
     [

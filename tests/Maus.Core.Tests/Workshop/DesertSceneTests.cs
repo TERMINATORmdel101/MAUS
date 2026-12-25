@@ -123,7 +123,7 @@ public class DesertSceneTests(ITestOutputHelper output)
     [Fact]
     public void A_full_step_is_timed()
     {
-        using var pool = new VilleCpuPool(VilleCpuThread.DefaultWorkers(false), new VilleCpuLoad());
+        using var pool = new VilleCpuPool(VilleCpuThread.DefaultWorkers(false), new VilleCpuLoad()) { LimitSeconds = 60 };
         var sand = new DesertSand();
         sand.Prepare(pool, light: false);
         var tick = DesertCpuThread.TickOf(60);
@@ -145,7 +145,7 @@ public class DesertSceneTests(ITestOutputHelper output)
 
     private static ulong RunSand(int workers)
     {
-        using var pool = new VilleCpuPool(workers, new VilleCpuLoad());
+        using var pool = new VilleCpuPool(workers, new VilleCpuLoad()) { LimitSeconds = 60 };
         var sand = new DesertSand();
         var frame = new DesertCpuFrame();
         sand.Prepare(pool, light: true);

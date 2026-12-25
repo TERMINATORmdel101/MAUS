@@ -84,6 +84,15 @@ internal interface IVilleResolve
     void Resolve(VilleFrame frame);
 }
 
+/// <summary>
+/// Module dont les pièces se voient dans les reflets calculés par rayons : la géométrie des rayons en est faite une fois, au chargement, après
+/// le <c>Load</c> de tous les modules.
+/// </summary>
+internal interface IVilleTraced
+{
+    IEnumerable<VilleKitBatch> TracedBatches { get; }
+}
+
 /// <summary>Passe 8 : après l'anticrénelage, dans l'image HDR (pluie, éclaboussures, gouttes) : pas de traînée dans l'historique.</summary>
 internal interface IVilleOverlay
 {

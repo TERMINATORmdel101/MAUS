@@ -11,6 +11,13 @@ internal sealed class VilleStreet : IVilleModule, IVilleOpaque
     private VilleBoxBatch? _boxes;
     private VilleMaterialBank? _bank;
 
+    /// <summary>
+    /// Bouches de la rue qui fument (<see cref="VilleAtmosphere.PlumeSources"/>), autour desquelles la chaleur sèche le sol : x, z et rayon sec
+    /// (m), plus grand sous une vapeur plus dense. Quatre au plus, une par constante du module (StreetWarmth).
+    /// </summary>
+    internal static Vector4[] WarmSpots { get; } =
+        [.. VilleAtmosphere.PlumeSources(alley: false).Take(4).Select(p => new Vector4(p.Mouth.X, p.Mouth.Z, (p.Radius * 2f) + (0.012f * p.Density), 0f))];
+
     public string Name => "rue";
 
     public void Load(VilleLoad load)
@@ -66,7 +73,7 @@ internal sealed class VilleStreet : IVilleModule, IVilleOpaque
     public void DrawOpaque(VilleFrame frame)
     {
         _bank!.Bind(frame.Commands);
-        _boxes!.DrawOpaque(frame);
+        _boxes!.DrawOpaque(frame, WarmSpots);
     }
 
     public void Dispose()

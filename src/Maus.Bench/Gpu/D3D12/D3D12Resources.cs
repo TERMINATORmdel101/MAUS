@@ -21,8 +21,7 @@ internal sealed class D3D12Texture : ITexture
         _owner = owner;
         Desc = desc;
         Resource = existing ?? Create(owner.Device, desc);
-        Slices = desc.Kind == TextureKind.TextureCube ? 6 : 1;
-        States = new ResourceStates[desc.MipLevels * Slices];
+        States = new ResourceStates[desc.MipLevels * desc.Slices];
         Array.Fill(States, initialState);
     }
 
@@ -30,7 +29,7 @@ internal sealed class D3D12Texture : ITexture
 
     public ID3D12Resource Resource { get; }
 
-    public int Slices { get; }
+    public int Slices => Desc.Slices;
 
     /// <summary>État actuel de chaque sous-ressource (niveau + face × niveaux), tenu par la liste de commandes.</summary>
     public ResourceStates[] States { get; }
@@ -56,6 +55,11 @@ internal sealed class D3D12Texture : ITexture
         {
             description.ViewDimension = ShaderResourceViewDimension.TextureCube;
             description.TextureCube = new TextureCubeShaderResourceView { MostDetailedMip = first, MipLevels = count };
+        }
+        else if (Desc.Kind == TextureKind.Texture2DArray)
+        {
+            description.ViewDimension = ShaderResourceViewDimension.Texture2DArray;
+            description.Texture2DArray = new Texture2DArrayShaderResourceView { MostDetailedMip = first, MipLevels = count, FirstArraySlice = 0, ArraySize = (uint)Slices };
         }
         else
         {
@@ -145,8 +149,7 @@ internal sealed class D3D12Texture : ITexture
         }
 
         var format = DxgiFormats.Storage(desc.Format);
-        var faces = (ushort)(desc.Kind == TextureKind.TextureCube ? 6 : 1);
-        var description = ResourceDescription.Texture2D(format, (uint)desc.Width, (uint)desc.Height, faces, (ushort)desc.MipLevels, flags: flags);
+        var description = ResourceDescription.Texture2D(format, (uint)desc.Width, (uint)desc.Height, (ushort)desc.Slices, (ushort)desc.MipLevels, flags: flags);
         var resource = device.CreateCommittedResource(HeapType.Default, description, ResourceStates.Common);
         resource.Name = desc.Name;
         return resource;
@@ -231,9 +234,11 @@ internal sealed class D3D12Buffer : IBuffer
     }
 }
 
+/// <summary>Pipeline de dessin. Le pilote le prépare parfois encore quand la scène le reçoit (<see cref="D3D12GpuDevice.Prepare"/>) : <see cref="State"/> l'attend.</summary>
 internal sealed class D3D12Pipeline : IPipeline
 {
     private readonly D3D12GpuDevice _owner;
+    private readonly D3D12PipelineBuilds<ID3D12PipelineState>.Build _build;
 
     public D3D12Pipeline(D3D12GpuDevice owner, GraphicsPipelineDesc desc)
     {
@@ -270,15 +275,14 @@ internal sealed class D3D12Pipeline : IPipeline
             DepthStencilFormat = desc.DepthFormat == PixelFormat.Unknown ? Format.Unknown : Format.D32_Float,
             SampleDescription = new SampleDescription(1, 0),
         };
-        State = owner.Device.CreateGraphicsPipelineState(description);
-        State.Name = desc.Name;
+        _build = owner.Prepare(desc.Name, description.VertexShader.Length + description.PixelShader.Length, () => owner.Device.CreateGraphicsPipelineState(description));
     }
 
     public GraphicsPipelineDesc Desc { get; }
 
-    public ID3D12PipelineState State { get; }
+    public ID3D12PipelineState State => _build.Result;
 
-    public void Dispose() => _owner.Retire(State);
+    public void Dispose() => _build.Release(_owner.Retire);
 
     private static BlendDescription Blend(BlendMode mode)
     {
@@ -304,21 +308,23 @@ internal sealed class D3D12Pipeline : IPipeline
         new(true, false, source, destination, BlendOperation.Add, sourceAlpha, destinationAlpha, BlendOperation.Add);
 }
 
+/// <summary>Pipeline de calcul, préparé comme celui de dessin.</summary>
 internal sealed class D3D12ComputePipeline : IComputePipeline
 {
     private readonly D3D12GpuDevice _owner;
+    private readonly D3D12PipelineBuilds<ID3D12PipelineState>.Build _build;
 
     public D3D12ComputePipeline(D3D12GpuDevice owner, ShaderCode code)
     {
         _owner = owner;
         Name = code.Name;
-        State = owner.Device.CreateComputePipelineState(new ComputePipelineStateDescription { RootSignature = owner.RootSignature, ComputeShader = code.Bytecode });
-        State.Name = code.Name;
+        var description = new ComputePipelineStateDescription { RootSignature = owner.RootSignature, ComputeShader = code.Bytecode };
+        _build = owner.Prepare(code.Name, code.Bytecode.Length, () => owner.Device.CreateComputePipelineState(description));
     }
 
     public string Name { get; }
 
-    public ID3D12PipelineState State { get; }
+    public ID3D12PipelineState State => _build.Result;
 
-    public void Dispose() => _owner.Retire(State);
+    public void Dispose() => _build.Release(_owner.Retire);
 }

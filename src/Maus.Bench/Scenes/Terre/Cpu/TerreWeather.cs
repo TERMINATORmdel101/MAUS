@@ -46,6 +46,9 @@ internal sealed class TerreWeather : ITerreWeather
     public const float Step = 1f / TicksPerSecond;
     public const int FlowTicks = 6;
 
+    /// <summary>Mots de 32 bits par case de la carte envoyée à la carte graphique (voir <see cref="Publish"/>).</summary>
+    public const int CellWords = 3;
+
     /// <summary>Accélération du temps pour le vent : 1 m/s devient 0,4 km par seconde de film.</summary>
     public const float TimeLapse = 400f;
 
@@ -156,7 +159,13 @@ internal sealed class TerreWeather : ITerreWeather
     /// <summary>Numéro de la carte de déplacement : il change à chaque avancée du vent.</summary>
     public long FlowVersion { get; private set; }
 
-    /// <summary>Écrit la carte de la carte graphique : deux mots par case (déplacement u, v en demi-flottants ; enclume, sommet).</summary>
+    /// <summary>Instant de la carte du vent que montre l'état du pas <paramref name="tick"/> (s).</summary>
+    public static double FlowTime(long tick) => (tick - (tick % FlowTicks)) / (double)TicksPerSecond;
+
+    /// <summary>
+    /// Écrit la carte de la carte graphique, trois mots par case : déplacement u, puis v, en 32 bits (en demi-flottants, l'arrondi
+    /// dépassait le chemin parcouru entre deux cartes, qui sert à les prolonger) ; enclume et sommet en demi-flottants.
+    /// </summary>
     public long Publish(long tick, uint[]? cells, Vector4[] flashes, out int flashCount)
     {
         var time = tick * Step;
@@ -167,7 +176,7 @@ internal sealed class TerreWeather : ITerreWeather
             Array.Clear(_top);
             foreach (var storm in _storms)
             {
-                Splat(storm, time);
+                Splat(storm, (float)FlowTime(tick));
             }
 
             _packTarget = cells;
@@ -392,8 +401,9 @@ internal sealed class TerreWeather : ITerreWeather
         for (var x = 0; x < Width; x++)
         {
             var k = (y * Width) + x;
-            cells[2 * k] = Half2(_dx[k], _dy[k]);
-            cells[(2 * k) + 1] = Half2(_anvil[k], _top[k]);
+            cells[CellWords * k] = BitConverter.SingleToUInt32Bits(_dx[k]);
+            cells[(CellWords * k) + 1] = BitConverter.SingleToUInt32Bits(_dy[k]);
+            cells[(CellWords * k) + 2] = Half2(_anvil[k], _top[k]);
         }
     }
 
@@ -403,7 +413,10 @@ internal sealed class TerreWeather : ITerreWeather
     private void Splat(Storm storm, float time)
     {
         var (latitude, longitude) = storm.Center(time);
-        var radiusDeg = storm.Radius * 2.2f / DegreeKm;
+
+        // Mode léger : un orage plus petit qu'une case (156 km) s'effaçait et revenait selon sa place entre les cases.
+        var radius = MathF.Max(storm.Radius, 0.75f * 360f * DegreeKm / Width);
+        var radiusDeg = radius * 2.2f / DegreeKm;
         var cos = MathF.Max(MathF.Cos(latitude * MathF.PI / 180f), 0.2f);
         var y0 = (int)MathF.Floor((90f - latitude - radiusDeg) * Height / 180f);
         var y1 = (int)MathF.Ceiling((90f - latitude + radiusDeg) * Height / 180f);
@@ -419,7 +432,7 @@ internal sealed class TerreWeather : ITerreWeather
                 var lon = ((i + 0.5f) * 360f / Width) - 180f;
                 var e = Wrap(lon - longitude) * cos * DegreeKm;
                 var n = (lat - latitude) * DegreeKm;
-                var q = ((e * e) + (n * n)) / (storm.Radius * storm.Radius);
+                var q = ((e * e) + (n * n)) / (radius * radius);
                 if (q > 4.8f)
                 {
                     continue;

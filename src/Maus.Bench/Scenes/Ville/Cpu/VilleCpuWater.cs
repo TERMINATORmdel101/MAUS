@@ -5,7 +5,8 @@ namespace Maus.Bench.Scenes.Ville;
 
 /// <summary>
 /// Le sol tel que l'eau le voit : plus détaillé que la géométrie dessinée, qui reste plate. Ne dépend que de la position, jamais du
-/// plan des parcelles ni des enseignes (qui changent en mode léger) : le travail du processeur reste le même partout.
+/// plan des parcelles ni des enseignes (qui changent en mode léger) : le travail du processeur reste le même partout. Les trous, les
+/// rapiéçages et les dalles abîmées viennent de <see cref="VilleGroundShape"/>, la même forme que celle du dessin.
 /// </summary>
 internal static class VilleCpuGround
 {
@@ -22,11 +23,17 @@ internal static class VilleCpuGround
 
     public const float PavingTexture = 0.0004f;
 
+    /// <summary>Côté d'une dalle du trottoir (m), le même que celui des dalles dessinées (MatSlabSize) : l'eau suit leurs joints.</summary>
+    public const float SlabSize = 1.2f;
+
     /// <summary>Pente le long de la rue : l'eau des caniveaux descend vers les z petits, entre deux grilles.</summary>
     private const float Grade = 0.003f;
 
-    /// <summary>Bombé de la chaussée, de l'axe au caniveau : 1,3 %.</summary>
-    private const float Crown = 0.06f;
+    /// <summary>Bombé de la chaussée, de l'axe au caniveau : 2,2 %, comme une vraie rue. Son milieu s'égoutte, l'eau ne reste qu'au bord.</summary>
+    private const float Crown = 0.1f;
+
+    /// <summary>Largeur du caniveau (m), contre la bordure : un filet d'eau, pas un canal. La même dans le dessin (MatGutterWidth).</summary>
+    public const float GutterWidth = 0.3f;
 
     /// <summary>Vrai dans les bandes des rues transversales.</summary>
     public static bool InCrossStreet(float z)
@@ -45,28 +52,28 @@ internal static class VilleCpuGround
     /// <summary>Vrai sur la chaussée (rues transversales comprises), faux sur le trottoir.</summary>
     public static bool IsRoad(float x, float z) => MathF.Abs(x) < VilleLayout.RoadHalfWidth || InCrossStreet(z);
 
-    /// <summary>Hauteur du sol (mètres).</summary>
+    /// <summary>Hauteur du sol (mètres), sans ses dégâts : voir <see cref="VilleGroundShape"/>.</summary>
     public static float At(float x, float z)
     {
         var across = MathF.Abs(x);
         var height = Grade * (z + 60f);
 
-        // Affaissements larges du revêtement, puis bosses moyennes et grain : de quoi faire de vraies flaques et non des taches rondes.
-        var settle = (0.03f * (VilleCpuNoise.Value(x / 4.2f, z / 7.5f, 11u) - 0.5f)) + (0.012f * (VilleCpuNoise.Value(x / 1.3f, z / 1.7f, 12u) - 0.5f));
-        var grain = 0.004f * (VilleCpuNoise.Value(x / 0.31f, z / 0.33f, 13u) - 0.5f);
+        // Affaissements larges du revêtement, puis bosses moyennes et grain : de quoi garder quelques vraies flaques, de formes inégales. Moins
+        // forts que le bombé : plus marqués, ils retiendraient l'eau partout, et la rue aurait l'air inondée.
+        var settle = (0.018f * (VilleCpuNoise.Value(x / 4.2f, z / 7.5f, 11u) - 0.5f)) + (0.01f * (VilleCpuNoise.Value(x / 1.3f, z / 1.7f, 12u) - 0.5f));
+        var grain = 0.003f * (VilleCpuNoise.Value(x / 0.31f, z / 0.33f, 13u) - 0.5f);
         if (IsRoad(x, z))
         {
             // Chaussée : bombée, deux ornières par voie aux passages des roues, caniveau qui descend vers la grille la plus proche.
             var edge = MathF.Min(across, VilleLayout.RoadHalfWidth);
             height += Crown * (1f - (edge / VilleLayout.RoadHalfWidth));
-            var wear = 0.6f + (0.4f * VilleCpuNoise.Value(x / 9f, z / 21f, 14u));
-            height -= 0.008f * wear * (Bump(across, 1.35f, 0.34f) + Bump(across, 3.15f, 0.34f));
+            // Usées par endroits seulement : là, une flaque de quelques mètres ; ailleurs, elles s'égouttent.
+            var wear = 0.15f + (1.35f * VilleCpuNoise.Value(x / 9f, z / 13f, 14u));
+            height -= 0.008f * wear * (Bump(across, 1.35f, 0.34f) + (0.7f * Bump(across, 3.15f, 0.34f)));
             var toGrate = MathF.Abs(Wrap(z - GrateStart, GrateSpacing) - (GrateSpacing / 2f)) / (GrateSpacing / 2f);
-            var gutter = Math.Clamp(1f - ((VilleLayout.RoadHalfWidth - across) / 0.45f), 0f, 1f);
-            height -= gutter * (0.006f + (0.022f * toGrate));
+            var gutter = Math.Clamp(1f - ((VilleLayout.RoadHalfWidth - across) / GutterWidth), 0f, 1f);
+            height -= gutter * (0.004f + (0.012f * toGrate));
 
-            // Rapiéçages : plaques rectangulaires un peu plus hautes ou plus basses que le reste.
-            height += Patch(x, z);
             if (InCrossStreet(z))
             {
                 // Rue transversale : son propre bombé, en travers de z, qui naît au bord de la rue principale.
@@ -78,15 +85,8 @@ internal static class VilleCpuGround
             return height + settle + grain;
         }
 
-        // Trottoir : penche vers la bordure, dalles d'un mètre un peu affaissées ou soulevées, chacune à sa façon.
+        // Trottoir : penche vers la bordure ; la pente propre de chaque dalle vient de VilleGroundShape.
         height += VilleLayout.SidewalkHeight + (0.02f * (across - VilleLayout.RoadHalfWidth));
-        var slabX = MathF.Floor(x);
-        var slabZ = MathF.Floor(z);
-        var seed = ((uint)(int)slabX * 73856093u) ^ ((uint)(int)slabZ * 19349663u);
-        var tiltX = (VilleCpuNoise.Unit(seed ^ 0x31u) - 0.5f) * 0.008f;
-        var tiltZ = (VilleCpuNoise.Unit(seed ^ 0x32u) - 0.5f) * 0.008f;
-        var sink = (VilleCpuNoise.Unit(seed ^ 0x33u) - 0.6f) * 0.006f;
-        height += sink + (tiltX * (x - slabX - 0.5f)) + (tiltZ * (z - slabZ - 0.5f));
         return height + (0.35f * settle) + (0.5f * grain);
     }
 
@@ -125,26 +125,6 @@ internal static class VilleCpuGround
     {
         var t = (value - center) / width;
         return MathF.Exp(-t * t);
-    }
-
-    /// <summary>Un rapiéçage par case de 6 × 9 m au plus, une sur trois : quelques millimètres de marche à son bord.</summary>
-    private static float Patch(float x, float z)
-    {
-        var cellX = MathF.Floor(x / 6f);
-        var cellZ = MathF.Floor(z / 9f);
-        var seed = ((uint)(int)cellX * 2654435761u) ^ ((uint)(int)cellZ * 40503u) ^ 0x9E37u;
-        if (VilleCpuNoise.Unit(seed) > 0.33f)
-        {
-            return 0f;
-        }
-
-        var u = (x / 6f) - cellX;
-        var v = (z / 9f) - cellZ;
-        var u0 = 0.1f + (0.3f * VilleCpuNoise.Unit(seed ^ 1u));
-        var v0 = 0.1f + (0.3f * VilleCpuNoise.Unit(seed ^ 2u));
-        var u1 = u0 + 0.25f + (0.3f * VilleCpuNoise.Unit(seed ^ 3u));
-        var v1 = v0 + 0.2f + (0.4f * VilleCpuNoise.Unit(seed ^ 4u));
-        return u > u0 && u < u1 && v > v0 && v < v1 ? (VilleCpuNoise.Unit(seed ^ 5u) - 0.55f) * 0.012f : 0f;
     }
 }
 
@@ -200,6 +180,7 @@ internal sealed class VilleCpuWaterGrid
         FlowX = new float[size];
         FlowZ = new float[size];
         Ground = new float[size];
+        Hollow = new float[size];
         Growth = withGrowth ? new float[size] : [];
         Array.Fill(Ground, WallHeight);
         _rowsPerLine = rowsPerLine;
@@ -231,6 +212,9 @@ internal sealed class VilleCpuWaterGrid
 
     public float[] Ground { get; }
 
+    /// <summary>Profondeur moyenne des trous de chaque case : ce qui sépare son fond du plan dessiné. 0 presque partout.</summary>
+    public float[] Hollow { get; }
+
     /// <summary>Partie de la profondeur qui monte avec le temps (le creux d'une flaque sous son niveau de débordement).</summary>
     public float[] Growth { get; }
 
@@ -251,7 +235,10 @@ internal sealed class VilleCpuWaterGrid
         return (uint)column < (uint)Width && (uint)row < (uint)(Rows - 2) ? IndexOf(column, row) : -1;
     }
 
-    /// <summary>Remplit le sol d'après <see cref="VilleCpuGround"/>, et ouvre les bouts de la rue et les rues transversales.</summary>
+    /// <summary>
+    /// Remplit le sol d'après <see cref="VilleCpuGround"/> et ses dégâts (moyenne de quatre points : un trou est souvent plus petit que deux
+    /// cases), et ouvre les bouts de la rue et les rues transversales.
+    /// </summary>
     public void FillGround(VilleCpuPool pool)
     {
         pool.Run(Rows - 2, row =>
@@ -259,7 +246,17 @@ internal sealed class VilleCpuWaterGrid
             var z = Z(row);
             for (var column = 0; column < Width; column++)
             {
-                Ground[IndexOf(column, row)] = VilleCpuGround.At(X(column), z);
+                var x = X(column);
+                var (depth, hollow) = (0f, 0f);
+                for (var k = 0; k < 4; k++)
+                {
+                    var point = VilleGroundShape.At(x + (Cell * ((k & 1) - 0.5f) * 0.5f), z + (Cell * ((k >> 1) - 0.5f) * 0.5f));
+                    depth += point.Depth * 0.25f;
+                    hollow += point.Level < VilleGroundShape.Dry ? point.Depth * 0.25f : 0f;
+                }
+
+                Ground[IndexOf(column, row)] = VilleCpuGround.At(x, z) - depth;
+                Hollow[IndexOf(column, row)] = hollow;
             }
 
             // Une rue transversale emporte l'eau qui arrive à ses bords ; ailleurs, la façade est un mur.
@@ -377,12 +374,13 @@ internal sealed class VilleCpuWaterGrid
 /// L'eau de la rue : la grille même que le rendu reçoit (<see cref="VilleWaterSpec"/>, 128 × 2048 cases de 12,5 cm),
 /// avec son sol détaillé, ses grilles d'évacuation et la pluie. L'état établi sous la pluie est calculé une fois au départ : après un
 /// saut, l'eau est aussitôt à sa place, et une machine lente montre la même rue qu'une machine rapide. Les flaques montent pendant
-/// le trajet, sans jamais dépasser leur niveau de débordement : le sol les borne.
+/// le trajet, sans jamais dépasser leur niveau de débordement : le sol les borne. Un trou en garde même quand le reste s'est égoutté ; ce
+/// qui en déborde file vers le caniveau.
 /// </summary>
 internal sealed class VilleCpuStreetWater
 {
-    /// <summary>Pluie retenue (m/s) : environ 30 mm par heure, une grosse averse.</summary>
-    public const float Rain = 8.3e-6f;
+    /// <summary>Pluie retenue (m/s) : environ 12 mm par heure, une forte pluie. Au-delà, la nappe qui s'écoule couvre la rue entière.</summary>
+    public const float Rain = 3.3e-6f;
 
     /// <summary>Remplissage des flaques au début du trajet ; elles sont pleines à sa fin.</summary>
     public const float FillAtStart = 0.75f;
@@ -391,7 +389,7 @@ internal sealed class VilleCpuStreetWater
 
     private const int RowsPerLine = 32;
     private const float PondMinDepth = 0.0008f;
-    private const float PondMaxDepth = 0.05f;
+    private const float PondMaxDepth = VilleGroundShape.DepthRange;
 
     /// <summary>Mise en place, d'abord sur une grille quatre fois plus grossière : près de sept minutes de pluie, de quoi établir la nappe.</summary>
     private const int CoarseRatio = 4;
@@ -497,7 +495,11 @@ internal sealed class VilleCpuStreetWater
         return _grid.CellsPerStep;
     }
 
-    /// <summary>Recopie la grille dans le résultat : A = hauteur d'eau libre, B = vitesse d'écoulement.</summary>
+    /// <summary>
+    /// Recopie la grille dans le résultat : A = hauteur d'eau libre, que le shader dessine au plan de la rue, B = vitesse d'écoulement. L'eau d'un
+    /// endroit creux n'y est pas comptée : une case fait 12,5 cm, elle déborderait du bord cassé et cacherait le relief. Le shader la dessine
+    /// d'après la carte des dégâts, à son niveau. Un creux sans niveau n'a qu'un centimètre, environ : son eau reste ici.
+    /// </summary>
     public long Publish(VilleCpuPool pool, VilleCpuFrame output)
     {
         _output = output.Water;
@@ -679,6 +681,7 @@ internal sealed class VilleCpuStreetWater
         var flowX = grid.FlowX;
         var flowZ = grid.FlowZ;
         var texture = _texture;
+        var hollow = grid.Hollow;
         var stride = grid.Stride;
         const float depthScale = 1f / VilleWaterSpec.WaterUnit;
         const float flowScale = 1f / VilleWaterSpec.FlowUnit;
@@ -689,7 +692,7 @@ internal sealed class VilleCpuStreetWater
             for (var column = 0; column < VilleWaterSpec.WaterWidth; column++, i++)
             {
                 var h = depth[i];
-                var free = MathF.Max(h - texture[i], 0f);
+                var free = MathF.Max(h - texture[i] - hollow[i], 0f);
 
                 // Débit au centre de la case, moyenne de ses deux faces dans chaque sens ; vitesse = débit / hauteur.
                 var qx = 0.5f * (flowX[i] + flowX[i + 1]);

@@ -14,6 +14,7 @@ namespace Maus.Bench.Scenes.Ville;
 /// la décroissance de chaque source est intégrée exactement sur chaque pas, sans pic de bruit près d'elle. Brume et pluie la diffusent,
 /// chacune avec sa loi : la brume vers l'avant (halos), la pluie aussi de côté (cônes sous les lampadaires). Un filtrage temporel
 /// (historique reprojeté, borné par le voisinage) la stabilise, puis une remontée en pleine résolution qui respecte les bords la pose.
+/// L'historique suit le fond, sauf là où de la vapeur passe devant : la marche écrit son mouvement à part, et il la suit.
 /// Les lumières de la ruelle sont en fin du tampon, mais ni la brume ni la pluie ne les y lisent (PLAN.md) : la ruelle garde ses lampes
 /// de mur calculées une à une et une grille de lumière à elle. Seule la vapeur les lit dans le tampon.
 /// Image dans le sol et mode léger : l'ancienne brume, lampes une à une et grille fixe de toutes les lumières, faite au chargement.
@@ -78,17 +79,21 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
     /// <summary>Panaches au plus (PlumeMost dans ville_atmosphere.hlsl).</summary>
     internal const int PlumeMost = 8;
 
-    /// <summary>Lacet du panache (m/s d'âge) et son plus grand facteur, et élargissement par seconde d'âge : mêmes valeurs que PlumeDensity.</summary>
-    private const float PlumeSway = 0.1f * 1.6f;
-    private const float PlumeAgeWidening = 0.08f;
+    /// <summary>Lacet du panache (m par seconde d'âge), somme de ses trois ondes, et élargissement par seconde d'âge : mêmes valeurs que PlumeCenter.</summary>
+    internal const float PlumeSway = 0.12f;
+    internal const float PlumeAgeWidening = 0.08f;
+    private const float PlumeSwayMost = 1f + 0.6f + 0.3f;
 
-    /// <summary>Le panache s'arrête à 1,5 rayon de son centre (PlumeDensity : r² &lt; 2,25).</summary>
+    /// <summary>Le panache s'arrête à 1,5 rayon de son centre (PlumeSteam : r² &lt; 2,25).</summary>
     private const float PlumeEdge = 1.5f;
 
     /// <summary>Part du vent de la rue que la vapeur prend à 8 m au-dessus de sa bouche (PlumeWindTop du shader) : le fond du canyon est abrité.</summary>
     internal const float PlumeWindTop = 0.4f;
 
     private IPipeline? _resolve;
+    private IPipeline? _halo;
+    private IBuffer? _halos;
+    private int _haloCount;
     private IPipeline? _march;
     private IPipeline? _settle;
     private IPipeline? _compose;
@@ -96,10 +101,12 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
     private IBuffer? _plumeBuffer;
     private AirPlumeSource[] _plumeSources = [];
     private AirPlume[] _plumes = [];
+    private Vector4[] _plumeKeys = [];
     private ITexture? _grid;
     private ITexture? _alleyGrid;
     private ITexture? _noise;
     private ITexture? _marchImage;
+    private ITexture? _steamImage;
     private ITexture[] _history = [];
     private RenderSize _marchSize;
     private int _lampCount;
@@ -113,24 +120,39 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
 
     public void Load(VilleLoad load)
     {
+        // Lumière volumique : pas en mode léger (cartes intégrées), ni avec MAUS_VILLE_SANS=volume (pour mesurer son coût).
+        _volume = !load.Light && !VilleDevelopment.IsRemoved("volume");
         var lamps = Lamps(load.Layout);
         _lampCount = lamps.Length;
         _lamps = load.Device.CreateBuffer(new BufferDesc(lamps.Length * 32L, BufferUsage.Structured, 32, "Ville : lampes dans la brume"), MemoryMarshal.AsBytes(lamps.AsSpan()));
         _streetLamps = load.Layout.Lamps.Count;
-        _grid = CreateGrid(load.Device, GridCells(load.Layout), "Ville : lumière dans la brume");
         _noise = CreateNoiseTile(load.Device);
+        if (!_volume)
+        {
+            // Même format pour l'image et pour l'image dans le sol (VilleTargets.MirrorFormat) : un seul pipeline.
+            _grid = CreateGrid(load.Device, GridCells(load.Layout), "Ville : lumière dans la brume");
+            _resolve = load.Device.CreatePipeline(
+                load.Resolve("Ville : atmosphère", load.Shader("ville_atmosphere.hlsl", "ResolvePS", "ps_5_0"), BlendMode.Premultiplied));
+        }
 
-        // Même format pour l'image et pour l'image dans le sol (VilleTargets.MirrorFormat) : un seul pipeline.
-        _resolve = load.Device.CreatePipeline(load.Resolve("Ville : atmosphère", load.Shader("ville_atmosphere.hlsl", "ResolvePS", "ps_5_0"), BlendMode.Premultiplied));
+        // Lueur des enseignes : sans elles (MAUS_VILLE_SANS=enseignes), rien à faire luire.
+        var halos = VilleDevelopment.IsRemoved("enseignes") ? [] : VilleSigns.Halos(VilleSignDesign.For(load.Layout));
+        _haloCount = halos.Length;
+        if (_haloCount > 0)
+        {
+            _halos = load.Device.CreateBuffer(new BufferDesc(halos.Length * (long)VilleSignHalo.Size, BufferUsage.Structured, VilleSignHalo.Size, "Ville : lueur des enseignes"), MemoryMarshal.AsBytes(halos.AsSpan()));
+            _halo = load.Device.CreatePipeline(new GraphicsPipelineDesc(
+                "Ville : lueur des enseignes", load.Shader("ville_signs.hlsl", "HaloVS", "vs_5_0"), load.Shader("ville_signs.hlsl", "HaloPS", "ps_5_0"), [],
+                BlendMode.Additive, DepthMode.None, CullMode.None, [PixelFormat.Rgba16Float]));
+        }
 
-        // Lumière volumique : pas en mode léger (cartes intégrées), ni avec MAUS_VILLE_SANS=volume (pour mesurer son coût).
-        _volume = !load.Light && !VilleDevelopment.IsRemoved("volume");
         if (_volume)
         {
             var march = MarchSize(load.Targets.Size);
             _marchSize = march;
             _alleyGrid = CreateGrid(load.Device, GridCells(load.Layout, alleyOnly: true), "Ville : lumière de la ruelle dans l'air");
             _marchImage = load.Device.CreateTexture(TextureDesc.Target(march.Width, march.Height, PixelFormat.Rgba16Float, "Ville : lumière volumique, marche"));
+            _steamImage = load.Device.CreateTexture(TextureDesc.Target(march.Width, march.Height, PixelFormat.Rgba16Float, "Ville : lumière volumique, mouvement de la vapeur"));
             _history =
             [
                 load.Device.CreateTexture(TextureDesc.Target(march.Width, march.Height, PixelFormat.Rgba16Float, "Ville : lumière volumique, historique A")),
@@ -141,9 +163,11 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
                 ? []
                 : PlumeSources(street: !VilleDevelopment.IsRemoved("mobilier"), alley: !VilleDevelopment.IsRemoved("ruelle"));
             _plumes = new AirPlume[Math.Max(_plumeSources.Length, 1)];
-            Fill(_plumeSources, 0f, _plumes);
+            _plumeKeys = PlumeKeys(_plumeSources, load.Layout);
+            Fill(_plumeSources, 0f, _plumes, _plumeKeys);
             _plumeBuffer = load.Device.CreateBuffer(new BufferDesc(_plumes.Length * (long)AirPlume.Size, BufferUsage.Structured, AirPlume.Size, "Ville : vapeur"), MemoryMarshal.AsBytes(_plumes.AsSpan()));
-            _march = load.Device.CreatePipeline(load.Resolve("Ville : lumière volumique, marche", load.Shader("ville_atmosphere.hlsl", "MarchPS", "ps_5_0"), BlendMode.Opaque));
+            _march = load.Device.CreatePipeline(load.Resolve("Ville : lumière volumique, marche", load.Shader("ville_atmosphere.hlsl", "MarchPS", "ps_5_0"), BlendMode.Opaque)
+                with { RenderTargets = [PixelFormat.Rgba16Float, PixelFormat.Rgba16Float] });
             _settle = load.Device.CreatePipeline(load.Resolve("Ville : lumière volumique, historique", load.Shader("ville_atmosphere.hlsl", "SettlePS", "ps_5_0"), BlendMode.Opaque));
             _compose = load.Device.CreatePipeline(load.Resolve("Ville : lumière volumique, pose", load.Shader("ville_atmosphere.hlsl", "ComposePS", "ps_5_0"), BlendMode.Premultiplied));
         }
@@ -162,12 +186,14 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
             cmd.SetTexture(8, frame.Post.Depth);
             frame.Context.DrawFullscreenInBands(2);
             cmd.SetBuffer(0, null);
+            DrawHalos(cmd);
             return;
         }
 
         // Historique : repris si le temps avance d'une image ; après un saut (plan de capture) ou au départ, la marche seule.
         var time = frame.Constants.Time;
-        var keep = _historyValid && time > _historyTime && time - _historyTime < 0.25f ? HistoryKeep : 0f;
+        var past = _historyValid && time > _historyTime && time - _historyTime < 0.25f ? time - _historyTime : 0f;
+        var keep = past > 0f ? HistoryKeep : 0f;
         _historyValid = true;
         _historyTime = time;
         var previous = _history[_current];
@@ -177,11 +203,11 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
         var march = _marchSize;
         SetConstants(frame, new Vector4(_streetLamps, VolumeScale, keep, PanelScale), new Vector4(march.Width, march.Height, RainScatter, RainPanelScale));
 
-        // 1. Marche dans l'air, vers son image à elle ; en deux bandes (délai de Windows sur une carte lente). Les panaches de l'instant :
-        // vent et boîtes d'après le temps seul.
-        Fill(_plumeSources, time, _plumes);
+        // 1. Marche dans l'air, vers son image à elle et celle du mouvement de la vapeur ; en deux bandes (délai de Windows sur une carte
+        // lente). Les panaches de l'instant : vent et boîtes d'après le temps seul.
+        Fill(_plumeSources, time, _plumes, _plumeKeys, past);
         cmd.UpdateBuffer<AirPlume>(_plumeBuffer!, _plumes);
-        cmd.SetRenderTarget(_marchImage!);
+        cmd.SetRenderTargets([_marchImage!, _steamImage!], null);
         cmd.SetPipeline(_march!);
         cmd.SetBuffer(0, _lamps);
         cmd.SetTexture(1, _alleyGrid);
@@ -197,9 +223,11 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
         cmd.SetPipeline(_settle!);
         cmd.SetTexture(3, _marchImage);
         cmd.SetTexture(4, previous);
+        cmd.SetTexture(6, _steamImage);
         cmd.Draw(3);
         cmd.SetTexture(3, null);
         cmd.SetTexture(4, null);
+        cmd.SetTexture(6, null);
 
         // 3. Remontée en pleine résolution, d'après la profondeur, avec ciel et grain, dans l'image HDR (cible attendue de la passe).
         cmd.SetRenderTarget(frame.Post.HdrColor);
@@ -207,6 +235,22 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
         cmd.SetTexture(4, settled);
         frame.Context.DrawFullscreenInBands(2);
         cmd.SetTexture(4, null);
+        DrawHalos(cmd);
+    }
+
+    // Lueur des enseignes dans l'air mouillé : par-dessus la brume, qui l'éteindrait devant le ciel, et avant l'anticrénelage, qui lisse le
+    // bord de ce qui passe devant. La profondeur est encore en t8.
+    private void DrawHalos(ICommandList cmd)
+    {
+        if (_haloCount == 0)
+        {
+            return;
+        }
+
+        cmd.SetPipeline(_halo!);
+        cmd.SetBuffer(0, _halos);
+        cmd.Draw(6, _haloCount);
+        cmd.SetBuffer(0, null);
     }
 
     public void ResolveMirrored(VilleFrame frame)
@@ -224,6 +268,8 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
     public void Dispose()
     {
         _resolve?.Dispose();
+        _halo?.Dispose();
+        _halos?.Dispose();
         _march?.Dispose();
         _settle?.Dispose();
         _compose?.Dispose();
@@ -233,6 +279,7 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
         _alleyGrid?.Dispose();
         _noise?.Dispose();
         _marchImage?.Dispose();
+        _steamImage?.Dispose();
         foreach (var texture in _history)
         {
             texture.Dispose();
@@ -257,7 +304,8 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
         var plumes = new List<AirPlumeSource>();
         if (street)
         {
-            // Plaques d'égout, dans l'ordre du trajet : une forte, une faible, une moyenne.
+            // Plaques d'égout, dans l'ordre du trajet : une forte, une faible, une moyenne. La vapeur fuit par le joint ; plus elle est forte,
+            // plus elle est chaude, et plus elle monte avant de se condenser.
             float[] strength = [1f, 0.42f, 0.78f];
             var k = 0;
             foreach (var piece in VilleProps.Ground)
@@ -270,7 +318,7 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
                 var s = strength[k % strength.Length];
                 plumes.Add(new AirPlumeSource(
                     "plaque d'égout", piece.At + new Vector3(0f, 0.02f, 0f), 0.33f, Vector3.Zero, 1f,
-                    40f * s, 1.0f + (0.2f * s), 1.6f + (0.6f * s), 1.7f + (2.9f * k), 0.2f, 0.2f, 3.2f + (0.8f * s), 0.6f));
+                    40f * s, 1.0f + (0.2f * s), 1.6f + (0.6f * s), 1.7f + (2.9f * k), 0.2f, 0.2f, 3.2f + (0.8f * s), 0.6f, 0.35f + (0.9f * s), true));
                 k++;
             }
 
@@ -281,7 +329,7 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
                 {
                     plumes.Add(new AirPlumeSource(
                         "avaloir", piece.At + new Vector3(0f, 0.01f, 0f), 0.3f, Vector3.Zero, 1f,
-                        5f, 0.7f, 1.6f, 23.3f, 0.22f, 0.2f, 3.5f, 0.75f));
+                        5f, 0.7f, 1.6f, 23.3f, 0.22f, 0.2f, 3.5f, 0.75f, 0.35f, false));
                     break;
                 }
             }
@@ -293,7 +341,7 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
             var kitchen = VilleAlley.KitchenWindow;
             plumes.Add(new AirPlumeSource(
                 "fenêtre de cuisine", new Vector3(kitchen.X, kitchen.Y + 0.32f, VilleAlley.ZMin + 0.12f), 0.3f, new Vector3(0f, 0f, 0.35f), 1.2f,
-                8f, 0.5f, 2.2f, 31.9f, 0.24f, 0.15f, 5f, 0.5f));
+                8f, 0.5f, 2.2f, 31.9f, 0.24f, 0.15f, 5f, 0.5f, 0.12f, false));
 
             // Climatiseurs du fond (mur nord) et du mur sud, devant la caméra à t = 90 : souffle tiède par la grille, vers le milieu de la ruelle.
             foreach (var (x, y, wall) in VilleAlley.AirConditioners)
@@ -307,7 +355,7 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
                 var far = x > 25f;
                 plumes.Add(new AirPlumeSource(
                     "climatiseur", new Vector3(x, y, wall + (away * 0.55f)), 0.22f, new Vector3(0f, 0f, away * (far ? 0.9f : 0.8f)), 0.5f,
-                    far ? 6f : 4f, 0.4f, 1.7f, far ? 41.7f : 47.3f, 0.26f, 0.15f, 4.5f, 0.35f));
+                    far ? 6f : 4f, 0.4f, 1.7f, far ? 41.7f : 47.3f, 0.26f, 0.15f, 4.5f, 0.35f, 0.12f, false));
             }
         }
 
@@ -315,10 +363,65 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
     }
 
     /// <summary>
-    /// Panaches de l'instant : le vent de <see cref="VilleWeather"/> et la boîte où chacun peut être, d'après le temps seul (mêmes formules
-    /// que PlumeDensity : jet amorti, vent abrité près de la bouche, lacet, rayon). Une place sans panache reçoit une boîte vide.
+    /// D'où vient l'essentiel de la lumière de chaque panache, à 1,2 m au-dessus de sa bouche : somme des directions des sources, chacune
+    /// selon ce qu'elle y envoie, sans ombre. xyz : direction ; w : part de cette lumière-là, 0 si elle vient de partout. Les lumières sont
+    /// fixes : calculé une fois. Le shader en tire les creux et les bosses des volutes.
     /// </summary>
-    internal static void Fill(ReadOnlySpan<AirPlumeSource> sources, float time, Span<AirPlume> output)
+    internal static Vector4[] PlumeKeys(IReadOnlyList<AirPlumeSource> sources, VilleLayout layout)
+    {
+        var (lights, _) = VilleLightList.Create(layout, light: false);
+        var keys = new Vector4[sources.Count];
+        for (var i = 0; i < keys.Length; i++)
+        {
+            var at = sources[i].Mouth + new Vector3(0f, 1.2f, 0f);
+            var inAlley = at.X > VilleLayout.FacadeX;
+            var sum = Vector3.Zero;
+            var total = 0f;
+            void Add(Vector3 position, float reach, float strength, bool down)
+            {
+                var to = position - at;
+                var d2 = MathF.Max(to.LengthSquared(), 0.01f);
+                if (d2 >= reach * reach)
+                {
+                    return;
+                }
+
+                // Un lampadaire n'éclaire qu'en dessous de lui, à 47 degrés au plus (Emission de ville_lights.hlsli).
+                var direction = to / MathF.Sqrt(d2);
+                var given = strength / (d2 + 0.1f) * (down ? 0.05f + Math.Clamp((direction.Y - 0.6f) / 0.14f, 0f, 1f) : 1f);
+                sum += direction * given;
+                total += given;
+            }
+
+            if (inAlley)
+            {
+                foreach (var l in VilleAlley.Lights)
+                {
+                    Add(l.Position, l.Radius, l.Intensity, false);
+                }
+            }
+            else
+            {
+                foreach (var l in lights)
+                {
+                    Add(l.Position, l.Radius, l.Strength, l.Kind.X == VilleLightKind.Lamp);
+                }
+            }
+
+            var length = sum.Length();
+            keys[i] = length > 1e-4f ? new Vector4(sum / length, length / total) : default;
+        }
+
+        return keys;
+    }
+
+    /// <summary>
+    /// Panaches de l'instant : le vent de <see cref="VilleWeather"/> et la boîte où chacun peut être, d'après le temps seul (mêmes formules
+    /// que PlumeCenter : jet amorti, vent abrité près de la bouche, lacet, rayon). Une place sans panache reçoit une boîte vide.
+    /// <paramref name="keys"/> : <see cref="PlumeKeys"/>, ou rien (lumière de partout). <paramref name="past"/> : durée écoulée depuis
+    /// l'image précédente, pour le mouvement de la vapeur.
+    /// </summary>
+    internal static void Fill(ReadOnlySpan<AirPlumeSource> sources, float time, Span<AirPlume> output, ReadOnlySpan<Vector4> keys = default, float past = 0f)
     {
         var weather = VilleWeather.At(time);
         var wind = new Vector2(weather.Z, weather.W);
@@ -327,7 +430,7 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
             if (i >= sources.Length)
             {
                 var nowhere = new Vector4(0f, -1000f, 0f, 0f);
-                output[i] = new AirPlume(default, default, default, default, default, nowhere, nowhere);
+                output[i] = new AirPlume(default, default, default, default, default, nowhere, nowhere, default);
                 continue;
             }
 
@@ -342,7 +445,7 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
                 var jet = s.Push * (s.PushTime * (1f - MathF.Exp(-age / s.PushTime)));
                 var drift = wind * (float.Lerp(s.Shelter, PlumeWindTop, Math.Clamp(h / 8f, 0f, 1f)) * age);
                 var center = s.Mouth + jet + new Vector3(drift.X, h, drift.Y);
-                var reach = (PlumeEdge * (s.Radius + (s.Widening * h) + (PlumeAgeWidening * age))) + (PlumeSway * age) + 0.15f;
+                var reach = (PlumeEdge * (s.Radius + (s.Widening * h) + (PlumeAgeWidening * age))) + (PlumeSway * PlumeSwayMost * age) + 0.15f;
                 low = Vector3.Min(low, center - new Vector3(reach, 0f, reach));
                 high = Vector3.Max(high, center + new Vector3(reach, 0f, reach));
             }
@@ -354,14 +457,15 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
                 new Vector4(s.Push, s.PushTime),
                 new Vector4(s.Density, s.Rise, s.FadeHeight, s.Seed),
                 new Vector4(s.Widening, s.Shelter, s.Life, s.Puffs),
-                new Vector4(wind.X, wind.Y, 0f, 0f),
-                new Vector4(low, 0f),
-                new Vector4(high, 0f));
+                new Vector4(wind.X, wind.Y, s.Condensing, s.Leaks ? 1f : 0f),
+                new Vector4(low, past),
+                new Vector4(high, 0f),
+                i < keys.Length ? keys[i] : default);
         }
     }
 
     /// <summary>
-    /// Enveloppe d'un panache en p à l'instant donné, sans sa matière (bruit et bouffées) : mêmes formules que PlumeDensity
+    /// Enveloppe d'un panache en p à l'instant donné, sans sa matière (bruit et bouffées) : mêmes formules que PlumeCenter et PlumeSteam
     /// (ville_atmosphere.hlsl). Là où elle est nulle, la densité du shader l'est aussi. Sert aux tests (boîte, place de la vapeur).
     /// </summary>
     internal static float PlumeEnvelope(in AirPlume plume, float time, Vector3 p)
@@ -381,8 +485,8 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
         var jet = new Vector3(plume.Push.X, plume.Push.Y, plume.Push.Z) * (tau * (1f - MathF.Exp(-age / tau)));
         var drift = new Vector2(plume.Wind.X, plume.Wind.Y) * (float.Lerp(plume.Spread.Y, PlumeWindTop, Math.Clamp(h / 8f, 0f, 1f)) * age);
         var sway = new Vector2(
-            MathF.Sin((born * 1.31f) + (seed * 5.1f)) + (0.6f * MathF.Sin((born * 2.73f) + (seed * 2.3f))),
-            MathF.Sin((born * 1.07f) + (seed * 3.7f)) + (0.6f * MathF.Sin((born * 3.11f) + (seed * 1.3f)))) * (0.1f * age);
+            MathF.Sin((born * 1.31f) + (seed * 5.1f)) + (0.6f * MathF.Sin((born * 2.73f) + (seed * 2.3f))) + (0.3f * MathF.Sin((born * 5.9f) + (seed * 4.7f))),
+            MathF.Sin((born * 1.07f) + (seed * 3.7f)) + (0.6f * MathF.Sin((born * 3.11f) + (seed * 1.3f))) + (0.3f * MathF.Sin((born * 5.3f) + (seed * 2.9f)))) * (PlumeSway * age);
         var center = new Vector3(plume.Source.X, plume.Source.Y, plume.Source.Z) + jet + new Vector3(drift.X + sway.X, h, drift.Y + sway.Y);
         var radius = plume.Source.W + (plume.Spread.X * h) + (PlumeAgeWidening * age);
         var off = p - center;
@@ -394,8 +498,9 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
         }
 
         var thin = plume.Source.W * plume.Source.W / (radius * radius);
+        var seen = 1f - MathF.Exp(-MathF.Pow(h / plume.Wind.Z, 1.5f));
         var fade = MathF.Exp(-h / plume.Look.Z) * Math.Clamp((life - age) / (0.3f * life), 0f, 1f);
-        return thin * fade * MathF.Exp(-r2 * 1.8f);
+        return thin * seen * fade * MathF.Exp(-r2 * 1.8f);
     }
 
     /// <summary>Lampes calculées une à une dans l'air : lampadaires (cône vers le bas) et lampes de mur de la ruelle (demi-espace).</summary>
@@ -521,7 +626,8 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
 
     /// <summary>
     /// Tuile de bruit pour la brume : r = valeurs tirées au hasard, g = les mêmes décalées de (37, 17). Lue avec le filtrage de la carte,
-    /// elle donne deux couches voisines d'un bruit en 3D en une lecture (ville_atmosphere.hlsl, TileNoise). Même tirage à chaque lancement.
+    /// elle donne deux couches voisines d'un bruit en 3D en une lecture (ville_atmosphere.hlsl, TileNoise). b = bruit bleu, qui décale la
+    /// marche d'un pixel à l'autre (MarchJitter). Même tirage à chaque lancement.
     /// </summary>
     internal static byte[] NoiseTile()
     {
@@ -529,6 +635,7 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
         var random = new Random(20261103);
         var values = new byte[Size * Size];
         random.NextBytes(values);
+        var blue = VilleBlueNoise.Create();
         var pixels = new byte[Size * Size * 4];
         for (var z = 0; z < Size; z++)
         {
@@ -537,6 +644,7 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
                 var i = ((z * Size) + x) * 4;
                 pixels[i] = values[(z * Size) + x];
                 pixels[i + 1] = values[(((z + 17) & (Size - 1)) * Size) + ((x + 37) & (Size - 1))];
+                pixels[i + 2] = blue[((z % VilleBlueNoise.Size) * VilleBlueNoise.Size) + (x % VilleBlueNoise.Size)];
                 pixels[i + 3] = 255;
             }
         }
@@ -660,16 +768,17 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
     /// <summary>
     /// Un panache de vapeur, fixé au chargement : ce qui le porte, bouche et son rayon (m), jet de sortie (m/s) et son amortissement (s),
     /// densité à la bouche (par m), vitesse de montée (m/s), hauteur de dissipation (m), tirage, élargissement par mètre de montée, part du
-    /// vent à la bouche, âge le plus grand (s), force des bouffées (0 à 1).
+    /// vent à la bouche, âge le plus grand (s), force des bouffées (0 à 1), hauteur où la vapeur se condense et devient visible (m), et si elle
+    /// fuit en filets par le joint d'une plaque au lieu de sortir par toute la bouche.
     /// </summary>
     internal readonly record struct AirPlumeSource(
         string What, Vector3 Mouth, float Radius, Vector3 Push, float PushTime, float Density, float Rise, float FadeHeight, float Seed,
-        float Widening, float Shelter, float Life, float Puffs);
+        float Widening, float Shelter, float Life, float Puffs, float Condensing, bool Leaks);
 
-    /// <summary>Un panache pour la carte (Plume dans ville_atmosphere.hlsl, même ordre) : sept float4.</summary>
+    /// <summary>Un panache pour la carte (Plume dans ville_atmosphere.hlsl, même ordre) : huit float4.</summary>
     [StructLayout(LayoutKind.Sequential)]
-    internal readonly record struct AirPlume(Vector4 Source, Vector4 Push, Vector4 Look, Vector4 Spread, Vector4 Wind, Vector4 Low, Vector4 High)
+    internal readonly record struct AirPlume(Vector4 Source, Vector4 Push, Vector4 Look, Vector4 Spread, Vector4 Wind, Vector4 Low, Vector4 High, Vector4 Key)
     {
-        public const int Size = 112;
+        public const int Size = 128;
     }
 }

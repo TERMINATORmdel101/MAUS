@@ -19,6 +19,9 @@ internal sealed class TerreScene : BenchScene
 {
     public const string SceneId = "terre";
 
+    /// <summary>Prolongation de la carte du vent au plus, en pas du vent : au-delà (processeur débordé), les nuages attendent.</summary>
+    internal const float MaxAhead = 3f;
+
     private IPipeline? _pipeline;
     private IPipeline? _flowPipeline;
     private ITexture? _surface;
@@ -28,7 +31,9 @@ internal sealed class TerreScene : BenchScene
     private ITexture? _detail;
     private ITexture? _transmittance;
     private ITexture? _flow;
+    private ITexture? _storms;
     private IBuffer? _flowCells;
+    private IBuffer? _flowBefore;
     private IBuffer? _flashes;
     private TerreLensFilm? _film;
     private TerreCpuThread? _cpu;
@@ -37,6 +42,8 @@ internal sealed class TerreScene : BenchScene
     private int _gridWidth;
     private int _gridHeight;
     private long _uploaded = -1;
+    private double _flowTime = double.NaN;
+    private double _flowBeforeTime = double.NaN;
 
     public override string Id => SceneId;
 
@@ -66,12 +73,15 @@ internal sealed class TerreScene : BenchScene
             DepthMode.None,
             CullMode.None,
             [PixelFormat.Rgba16Float, PixelFormat.Rg16Float]));
-        _flowPipeline = device.CreatePipeline(PostProcess.Fullscreen(
+        _flowPipeline = device.CreatePipeline(new GraphicsPipelineDesc(
             "Terre : carte du vent",
             vs,
             context.Shaders.Get("terre_orbit.hlsl", "TerreFlowPS", "ps_5_0", context.Defines),
-            PixelFormat.Rgba16Float,
-            BlendMode.Opaque));
+            [],
+            BlendMode.Opaque,
+            DepthMode.None,
+            CullMode.None,
+            [PixelFormat.Rg32Float, PixelFormat.Rg16Float]));
 
         var skip = context.Light ? 2 : 0;
         _surface = TerreTextures.LoadColor(device, TerreTextures.Surface, skip);
@@ -102,8 +112,11 @@ internal sealed class TerreScene : BenchScene
             _gridHeight = 2;
         }
 
-        _flowCells = device.CreateBuffer(new BufferDesc(_gridWidth * _gridHeight * 8L, BufferUsage.Structured, 8, "Terre : vent et orages"));
-        _flow = device.CreateTexture(TextureDesc.Target(_gridWidth, _gridHeight, PixelFormat.Rgba16Float, "Terre : carte du vent"));
+        const int cellBytes = TerreWeather.CellWords * sizeof(uint);
+        _flowCells = device.CreateBuffer(new BufferDesc(_gridWidth * _gridHeight * (long)cellBytes, BufferUsage.Structured, cellBytes, "Terre : vent et orages"));
+        _flowBefore = device.CreateBuffer(new BufferDesc(_gridWidth * _gridHeight * (long)cellBytes, BufferUsage.Structured, cellBytes, "Terre : vent et orages, carte d'avant"));
+        _flow = device.CreateTexture(TextureDesc.Target(_gridWidth, _gridHeight, PixelFormat.Rg32Float, "Terre : carte du vent"));
+        _storms = device.CreateTexture(TextureDesc.Target(_gridWidth, _gridHeight, PixelFormat.Rg16Float, "Terre : carte des orages"));
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"terre : {_settings.Rays} rayons par pixel, {_settings.AirSamples} pas d'air, {_settings.CloudSteps} pas de nuages au plus, vent {_gridWidth} × {_gridHeight}"));
     }
 
@@ -124,9 +137,10 @@ internal sealed class TerreScene : BenchScene
         var cmd = context.Commands;
         _cpu?.SetInput(frame.Time);
         var cpu = _cpu is null ? TerreCpuFrame.Empty : WaitForCpu ? _cpu.AcquireExact(frame.Time) : _cpu.Acquire();
-        var refresh = cpu.HasFlow && cpu.FlowVersion != _uploaded;
-        if (refresh)
+        if (cpu.HasFlow && cpu.FlowVersion != _uploaded)
         {
+            (_flowCells, _flowBefore) = (_flowBefore, _flowCells);
+            (_flowTime, _flowBeforeTime) = (cpu.FlowTime, _flowTime);
             cmd.UpdateBuffer<uint>(_flowCells!, cpu.Cells);
             _uploaded = cpu.FlowVersion;
         }
@@ -146,17 +160,20 @@ internal sealed class TerreScene : BenchScene
             new Vector4(cpu.HasFlow ? 1f : 0f, cpu.FlashCount, pixelAngle, frame.Time),
             new Vector4(TerreLook.NightLights, TerreLook.Airglow, TerreLook.Stars, TerreLook.Lightning),
             new Vector4(_gridWidth, _gridHeight, TerreLook.ReliefKm, TerreTextures.SeaBelow / 255f),
-            new Vector4(TerreCamera.MoonDirection, TerreDevelopment.IsRemoved("lune") ? 0f : TerreLook.Moonlight));
+            new Vector4(TerreCamera.MoonDirection, TerreDevelopment.IsRemoved("lune") ? 0f : TerreLook.Moonlight),
+            new Vector4(FlowAhead(frame.Time, _flowTime, _flowBeforeTime), 0f, 0f, 0f));
 
-        // Carte du vent : du tampon du processeur vers une texture, lue ensuite avec filtrage par la passe principale.
-        if (refresh)
+        // Carte du vent à l'instant de l'image : des tampons du processeur vers deux textures, lues ensuite avec filtrage par la passe principale.
+        if (cpu.HasFlow)
         {
-            cmd.SetRenderTarget(_flow);
+            cmd.SetRenderTargets([_flow!, _storms!], null);
             cmd.SetPipeline(_flowPipeline!);
             cmd.SetConstants(1, constants);
             cmd.SetBuffer(7, _flowCells);
+            cmd.SetBuffer(9, _flowBefore);
             cmd.Draw(3);
             cmd.SetBuffer(7, null);
+            cmd.SetBuffer(9, null);
         }
 
         cmd.SetRenderTargets([context.Post.HdrColor, context.Post.Velocity], null);
@@ -169,6 +186,7 @@ internal sealed class TerreScene : BenchScene
         cmd.SetTexture(4, _detail);
         cmd.SetTexture(5, _transmittance);
         cmd.SetTexture(6, _flow);
+        cmd.SetTexture(10, _storms);
         cmd.SetBuffer(8, _flashes);
         context.DrawFullscreenInBands(_settings.Bands);
         for (var slot = 0; slot <= 6; slot++)
@@ -176,7 +194,18 @@ internal sealed class TerreScene : BenchScene
             cmd.SetTexture(slot, null);
         }
 
+        cmd.SetTexture(10, null);
         cmd.SetBuffer(8, null);
+    }
+
+    /// <summary>
+    /// De combien prolonger la dernière carte du vent jusqu'à l'instant de l'image, en écarts entre les deux dernières. Rien avec une
+    /// seule carte, ni après un saut du temps : l'écart ne dirait plus où vont les nuages.
+    /// </summary>
+    internal static float FlowAhead(double time, double latest, double before)
+    {
+        var step = latest - before;
+        return step is > 0.0 and <= 1.0 ? (float)Math.Clamp((time - latest) / step, 0.0, MaxAhead) : 0f;
     }
 
     public override void RenderOverlay(SceneContext context, ITexture target)
@@ -208,7 +237,9 @@ internal sealed class TerreScene : BenchScene
             _detail?.Dispose();
             _transmittance?.Dispose();
             _flow?.Dispose();
+            _storms?.Dispose();
             _flowCells?.Dispose();
+            _flowBefore?.Dispose();
             _flashes?.Dispose();
             _film?.Dispose();
             _captureTurn?.ReleaseMutex();
@@ -230,7 +261,8 @@ internal readonly record struct TerreConstants(
     Vector4 Weather,
     Vector4 Glow,
     Vector4 Grid,
-    Vector4 Moon);
+    Vector4 Moon,
+    Vector4 Wind);
 
 /// <summary>Couche de nuages (km) et extinction (par km au plus dense).</summary>
 internal static class TerreClouds

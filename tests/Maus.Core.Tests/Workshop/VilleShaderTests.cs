@@ -170,6 +170,50 @@ public class VilleShaderTests
         Assert.Equal(typeof(VilleMat).GetFields().Length - 1, numbers.Count);
     }
 
+    /// <summary>Les photographies ont le même numéro, le même côté et la même profondeur dans le programme et dans le shader.</summary>
+    [Fact]
+    public void The_photographed_materials_are_the_same_in_csharp_and_in_the_shader()
+    {
+        var source = ShaderLibrary.Resolve("ville_materials.hlsli", 0);
+        var numbers = System.Text.RegularExpressions.Regex.Matches(source, @"#define SCAN_(\w+) (\d+)")
+            .ToDictionary(match => match.Groups[1].Value, match => int.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture));
+        var constants = typeof(VilleScans).GetFields().Where(field => field.IsLiteral && field.Name is not (nameof(VilleScans.Side) or nameof(VilleScans.LightSide))).ToList();
+        Assert.Equal(VilleScans.All.Length, constants.Count);
+        Assert.Equal(VilleScans.All.Length, numbers.Count);
+        Assert.All(constants, field => Assert.Equal((int)field.GetRawConstantValue()!, numbers[field.Name.ToUpperInvariant()]));
+        Assert.Equal(Enumerable.Range(0, VilleScans.All.Length), numbers.Values.Order());
+
+        Assert.Equal(VilleScans.All.Select(scan => scan.Size), Table(source, "ScanSize"));
+        Assert.Equal(VilleScans.All.Select(scan => scan.Depth), Table(source, "ScanDepth"));
+
+        static IEnumerable<float> Table(string source, string name) =>
+            System.Text.RegularExpressions.Regex.Match(source, "static const float " + name + @"\[\d+\] = \{([^}]*)\}").Groups[1].Value
+                .Split(',').Select(value => float.Parse(value, System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>L'usure d'une photo est un rang : la part de surface demandée est celle qu'on obtient, et la rouille vient avant la peinture.</summary>
+    [Fact]
+    public void The_wear_of_a_photograph_is_a_rank()
+    {
+        const int Size = 1024;
+        var color = new byte[Size * Size * 4];
+        var shape = new byte[Size * Size * 4];
+        for (var i = 0; i < Size * Size; i++)
+        {
+            // À gauche la rouille, à droite une peinture grise ; un dégradé de relief de haut en bas.
+            var rusty = i % Size < Size / 4;
+            color[i * 4] = (byte)(rusty ? 120 : 128);
+            color[(i * 4) + 2] = (byte)(rusty ? 30 : 128);
+            shape[(i * 4) + 2] = (byte)(i / Size / 4);
+        }
+
+        var order = VilleScans.Order(color, shape, Size, VilleScanOrder.Warm);
+        Assert.InRange(order.Count(rank => rank > 191) / (float)order.Length, 0.2f, 0.3f);
+        Assert.True(order[(512 * Size) + 128] > order[(512 * Size) + 700]);
+        var cold = VilleScans.Order(color, shape, Size, VilleScanOrder.Cold);
+        Assert.True(cold[(512 * Size) + 128] < cold[(512 * Size) + 700]);
+    }
+
     [WarpFact]
     public void Normals_come_back_identical_in_every_direction()
     {

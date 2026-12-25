@@ -13,10 +13,12 @@ namespace Maus.Bench.Scenes.Ville;
 internal sealed class VilleLensFilm : IVilleModule, IVilleOverlay
 {
     private readonly ITexture[] _down = new ITexture[4];
+    private ITexture? _ghosts;
     private ITexture? _flare;
     private ITexture? _copy;
     private IPipeline? _downFirst;
     private IPipeline? _downNext;
+    private IPipeline? _ghostSource;
     private IPipeline? _flarePipeline;
     private IPipeline? _film;
 
@@ -32,11 +34,14 @@ internal sealed class VilleLensFilm : IVilleModule, IVilleOverlay
             _down[i] = device.CreateTexture(TextureDesc.Target(Math.Max(1, size.Width >> shift), Math.Max(1, size.Height >> shift), PixelFormat.Rgba16Float, "Ville : film, réduction " + i));
         }
 
+        var least = _down[^1].Desc;
+        _ghosts = device.CreateTexture(TextureDesc.Target(least.Width, least.Height, PixelFormat.Rgba16Float, "Ville : sources des reflets de lentille"));
         _flare = device.CreateTexture(TextureDesc.Target(Math.Max(1, size.Width >> 2), Math.Max(1, size.Height >> 2), PixelFormat.Rgba16Float, "Ville : reflets de lentille"));
         _copy = device.CreateTexture(TextureDesc.Target(size.Width, size.Height, PixelFormat.Rgba16Float, "Ville : image avant le film"));
         _downFirst = Pipeline(load, "première réduction", "DownFirstPS");
         _downNext = Pipeline(load, "réduction", "DownNextPS");
-        _flarePipeline = Pipeline(load, "reflets", "FlarePS");
+        _ghostSource = Pipeline(load, "sources des reflets", "GhostSourcePS");
+        _flarePipeline = Pipeline(load, "reflets", "SoftFlarePS");
         _film = Pipeline(load, "image", "FilmPS");
     }
 
@@ -54,8 +59,10 @@ internal sealed class VilleLensFilm : IVilleModule, IVilleOverlay
             source = level;
         }
 
-        // Reflets internes et traînées, au quart de la taille : ils sont flous par nature. Taches et anneau lisent la plus petite réduction.
-        Draw(cmd, _flare!, _flarePipeline!, _down[1], _down[1], _down[3]);
+        // Reflets internes et traînées, au quart de la taille : ils sont flous par nature. Taches et anneau lisent les sources de la plus
+        // petite réduction, étalées une fois.
+        Draw(cmd, _ghosts!, _ghostSource!, _down[3], _down[3]);
+        Draw(cmd, _flare!, _flarePipeline!, _down[1], _down[1], _ghosts);
 
         // Image complète. La copie se fait cible détachée : la lecture et l'écriture ne se croisent jamais.
         cmd.CopyTexture(_copy!, target);
@@ -77,10 +84,12 @@ internal sealed class VilleLensFilm : IVilleModule, IVilleOverlay
             texture?.Dispose();
         }
 
+        _ghosts?.Dispose();
         _flare?.Dispose();
         _copy?.Dispose();
         _downFirst?.Dispose();
         _downNext?.Dispose();
+        _ghostSource?.Dispose();
         _flarePipeline?.Dispose();
         _film?.Dispose();
     }

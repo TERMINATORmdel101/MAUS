@@ -16,9 +16,10 @@ public class VilleMateriauxTests
         {
             float3 w = float3(8.0, input.UV.y * 20.0, input.UV.x * 20.0);
             float3 n = float3(-1.0, 0.0, 0.0);
-            VilleMaterial m = MatPlaster(w, n, 3.0, 20.0, 0.5, float3(0.9, 0.8, 0.7));
-            VilleMaterial t = MatTile(w, n, 5.0, 20.0, 0.4, float3(0.6, 0.3, 0.2));
-            VilleMaterial b = MatBrick(w, float3(0.0, 1.0, 0.0), 7.0, 20.0, 0.6);
+            WallSite site = WallSiteUnknown(20.0);
+            VilleMaterial m = MatWall(WALL_PLASTER, w, n, 3.0, WallReadRecipe(0.5, 3.0), site, float3(0.9, 0.8, 0.7));
+            VilleMaterial t = MatWall(WALL_TILE, w, n, 5.0, WallReadRecipe(0.4, 5.0), site, float3(0.6, 0.3, 0.2));
+            VilleMaterial b = MatWall(WALL_BRICK, w, float3(0.0, 1.0, 0.0), 7.0, WallReadRecipe(0.6, 7.0), site, 1.0);
             VilleMaterial neon = MatNeon(n, float3(0.0, 1.0, 0.0), input.UV.x, float3(1.0, 0.2, 0.4), 8.0, 0.0);
             MatOpenings g;
             if (MatReadOpenings(float3(2.6, 3.1, 34.2), float2(12.0, -115.14), g))
@@ -61,9 +62,54 @@ public class VilleMateriauxTests
         Assert.Equal(VilleCpuGround.GrateStart, Constant(source, "StreetDrainFirst"));
         Assert.Equal(VilleCpuGround.GrateSpacing, Constant(source, "StreetDrainStep"));
         Assert.Equal(VilleLayout.RoadHalfWidth, Constant(source, "MatRoadHalf"));
+        Assert.Equal(VilleCpuGround.GutterWidth, Constant(source, "MatGutterWidth"));
+        Assert.Equal(VilleCpuGround.SlabSize, Constant(source, "MatSlabSize"));
     }
 
-    private static float Constant(string source, string name)
+    [Fact]
+    public void The_ground_is_never_displaced_by_the_rain_only_the_water_of_a_puddle_is()
+    {
+        // Déplacer l'image du sol (marquages, bordures, pieds des poteaux) la montre comme sous une eau profonde : la rue a l'air inondée.
+        var rain = ShaderLibrary.Resolve("ville_rain_ground.hlsl", 0);
+        var runoff = Body(rain, "float4 RunoffPS(");
+        var street = runoff[..runoff.IndexOf("// Sur les façades", StringComparison.Ordinal)];
+        Assert.DoesNotContain("RippleSlope(", runoff, StringComparison.Ordinal);
+        Assert.Contains("SceneCopy.Load(pixel)", street, StringComparison.Ordinal);
+        Assert.DoesNotContain("SceneCopy.Sample", street, StringComparison.Ordinal);
+        Assert.Matches(@"abs\(n\.x\) <= 0\.7[^{]*\{\s*return float4\(fizz, 0\.0\);", street);
+
+        // Un anneau ne déplace que l'eau d'une flaque, et ne va pas chercher la bordure voisine.
+        var ring = Body(rain, "float4 RingPS(");
+        Assert.Matches(@"float puddle = RingWater\(pixel\);\s*if \(puddle <= 0\.0\)\s*\{\s*return 0\.0;", ring);
+        Assert.True(ring.IndexOf("shift *= RingWater(", StringComparison.Ordinal) < ring.IndexOf("SceneCopy.Sample", StringComparison.Ordinal));
+        Assert.InRange(Constant(rain, "RingFadeEnd"), Constant(rain, "RingFadeStart"), 16f);
+
+        // Les ronds serrés d'une flaque non plus : le point qu'ils vont lire doit être de l'eau.
+        const string Guard = "shift *= RingWater(int3((uv + shift) / InvResolution, 0));";
+        var rings = Body(rain, "float4 WaterRings(");
+        Assert.InRange(rings.IndexOf(Guard, StringComparison.Ordinal), 0, rings.IndexOf("SceneCopy.Sample", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_road_gets_the_warmth_of_the_steaming_mouths()
+    {
+        var street = ShaderLibrary.Resolve("ville_street.hlsl", 0);
+        Assert.Contains("float warmth = StreetWarmth(input.World.xz);", street, StringComparison.Ordinal);
+        Assert.Matches(@"MatAsphaltPainted\(input\.World, Time, [^;]*, warmth\);", street);
+        Assert.Contains("MatSidewalk(input.World, warmth);", street, StringComparison.Ordinal);
+        Assert.Contains("{ Module0, Module1, Module2, Module3 }", Body(street, "float StreetWarmth("), StringComparison.Ordinal);
+        Assert.InRange(Constant(street, "WarmEnd"), 1.2f, 1.7f);
+    }
+
+    /// <summary>Le texte d'une fonction d'un shader, de son nom à l'accolade qui la ferme en début de ligne.</summary>
+    private static string Body(string source, string start)
+    {
+        var from = source.IndexOf(start, StringComparison.Ordinal);
+        Assert.True(from >= 0, start);
+        return source[from..source.IndexOf("\n}", from, StringComparison.Ordinal)];
+    }
+
+    internal static float Constant(string source, string name)
     {
         var match = Regex.Match(source, $@"static const float {name} = ([\d.]+);");
         Assert.True(match.Success, name);
