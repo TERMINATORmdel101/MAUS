@@ -29,6 +29,15 @@ internal readonly record struct VilleSignSlot(Vector3 Center, Vector3 Normal, Ve
     public Vector3 HalfExtents(float thickness) => Across
         ? new Vector3(Size.X / 2f, Size.Y / 2f, thickness / 2f)
         : new Vector3(thickness / 2f, Size.Y / 2f, Size.X / 2f);
+
+    /// <summary>Vrai si les deux enseignes se traversent : leurs boîtes, de 30 cm d'épaisseur, ont une partie commune.</summary>
+    public bool Touches(VilleSignSlot other)
+    {
+        const float thickness = 0.3f;
+        var apart = Vector3.Abs(Center - other.Center);
+        var reach = HalfExtents(thickness) + other.HalfExtents(thickness);
+        return apart.X < reach.X && apart.Y < reach.Y && apart.Z < reach.Z;
+    }
 }
 
 /// <summary>Ce que montre une enseigne choisie à la main. Le reste (peinture, saleté, épaisseur des tubes) vient de son tirage.</summary>
@@ -107,7 +116,7 @@ internal sealed class VilleLayout
     // de t = 27 à 75, et une chaussée sans rien à refléter. Toutes basses, pour que leur reflet traverse la rue jusqu'à la caméra (voir
     // PLAN.md), entre les baies des étages, au-dessus des stores, avec du noir entre elles. Rouge, vert, ivoire, bleu, ambre : ce qui
     // manque au côté d'en face, rose, cyan, orange et violet. La verte clignote rarement (tirage choisi : trois creux de t = 48 à 74), un tube
-    // du drapeau bleu est mort.
+    // du drapeau bleu est mort. En mode léger, le tirage est une autre rue : celles qui touchent une enseigne tirée n'y sont pas posées.
     private static readonly VilleSignSlot[] FacingSigns =
     [
         new(new Vector3(-FacadeX + 0.05f, 4.45f, 107.4f), Vector3.UnitX, new Vector2(4.4f, 1.5f), new Vector3(1f, 0.16f, 0.42f), 107401, false,
@@ -351,12 +360,14 @@ internal sealed class VilleLayout
                 Height = lot.Side > 0f && lot.ZMax > VilleAlley.ZMin - 1f && lot.ZMin < VilleAlley.ZMax + 1f ? MathF.Max(lot.Height, AlleyNeighbourHeight) : lot.Height,
             }),
         ];
-        VilleSignSlot[] finalSigns =
+        VilleSignSlot[] drawn =
         [
             .. VilleAlley.CutSigns(signs).Where(sign => !(sign.Across && sign.Center.X > 0f && SidewalkBlades.Any(blade => MathF.Abs(blade.Center.Z - sign.Center.Z) < 1f))),
             .. SidewalkBlades,
-            .. FacingSigns,
         ];
+
+        // Les choisies en dernier : les tirées gardent leur rang.
+        VilleSignSlot[] finalSigns = [.. drawn, .. FacingSigns.Where(chosen => !drawn.Any(sign => chosen.Touches(sign)))];
 
         // Boutiques : tirées d'après chaque parcelle, sans toucher à la suite principale, après la coupe pour que VilleShop.Lot reste juste.
         var shops = new List<VilleShop>();
