@@ -152,6 +152,19 @@ public partial class VilleAirTests
         """;
 
     // Brillance gardée selon l'eau (de gauche à droite) : sol en haut de l'image, mur en bas.
+    private const string PaleShader = """
+        static const float3 Seen[10] =
+        {
+            float3(0.469, 0.304, 0.201), float3(0.394, 0.416, 0.433), float3(0.169, 0.162, 0.154), float3(0.210, 0.107, 0.036), float3(0.123, 0.062, 0.023),
+            float3(0.117, 0.427, 0.057), float3(0.350, 0.012, 0.012), float3(0.168, 0.069, 0.009), float3(0.091, 0.237, 0.459), float3(0.004, 0.003, 0.003),
+        };
+
+        float4 CheckPS(FullscreenOut input) : SV_Target
+        {
+            return float4(PaleShare(Seen[(uint)input.Position.x]), 0.0, 0.0, 1.0);
+        }
+        """;
+
     private const string WaterShader = """
         float4 CheckPS(FullscreenOut input) : SV_Target
         {
@@ -469,6 +482,18 @@ public partial class VilleAirTests
         {
             Assert.True(x == 0 || Keep(x, 0) <= Keep(x - 1, 0) + 0.005f, $"eau {x / (float)Size:F2}");
             Assert.True(Keep(x, Size - 1) > 0.995f, $"mur, eau {x / (float)Size:F2}");
+        }
+    }
+
+    [WarpFact]
+    public void Only_a_pale_reflection_is_spread_in_a_puddle_and_a_neon_keeps_its_shape()
+    {
+        // Clartés relevées dans les flaques de la rue : un caisson blanc, un distributeur, un ciel gris, une façade beige, un mur brun ; puis un
+        // néon vert, un rouge, un orange, un bleu, et le noir.
+        var pixels = Warp.Draw(ShaderLibrary.Resolve("ville_rain_ground.hlsl", 0) + PaleShader, 10, 1);
+        for (var i = 0; i < 10; i++)
+        {
+            Assert.InRange(pixels[i * 4] / 255f, i < 5 ? 0.9f : 0f, i < 5 ? 1f : 0.05f);
         }
     }
 
