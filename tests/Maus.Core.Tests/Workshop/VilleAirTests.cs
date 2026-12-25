@@ -249,6 +249,20 @@ public partial class VilleAirTests
     }
 
     [WarpFact]
+    public void From_inside_the_steam_is_soft_and_never_striped()
+    {
+        // Attachée à une colonne couchée par le vent, la matière faisait de près un drap rayé : 0,05 de cassure d'un pixel au suivant.
+        foreach (var time in new[] { 36f, 36.5f, 37f, 37.5f })
+        {
+            const int Width = 160;
+            var seen = StreetThroughSteam(time, Width, 90).Select(v => v.X).ToArray();
+            var steam = Enumerable.Range(0, seen.Length).Where(i => i % Width is > 0 and < Width - 1 && seen[i] < 0.9f).ToArray();
+            var broken = steam.Average(i => MathF.Abs(seen[i - 1] - (2f * seen[i]) + seen[i + 1]));
+            Assert.True(broken < 0.02f, $"t = {time} : cassure moyenne {broken:F3}");
+        }
+    }
+
+    [WarpFact]
     public void The_steam_does_not_thicken_at_once_when_the_camera_gets_near()
     {
         // La vapeur vue de près a d'autres volutes que de loin : le passage de l'une à l'autre ne doit pas se voir comme une coquille.
