@@ -7,7 +7,10 @@ using static Maus.Core.Localization.Texts;
 namespace Maus.Core.Workshop.Benchmark;
 
 /// <summary>Fin d'une passe du benchmark.</summary>
-/// <param name="ExitCode">Code de sortie : 0, 3 (carte perdue), 4 (toute autre panne : refus de Direct3D ou de Windows, lecture impossible…), 5 (arrêt de sécurité), <see cref="Interrupted"/>, <see cref="NoGraphicsCard"/>, <see cref="MissingFiles"/>…</param>
+/// <param name="ExitCode">
+/// Code de sortie : 0, 3 (carte perdue), 4 (toute autre panne : refus de Direct3D ou de Windows, lecture impossible…), 5 (arrêt de
+/// sécurité), <see cref="Interrupted"/>, <see cref="NoGraphicsCard"/>, <see cref="MissingFiles"/>, <see cref="MemoryFull"/>…
+/// </param>
 /// <param name="Report">Passe rendue par le moteur, que la fenêtre garde ; <c>null</c> sans passe, ou si le benchmark l'a gardée lui-même (sans droits).</param>
 /// <param name="Image">Image du résultat (PNG) rendue par le moteur ; <c>null</c> sinon.</param>
 public sealed record BenchmarkOutcome(int ExitCode, BenchmarkReport? Report = null, byte[]? Image = null)
@@ -20,6 +23,12 @@ public sealed record BenchmarkOutcome(int ExitCode, BenchmarkReport? Report = nu
 
     /// <summary>Code de sortie : une image des scènes est absente, illisible ou abîmée dans le dossier de MAUS, aucun test n'a commencé.</summary>
     public const int MissingFiles = 8;
+
+    /// <summary>
+    /// Code de sortie : la mémoire a manqué ; les tests déjà finis sont gardés. Le code suffit à dire pourquoi : une démonstration ne
+    /// garde aucune passe où lire la raison.
+    /// </summary>
+    public const int MemoryFull = 9;
 }
 
 /// <summary>

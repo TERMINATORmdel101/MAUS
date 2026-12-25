@@ -224,6 +224,10 @@ public sealed class BenchmarkDetailTests
         Assert.Equal(WorkshopViewModel.SafetyStopText(null, startedAt), End(5));
         Assert.Equal(WorkshopViewModel.InterruptedText(null, startedAt), End(BenchmarkOutcome.Interrupted));
         Assert.Equal("Le benchmark n'a pas démarré. " + BenchmarkTexts.MissingFiles, End(BenchmarkOutcome.MissingFiles));
+        const string Sentence = "Le benchmark s'est arrêté avant la fin. Plus assez de mémoire. Que faire : fermez des programmes puis réessayez.";
+        var memoryFull = new BenchmarkOutcome(BenchmarkOutcome.MemoryFull);
+        Assert.Equal(Sentence, WorkshopViewModel.EndText(memoryFull, () => null, startedAt));
+        Assert.Equal(Sentence, WorkshopViewModel.EndText(memoryFull, () => null, startedAt, demonstration: true));
         Assert.Contains("ne donne pas de score", WorkshopViewModel.EndText(new BenchmarkOutcome(0), () => null, startedAt, demonstration: true), StringComparison.Ordinal);
         Assert.Equal(BenchmarkTexts.DemonstrationInterrupted, WorkshopViewModel.EndText(new BenchmarkOutcome(BenchmarkOutcome.Interrupted), () => null, startedAt, demonstration: true));
         Assert.Contains("(code 42)", End(42), StringComparison.Ordinal);
@@ -429,7 +433,8 @@ public sealed class BenchmarkDetailTests
         };
 
         Assert.True(workshop.HasBenchmarkDemonstration);
-        Assert.StartsWith("Démonstration, sans score : Ville sous la pluie", workshop.BenchmarkDemonstrationText, StringComparison.Ordinal);
+        Assert.StartsWith("Démonstration, sans score : La Terre vue de l'orbite", workshop.BenchmarkDemonstrationText, StringComparison.Ordinal);
+        Assert.Contains("choisissez d'abord « 720p léger »", workshop.BenchmarkDemonstrationText, StringComparison.Ordinal);
         Assert.Contains("Environ 5 minutes", workshop.BenchmarkDemonstrationText, StringComparison.Ordinal);
         Assert.EndsWith("rien n'est ajouté à l'historique.", workshop.BenchmarkDemonstrationText, StringComparison.Ordinal);
 

@@ -55,5 +55,6 @@ Une scène prépare ses données dans `Load`, à l'intérieur d'une image. Rien 
 | 6 | le PC s'est arrêté pendant la mesure (mise en veille) |
 | 7 | aucune carte graphique utilisable |
 | 8 | une image des scènes manque, est abîmée ou illisible |
+| 9 | la mémoire a manqué |
 
 Un nouveau code demande sa phrase dans `WorkshopViewModel.EndText` et sa ligne dans `BenchmarkDetailTests`.
