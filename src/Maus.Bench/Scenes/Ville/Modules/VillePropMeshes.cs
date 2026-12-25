@@ -37,20 +37,25 @@ internal static class VillePropMeshes
     {
         var steps = near ? 3 : 1;
 
+        // Ce qui passe l'un derrière l'autre s'écarte d'autant plus que la machine est loin : à quarante mètres, la profondeur ne distingue
+        // plus deux millimètres, et la vitrine perdrait des morceaux d'une image à l'autre.
+        var gap = near ? 0.006f : 0.024f;
+        var door = Back - 0.004f - gap;
+
         // Caisse : arêtes arrondies de 3,5 cm, flancs imprimés (v = hauteur au-dessus du pied). Elle s'arrête derrière le fond de la vitrine.
-        b.RoundedBox(new Vector3(-0.5f, 0.05f, 0f), new Vector3(0.5f, 1.83f, Back - 0.005f), 0.035f, steps, VilleMat.VendingCase, new Vector2(0f, 0.05f));
+        b.RoundedBox(new Vector3(-0.5f, 0.05f, 0f), new Vector3(0.5f, 1.83f, Back - gap), 0.035f, steps, VilleMat.VendingCase, new Vector2(0f, 0.05f));
         b.Box(new Vector3(-0.47f, 0f, 0.05f), new Vector3(0.47f, 0.05f, 0.64f), VilleMat.Void, BoxOmit.Bottom);
 
         // Porte : bas peint, bandeau allumé, montants de la vitrine.
-        b.RoundedBox(new Vector3(-0.5f, 0.05f, Back - 0.01f), new Vector3(0.5f, WindowBottom, Front), 0.03f, steps, VilleMat.VendingPanel, new Vector2(0f, 0.05f));
-        b.RoundedBox(new Vector3(-0.5f, WindowTop, Back - 0.01f), new Vector3(0.5f, 1.83f, Front), 0.03f, steps, VilleMat.Vending, new Vector2(0f, WindowTop));
-        b.RoundedBox(new Vector3(-0.5f, WindowBottom - 0.01f, Back - 0.01f), new Vector3(-WindowHalf, WindowTop + 0.01f, Front + 0.004f), 0.01f, steps, VilleMat.VendingCase, new Vector2(10f, 0f));
-        b.RoundedBox(new Vector3(WindowHalf, WindowBottom - 0.01f, Back - 0.01f), new Vector3(0.5f, WindowTop + 0.01f, Front + 0.004f), 0.01f, steps, VilleMat.VendingCase, new Vector2(10f, 0f));
+        b.RoundedBox(new Vector3(-0.5f, 0.05f, door), new Vector3(0.5f, WindowBottom, Front), 0.03f, steps, VilleMat.VendingPanel, new Vector2(0f, 0.05f));
+        b.RoundedBox(new Vector3(-0.5f, WindowTop, door), new Vector3(0.5f, 1.83f, Front), 0.03f, steps, VilleMat.Vending, new Vector2(0f, WindowTop));
+        b.RoundedBox(new Vector3(-0.5f, WindowBottom - 0.01f, door), new Vector3(-WindowHalf, WindowTop + 0.01f, Front + 0.004f), 0.01f, steps, VilleMat.VendingCase, new Vector2(10f, 0f));
+        b.RoundedBox(new Vector3(WindowHalf, WindowBottom - 0.01f, door), new Vector3(0.5f, WindowTop + 0.01f, Front + 0.004f), 0.01f, steps, VilleMat.VendingCase, new Vector2(10f, 0f));
 
         // Creux de la vitrine : fond, parois, plafond où sont les tubes ; coordonnées de la face.
         b.Quad(new Vector3(-WindowHalf, WindowBottom, Back), new Vector3(WindowHalf, WindowBottom, Back), new Vector3(WindowHalf, WindowTop, Back), new Vector3(-WindowHalf, WindowTop, Back), Vector3.UnitZ, VilleMat.Vending, new Vector2(0.06f, WindowBottom), new Vector2(0.94f, WindowTop));
-        const float wall = WindowHalf - 0.002f;
-        const float ceiling = WindowTop - 0.002f;
+        var wall = WindowHalf - gap;
+        var ceiling = WindowTop - gap;
         b.Quad(new Vector3(-wall, WindowBottom, Front), new Vector3(-wall, WindowBottom, Back), new Vector3(-wall, ceiling, Back), new Vector3(-wall, ceiling, Front), Vector3.UnitX, VilleMat.Vending, new Vector2(0.06f, WindowBottom), new Vector2(0.06f, WindowTop));
         b.Quad(new Vector3(wall, WindowBottom, Back), new Vector3(wall, WindowBottom, Front), new Vector3(wall, ceiling, Front), new Vector3(wall, ceiling, Back), -Vector3.UnitX, VilleMat.Vending, new Vector2(0.94f, WindowBottom), new Vector2(0.94f, WindowTop));
         b.Quad(new Vector3(-wall, ceiling, Back), new Vector3(wall, ceiling, Back), new Vector3(wall, ceiling, Front), new Vector3(-wall, ceiling, Front), -Vector3.UnitY, VilleMat.Vending, new Vector2(0.06f, 1.65f), new Vector2(0.94f, 1.65f));
@@ -81,12 +86,12 @@ internal static class VillePropMeshes
         b.RoundedBox(new Vector3(0.368f, 0.69f, Front + 0.01f), new Vector3(0.402f, 0.735f, Front + 0.03f), 0.006f, 1, VilleMat.Void);
         b.RoundedBox(new Vector3(0.27f, 0.5f, Front - 0.004f), new Vector3(0.42f, 0.63f, Front + 0.022f), 0.008f, 1, VilleMat.Void);
         b.RoundedBox(new Vector3(0.29f, 0.563f, Front + 0.02f), new Vector3(0.4f, 0.571f, Front + 0.025f), 0.002f, 1, VilleMat.VendingCase, Steel);
-        b.Quad(new Vector3(0.28f, 0.8f, Front + 0.0008f), new Vector3(0.41f, 0.8f, Front + 0.0008f), new Vector3(0.41f, 0.832f, Front + 0.0008f), new Vector3(0.28f, 0.832f, Front + 0.0008f), Vector3.UnitZ, VilleMat.Vending, new Vector2(30.78f, 0.8f), new Vector2(30.91f, 0.832f));
+        b.Quad(new Vector3(0.28f, 0.8f, Front + 0.003f), new Vector3(0.41f, 0.8f, Front + 0.003f), new Vector3(0.41f, 0.832f, Front + 0.003f), new Vector3(0.28f, 0.832f, Front + 0.003f), Vector3.UnitZ, VilleMat.Vending, new Vector2(30.78f, 0.8f), new Vector2(30.91f, 0.832f));
         b.RoundedBox(new Vector3(-0.41f, 0.12f, Front - 0.004f), new Vector3(0.21f, 0.38f, Front + 0.008f), 0.01f, 1, VilleMat.VendingCase, Steel);
         b.RoundedBox(new Vector3(-0.39f, 0.14f, Front + 0.006f), new Vector3(0.19f, 0.36f, Front + 0.014f), 0.006f, 1, VilleMat.VendingCase, new Vector2(50f, 0f));
         b.RoundedBox(new Vector3(-0.12f, 0.33f, Front + 0.012f), new Vector3(-0.08f, 0.345f, Front + 0.024f), 0.004f, 1, VilleMat.VendingCase, Steel);
         b.RoundedBox(new Vector3(0.28f, 0.16f, Front - 0.004f), new Vector3(0.41f, 0.27f, Front + 0.01f), 0.008f, 1, VilleMat.VendingCase, Steel);
-        b.Box(new Vector3(0.295f, 0.175f, Front + 0.01f), new Vector3(0.395f, 0.245f, Front + 0.0105f), VilleMat.Void, BoxOmit.Back);
+        b.Box(new Vector3(0.295f, 0.175f, Front + 0.01f), new Vector3(0.395f, 0.245f, Front + 0.014f), VilleMat.Void, BoxOmit.Back);
     }
 
     // Un échantillon : la rangée du haut tient des bouteilles, celle du milieu de grandes canettes et quelques bouteilles, celle du bas
@@ -525,7 +530,12 @@ internal static class VillePropMeshes
         var steps = near ? 3 : 1;
         b.RoundedBox(new Vector3(-0.18f, 0f, 0f), new Vector3(0.18f, 0.8f, 0.45f), 0.03f, steps, VilleMat.Own);
         b.RoundedBox(new Vector3(-0.19f, 0.8f, -0.01f), new Vector3(0.19f, 0.95f, 0.46f), 0.05f, steps, VilleMat.Trim);
-        b.Disc(new Vector3(0f, 0.875f, 0.4605f), Vector3.UnitZ, 0.055f, near ? 18 : 8, VilleMat.Void);
-        b.Ring(new Vector3(0f, 0.875f, 0.462f), Vector3.UnitZ, 0.06f, 0.007f, near ? 18 : 8, VilleMat.Own);
+
+        // Le noir de l'ouverture, assez en avant du couvercle pour que les deux ne passent pas l'un devant l'autre.
+        b.Disc(new Vector3(0f, 0.875f, near ? 0.466f : 0.48f), Vector3.UnitZ, 0.055f, near ? 18 : 8, VilleMat.Void);
+        if (near)
+        {
+            b.Ring(new Vector3(0f, 0.875f, 0.462f), Vector3.UnitZ, 0.06f, 0.007f, 18, VilleMat.Own);
+        }
     }
 }

@@ -689,12 +689,12 @@ WallFace WallTiling(float2 p, float4 grad, float pixel, WallRecipe w, WallSite s
         float4 box = float4(at - shape.xy * 0.5, at + shape.xy * 0.5);
         ScanTexel mortar = ScanRead(SCAN_CONCRETEDIRTY, p * 1.7 + salt, grad * 1.7);
         float bead = 1.0 - smoothstep(shape.w * 0.4, shape.w * 0.9 + pixel, edge);
-        float3 print = float3(0.36, 0.335, 0.29) * lerp(0.75, 1.1, h.z);
+        float3 print = float3(0.43, 0.405, 0.355) * lerp(0.75, 1.1, h.z);
         o.Color = print * clamp(Luminance(mortar.Color) / 0.236, 0.5, 1.5) * lerp(1.0, 1.35, bead * seen);
-        // Trempé, il garde un peu de brillance : tout à fait mat à côté de l'émail, il se lirait comme un trou noir.
-        o.Rough = 0.75;
+        // Trempé, il luit comme le béton d'à côté : tout à fait mat au milieu de l'émail, il se lirait comme un trou noir découpé aux ciseaux.
+        o.Rough = 0.46;
         o.Tilt = mortar.Tilt * 1.2 - bevel * 0.35;
-        o.Porous = 0.75;
+        o.Porous = 0.6;
         // Ombre des carreaux qui restent : le long du bord d'en haut et des côtés.
         float shade = smoothstep(0.016, 0.0, box.w - p.y) * 0.5 + smoothstep(0.01, 0.0, e.x) * 0.15;
         o.Hollow = shade;
@@ -886,7 +886,10 @@ VilleMaterial MatWall(int family, float3 world, float3 n, float seed, WallRecipe
     float medium = MatSlide(f.P, grad, 2.9, salt * 1.7).a;
     bool lite = WallLite > 0.5;
     float fine = lite ? 0.5 : MatSlide(f.P, grad, 0.53, salt * 2.3).a;
-    float2 bend = float2(medium, MatSlide(f.P, grad, 3.7, salt * 3.1).a);
+    // Ce qui tord les photos d'enduit et de peinture tombés n'a pas de détail sous une dizaine de centimètres : plus fin, il étirerait chaque
+    // écaille en filaments.
+    float4 calm = abs(grad) + float4(0.06, 0.0, 0.0, 0.06);
+    float2 bend = float2(MatSlide(f.P, calm, 2.9, salt * 1.7).a, MatSlide(f.P, calm, 3.7, salt * 3.1).a);
     float worn = WallWorn(f.P, w, s, large, medium);
     float seen = saturate(1.6 - pixel / 0.012);
 
@@ -1057,8 +1060,10 @@ VilleMaterial MatWall(int family, float3 world, float3 n, float seed, WallRecipe
     [branch]
     if (painted > 0.0 && s.Top > 5.0)
     {
-        float order = WallOrder(SCAN_PAINTFLAKING, f.P * 1.2, grad * 1.2, salt, bend.yx);
-        float share = saturate(worn * 0.85 - 0.05 + smoothstep(0.03, 0.0, s.Corner) * 0.4);
+        // Le rang du plâtre tombé : la photo de peinture n'a que quelques trous, et passé un dixième son rang ne suit plus que des nuances, dont le
+        // contour fait des veines de marbre. Celui du plâtre tient jusqu'à quatre dixièmes ; il reste toujours plus de peinture que de mur nu.
+        float order = WallOrder(SCAN_PLASTERFALLEN, f.P * 1.35, grad * 1.35, salt + 7.0, bend.yx);
+        float share = saturate(clamp(worn * 0.85 - 0.05, 0.0, 0.42) + smoothstep(0.03, 0.0, s.Corner) * 0.4);
         float off = ScanWorn(order, share, 0.02);
         float rim = ScanWorn(order, share + 0.025, 0.012) * (1.0 - off);
         float3 paint = WallPaints[w.Paint] * lerp(0.82, 1.12, medium) * clamp(0.55 + Luminance(c.Color) * 2.0, 0.7, 1.12);
@@ -1157,7 +1162,9 @@ VilleMaterial MatWall(int family, float3 world, float3 n, float seed, WallRecipe
         // Le grain d'un béton ou d'une brique perce le film d'eau : il traîne les lumières. Des carreaux de quelques pixels de côté, chacun un
         // peu de travers, feraient d'un reflet un damier : de loin, il s'étale sur tous.
         float across = min(WallTiles[w.Skin].x, WallTiles[w.Skin].y) / max(pixel, 1e-5);
-        m.Roughness = max(m.Roughness, family == WALL_TILE ? 0.25 * smoothstep(14.0, 5.0, across) : (family == WALL_CONCRETE ? 0.36 : 0.28));
+        m.Roughness = max(m.Roughness, family == WALL_TILE ? 0.25 * smoothstep(14.0, 5.0, across) : (family == WALL_CONCRETE ? 0.36 : 0.32));
+        // L'eau comble le grain d'un mur qui la boit : trempé, il garde ses briques et ses creux, pas les mille éclats d'un papier froissé.
+        m.Normal = normalize(lerp(m.Normal, f.N, 0.4 * saturate(m.Wet * 2.0) * smoothstep(0.5, 0.8, c.Porous)));
         // À partir de 0,55, la passe des reflets prendrait ce mur pour une vitre.
         m.Wet = min(m.Wet, 0.5);
     }
