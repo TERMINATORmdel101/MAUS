@@ -377,7 +377,7 @@ float4 StreetPrefilterPS(FullscreenOut input) : SV_Target
     return whole;
 }
 
-// Par bloc : l'objet proche qui peut l'atteindre. Partout ailleurs, l'image ne paie rien.
+// Par bloc : l'objet proche qui peut l'atteindre, ou zéro : les passes suivantes laissent alors le bloc tel quel.
 float2 NearBlockPS(FullscreenOut input) : SV_Target
 {
     int reach = int(ceil(NearReach()));
@@ -506,7 +506,7 @@ float4 StreetPS(FullscreenOut input) : SV_Target
         // Sous l'objet et tout contre son contour, où l'image mêle encore les deux, le décor vient de la demi-image : peu à peu, comme la
         // part de l'objet.
         float touch = 0.0;
-        float most = 1e-4;
+        float most = 0.0;
         [unroll]
         for (int k = 0; k < 4; k++)
         {
@@ -517,7 +517,7 @@ float4 StreetPS(FullscreenOut input) : SV_Target
         }
 
         float covered = NearImage.SampleLevel(LinearClamp, input.UV, 0).a;
-        hidden = max(most * saturate(touch / most), NearShare(block.xxxx).x * smoothstep(0.3, 0.5, covered));
+        hidden = max(min(touch, most), NearShare(block.xxxx).x * smoothstep(0.3, 0.5, covered));
         color = Blurred.SampleLevel(LinearClamp, input.UV, 0).rgb;
     }
 

@@ -17,7 +17,7 @@ internal sealed class VilleLensBlur : IVilleModule, IVilleOverlay
     /// <summary>Rayon maximal du flou, en pixels de la demi-image, à 1440 lignes.</summary>
     private const float MaxRadiusAt1440 = 9f;
 
-    /// <summary>Côté d'un bloc, en pixels de la demi-image : BLOCK_SIZE du shader. Loin des objets proches et flous, un bloc ne coûte rien.</summary>
+    /// <summary>Côté d'un bloc, en pixels de la demi-image : BLOCK_SIZE du shader. Loin des objets proches et flous, un bloc est sauté.</summary>
     private const int BlockSize = 16;
 
     private ITexture? _sharp;
