@@ -32,13 +32,21 @@ float RingWater(int3 pixel)
     return OpenWater(GNormal.Load(pixel).z, GAlbedo.Load(pixel).a);
 }
 
-// La même, adoucie sur deux pixels vers l'intérieur : la surface ne répond que par oui ou non, et le bord d'une flaque, presque couché vu
-// d'aussi bas, montrerait ses marches. Quatre voisins, un par ligne et un par colonne.
+// La même, adoucie vers l'intérieur : la surface ne répond que par oui ou non, et le bord d'une flaque, presque couché vu d'aussi bas,
+// montrerait ses marches. Moyenne des seize pixels d'alentour, lus quatre par quatre : un pixel isolé n'y pèse presque rien.
 float SoftWater(int3 pixel)
 {
-    float share = RingWater(pixel) + RingWater(pixel + int3(-2, -1, 0)) + RingWater(pixel + int3(1, -2, 0));
-    share += RingWater(pixel + int3(2, 1, 0)) + RingWater(pixel + int3(-1, 2, 0));
-    return saturate(share * 0.4 - 1.0);
+    float share = 0.0;
+    [unroll]
+    for (uint i = 0u; i < 4u; i++)
+    {
+        float2 corner = (pixel.xy + float2(i & 1u, i >> 1u) * 2.0) * InvResolution;
+        float4 wet = GNormal.GatherBlue(LinearClamp, corner);
+        float4 rough = GAlbedo.GatherAlpha(LinearClamp, corner);
+        share += OpenWater(wet.x, rough.x) + OpenWater(wet.y, rough.y) + OpenWater(wet.z, rough.z) + OpenWater(wet.w, rough.w);
+    }
+
+    return saturate(share * 0.125 - 1.0);
 }
 
 struct RingPixel
