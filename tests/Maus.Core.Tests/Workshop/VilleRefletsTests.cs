@@ -277,6 +277,29 @@ public class VilleRefletsTests
             string.Create(CultureInfo.InvariantCulture, $"float4({row.X:F5}, {row.Y:F5}, {row.Z:F5}, {row.W:F5})");
     }
 
+    [Fact]
+    public void A_door_lamp_lights_its_door_its_sides_and_its_step()
+    {
+        var layout = VilleLayout.Create(light: false);
+        var (lights, _) = VilleLightList.Create(layout, light: false);
+        foreach (var door in VilleLightList.Doors(layout))
+        {
+            var lamp = lights.Single(l => l.Kind.X == VilleLightKind.Opening && l.Position.Z == door.Y && l.Position.X * door.X > 0f);
+
+            // Mêmes places que VilleBuildings ; une source d'intérieur éclaire selon l'écart avec son sens (Emission).
+            Assert.True(Sent(8.88f, 1.3f, 0f) > 0.6f, "la porte");
+            Assert.True(Sent(8.6f, 1.3f, 0.66f) > 0.6f && Sent(8.1f, 1.3f, -0.72f) > 0.6f, "les joues");
+            Assert.True(Sent(8.4f, 0.17f, 0f) > 0.8f, "le seuil");
+            Assert.True(Sent(8.3f, 2.62f, 0f) < 0.2f, "le plafond");
+
+            float Sent(float x, float y, float along)
+            {
+                var to = new Vector3(x * MathF.Sign(door.X), y, door.Y + along) - lamp.Position;
+                return Vector3.Dot(Vector3.Normalize(to), new Vector3(lamp.Direction.X, lamp.Direction.Y, lamp.Direction.Z));
+            }
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

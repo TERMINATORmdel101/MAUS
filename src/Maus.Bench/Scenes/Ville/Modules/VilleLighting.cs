@@ -292,8 +292,11 @@ internal static class VilleLightList
 
     private const float ShopLightHeight = 2.1f;
 
-    /// <summary>Plafonnier des portes d'immeuble (VilleBuildings : 2,56 à 2,62 m, 0,45 à 0,6 m derrière la façade, luminance 7).</summary>
-    private const float DoorIntensity = 1.3f;
+    /// <summary>
+    /// Plafonnier des portes d'immeuble (VilleBuildings : 2,56 à 2,62 m, 0,45 à 0,6 m derrière la façade, luminance 7) : de quoi voir la porte,
+    /// les joues et le seuil ; un mètre devant, sur le trottoir, un vingtième de ce que donne un lampadaire à son pied.
+    /// </summary>
+    private const float DoorIntensity = 2.6f;
 
     /// <summary>Demi-largeur du renfoncement d'une porte, entre ses piles (VilleBuildings).</summary>
     private const float DoorHalfWidth = 0.72f;
@@ -373,7 +376,8 @@ internal static class VilleLightList
                 new Vector4(VilleLightKind.Opening, shadow, 0.6f, Math.Clamp(shop.Size.X * 0.25f, 0.4f, 1.2f))));
         }
 
-        // Plafonnier de chaque porte d'immeuble : il éclaire le renfoncement, et un peu le trottoir devant.
+        // Plafonnier de chaque porte d'immeuble, tourné vers le bas et un peu vers la rue : il éclaire la porte, les joues et le seuil, et un peu
+        // le trottoir devant.
         foreach (var door in Doors(layout))
         {
             // Mode léger : seulement le long du trajet de la caméra.
@@ -386,7 +390,7 @@ internal static class VilleLightList
             lights.Add(new VilleLightData(
                 new Vector4(side * (VilleLayout.FacadeX + 0.5f), 2.52f, door.Y, 6f),
                 new Vector4(new Vector3(1f, 0.8f, 0.58f) * DoorIntensity, -1f),
-                new Vector4(-side, 0f, 0f, 1.2f / 0.5f),
+                new Vector4(Vector3.Normalize(new Vector3(-side * 0.35f, -0.94f, 0f)), 1.2f / 0.5f),
                 new Vector4(side * VilleLayout.FacadeX, DoorHalfWidth, 0f, 2.62f),
                 new Vector4(VilleLightKind.Opening, -1f, 0.15f, 0f)));
         }
