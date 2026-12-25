@@ -72,8 +72,9 @@ public sealed class BenchmarkSuite
     /// <summary>
     /// Suite « nouvelle » : l'édition 5, trois scènes neuves et trois de l'édition 4, toutes notées. À ne livrer qu'une fois les trois
     /// scènes neuves mesurées sur la machine de référence : d'ici là, leurs références sont provisoires et un essai refuse cette suite.
+    /// La ville est la dernière des scènes : une carte qui n'a pas assez de mémoire pour elle a déjà rendu toutes les autres.
     /// </summary>
-    public static BenchmarkSuite New { get; } = new(5, [Ring, Battle, City, Earth, Mountain, MirrorHall, .. Processor]);
+    public static BenchmarkSuite New { get; } = new(5, [Ring, Battle, Earth, Mountain, MirrorHall, City, .. Processor]);
 
     /// <summary>LA suite livrée : <see cref="Former"/> ou <see cref="New"/>. Rien d'autre à changer pour passer de l'une à l'autre, ou revenir.</summary>
     internal static BenchmarkSuite Chosen => Former;

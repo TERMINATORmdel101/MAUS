@@ -80,7 +80,7 @@ public sealed class BenchmarkSuiteTests
     {
         Assert.Equal(["ring", "battle", "galaxy", "materials", "fractal", "raytracing"], BenchmarkSuite.Former.Scored.Where(i => i.Device != "cpu").Select(i => i.Id));
         Assert.Equal(["terre", "montagne", "ville"], BenchmarkSuite.Former.Demonstrations.Select(i => i.Id));
-        Assert.Equal(["ring", "battle", "ville", "terre", "montagne", "raytracing"], BenchmarkSuite.New.Scored.Where(i => i.Device != "cpu").Select(i => i.Id));
+        Assert.Equal(["ring", "battle", "terre", "montagne", "raytracing", "ville"], BenchmarkSuite.New.Scored.Where(i => i.Device != "cpu").Select(i => i.Id));
         Assert.Empty(BenchmarkSuite.New.Demonstrations);
         Assert.Equal([4, 5], Suites.Select(s => s.Edition));
     }
