@@ -816,9 +816,14 @@ float3 WallPrint(float2 uv, float3 h, float2 size, float pixel)
     float2 m = uv * size;
     float row = m.y / 0.031;
     float title = step(abs(uv.y - 0.36), 0.035) * step(abs(uv.x - 0.5), 0.36);
-    float words = step(uv.y, 0.29) * step(0.06, uv.y) * step(0.3, frac(row)) * step(frac(row), 0.72) * step(0.1, uv.x) * step(uv.x, lerp(0.5, 0.9, WallPick(floor(row), h.x * 90.0)));
-    words *= step(0.26, WallPick(floor(m.x / 0.017 + floor(row) * 3.7), h.y * 70.0));
-    title *= step(0.2, WallPick(floor(m.x / 0.037), h.z * 50.0));
+    float3 line3 = Hash33(float3(floor(row), h.xy * 900.0));
+    float words = step(uv.y, 0.29) * step(0.06, uv.y) * step(0.3, frac(row)) * step(frac(row), 0.72) * step(0.1, uv.x) * step(uv.x, lerp(0.35, 0.92, line3.x));
+    // Des mots de toutes les longueurs, et dans chacun des lettres plus ou moins hautes.
+    float letter = m.x / 0.0052 + line3.y * 40.0;
+    words *= step(0.2, Hash31(float3(floor(letter / lerp(2.0, 6.0, line3.z)), floor(row), h.y * 700.0)));
+    float drawn = step(frac(row), lerp(0.5, 0.75, Hash31(float3(floor(letter), floor(row), h.x * 500.0)))) * step(0.22, frac(letter));
+    words *= lerp(0.62, drawn, saturate(1.5 - pixel / 0.0024));
+    title *= step(0.2, Hash31(float3(floor(m.x / 0.0185), h.z * 500.0, 3.0)));
     c = lerp(c, notice ? float3(0.07, 0.06, 0.06) : float3(0.55, 0.53, 0.46), max(words * saturate(1.5 - pixel / 0.006), title) * 0.75);
     return lerp(c, Luminance(c) * float3(0.84, 0.97, 1.08) + 0.03, 0.5);
 }
