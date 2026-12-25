@@ -32,6 +32,15 @@ float RingWater(int3 pixel)
     return OpenWater(GNormal.Load(pixel).z, GAlbedo.Load(pixel).a);
 }
 
+// La même, adoucie sur deux pixels vers l'intérieur : la surface ne répond que par oui ou non, et le bord d'une flaque, presque couché vu
+// d'aussi bas, montrerait ses marches. Quatre voisins, un par ligne et un par colonne.
+float SoftWater(int3 pixel)
+{
+    float share = RingWater(pixel) + RingWater(pixel + int3(-2, -1, 0)) + RingWater(pixel + int3(1, -2, 0));
+    share += RingWater(pixel + int3(2, 1, 0)) + RingWater(pixel + int3(-1, 2, 0));
+    return saturate(share * 0.4 - 1.0);
+}
+
 struct RingPixel
 {
     float4 Position : SV_Position;
@@ -475,7 +484,7 @@ float4 RunoffPS(FullscreenOut input) : SV_Target
 
     // Dans l'eau d'une flaque, sauf à l'abri : des ronds, pas de pétillement.
     bool rained = n.y > 0.7 && world.y > ShelterHeight(Shelter, world.xz) - 0.01;
-    float water = rained && distance < WaterFar ? RingWater(pixel) : 0.0;
+    float water = rained && distance < WaterFar ? SoftWater(pixel) : 0.0;
     [branch]
     if (water > 0.0)
     {
