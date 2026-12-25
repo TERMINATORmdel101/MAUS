@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Numerics;
+using System.Text.RegularExpressions;
+using Maus.Bench.Gpu;
 using Maus.Bench.Scenes.Ville;
 using Xunit.Abstractions;
 
@@ -133,6 +135,25 @@ public class VilleNeonsTests(ITestOutputHelper output)
 
             return false;
         }
+    }
+
+    [Fact]
+    public void Only_the_still_water_of_a_hole_takes_the_distant_rings_and_the_softer_mirror()
+    {
+        // Un caniveau et le bitume trempé d'à côté renvoient la même vitrine : assourdi, le caniveau faisait une tache grise bordée de blanc.
+        var rain = ShaderLibrary.Resolve("ville_rain_ground.hlsl", 0);
+        var running = Regex.Match(ShaderLibrary.Resolve("ville_street.hlsl", 0), @"waterRoughness = lerp\(waterRoughness, max\(waterRoughness, ([\d.]+) \+");
+        Assert.True(running.Success, "rugosité de l'eau d'un caniveau");
+        Assert.InRange(VilleMateriauxTests.Constant(rain, "StillWaterTo"), VilleMateriauxTests.Constant(rain, "StillWaterFrom"), float.Parse(running.Groups[1].Value, CultureInfo.InvariantCulture));
+
+        var from = rain.IndexOf("float4 WaterRings(", StringComparison.Ordinal);
+        var water = rain[from..rain.IndexOf("\n}", from, StringComparison.Ordinal)];
+        Assert.Matches(@"open = [^;]*\* StillWater\(", water);
+        Assert.Contains("chop *= open;", water, StringComparison.Ordinal);
+
+        // Le reflet ne va jamais chercher la bordure ni un poteau, et la vapeur passée devant un trou n'est pas prise pour de l'eau.
+        Assert.True(water.IndexOf("shift *= RingWater(", StringComparison.Ordinal) < water.IndexOf("SceneCopy.Sample", StringComparison.Ordinal));
+        Assert.Contains("max(seen - veil, 0.0)", water, StringComparison.Ordinal);
     }
 
     [Theory]

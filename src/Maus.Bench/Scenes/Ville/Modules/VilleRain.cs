@@ -361,29 +361,32 @@ internal sealed class VilleRain : IVilleModule, IVilleCompute, IVilleOverlay
         return new Vector4(focus, opening * focal / (focus - focal) / sensorWidth * size.Width, 0f, 0f);
     }
 
-    /// <summary>Copie réduite par étapes : demi-image, puis quatre niveaux à soi.</summary>
+    /// <summary>
+    /// Copie réduite par étapes : demi-image, puis quatre niveaux à soi. Leur alpha sert à l'eau des trous : part d'eau dormante du sol dans les
+    /// deux premiers, point le plus sombre des alentours dans les deux derniers.
+    /// </summary>
     private void Reduce(VilleFrame frame)
     {
         var cmd = frame.Commands;
         var half = frame.Targets.HalfA;
         cmd.SetPipeline(_down!);
-        ReduceInto(frame, half, _sceneCopy!);
-        var source = half;
-        foreach (var level in _blur)
-        {
-            ReduceInto(frame, level, source);
-            source = level;
-        }
+        cmd.SetTexture(4, frame.Targets.Albedo);
+        cmd.SetTexture(5, frame.Targets.Normal);
+        ReduceInto(frame, half, _sceneCopy!, 0f);
+        ReduceInto(frame, _blur[0], half, 1f);
+        ReduceInto(frame, _blur[1], _blur[0], 0f);
+        ReduceInto(frame, _blur[2], _blur[1], 2f);
+        ReduceInto(frame, _blur[3], _blur[2], 3f);
 
         cmd.SetTexture(0, null);
     }
 
-    private static void ReduceInto(VilleFrame frame, ITexture destination, ITexture source)
+    private static void ReduceInto(VilleFrame frame, ITexture destination, ITexture source, float alpha)
     {
         var cmd = frame.Commands;
         cmd.SetRenderTarget(destination);
         cmd.SetTexture(0, source);
-        frame.SetModuleConstants(new Vector4(1f / source.Desc.Width, 1f / source.Desc.Height, 0f, 0f));
+        frame.SetModuleConstants(new Vector4(1f / source.Desc.Width, 1f / source.Desc.Height, alpha, 0f));
         cmd.Draw(3);
     }
 

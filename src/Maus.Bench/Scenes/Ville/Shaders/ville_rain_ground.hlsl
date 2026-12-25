@@ -6,6 +6,7 @@
 // passe des reflets (GroundPS), qui ne déplace qu'eux.
 #include "ville_rain_common.hlsli"
 #include "ville_lights.hlsli"
+#include "ville_water.hlsli"
 
 StructuredBuffer<float4> Hits : register(t0);
 Texture2D<float> Shelter : register(t0);     // RunoffPS seulement : les anneaux des filets lisent Hits au même registre
@@ -25,11 +26,10 @@ Texture2D<float> StreakTile : register(t7);
 static const float RingFadeStart = 7.0;
 static const float RingFadeEnd = 16.0;
 
-// Eau libre en ce pixel, d'après la surface dessinée : son canal mouillé, plein dans une flaque seulement (MatFlood). La rugosité ne le dirait
-// pas seule : les rides de la pluie la font monter jusqu'à 0,28.
+// Eau libre en ce pixel, d'après la surface dessinée. BlurMid porte dans son alpha la part d'eau dormante, réduite avec lui (DownPS).
 float RingWater(int3 pixel)
 {
-    return smoothstep(0.95, 1.0, GNormal.Load(pixel).z) * (1.0 - smoothstep(0.28, 0.34, GAlbedo.Load(pixel).a));
+    return OpenWater(GNormal.Load(pixel).z, GAlbedo.Load(pixel).a);
 }
 
 struct RingPixel
@@ -114,12 +114,13 @@ float4 RingPS(RingPixel input) : SV_Target
 // Ronds de pluie dans l'eau calme
 // ---------------------------------------------------------------------------------------------------------------
 
-// L'eau d'un trou fait miroir (ville_water.hlsli) ; chaque goutte y pousse un rond qui s'élargit et meurt. Peu nombreux, quatre vivants par
-// mètre carré : un miroir qu'on reconnaît, dérangé seulement là où une goutte vient de tomber.
+// L'eau d'un trou fait miroir (ville_water.hlsli) ; chaque goutte y pousse un rond qui s'élargit et meurt. Peu nombreux, six vivants par mètre
+// carré, le double au loin : un miroir qu'on reconnaît, dérangé seulement là où une goutte vient de tomber.
 // Une taille de ronds : une case du monde en porte un à la fois, né à une place et un instant nouveaux à chaque cycle ; un point lit les quatre
 // cases voisines, plus loin qu'un rond ne va. Rend la pente de l'eau (xy, crête de 1 à la naissance) et la goutte qui vient de tomber (z).
-// wave : longueur d'onde à la naissance et à la fin (m) ; ahead : sens du regard au sol ; pixel : sa taille dans ce sens, puis en travers (m).
-float3 RingLayer(float2 xz, float cell, float cycle, float life, float share, float2 wave, uint salt, float2 ahead, float2 pixel)
+// wave : longueur d'onde à la naissance et à la fin (m), least : la plus courte qui se voie d'ici ; ahead : sens du regard au sol ; pixel : sa
+// taille dans ce sens, puis en travers (m).
+float3 RingLayer(float2 xz, float cell, float cycle, float life, float share, float2 wave, float least, uint salt, float2 ahead, float2 pixel)
 {
     const float speed = 0.27;
     float2 first = floor(xz / cell - 0.5);
@@ -145,11 +146,14 @@ float3 RingLayer(float2 xz, float cell, float cycle, float life, float share, fl
 
             // La crête de tête, raide devant, puis une ou deux rides plus faibles derrière elle ; toutes s'allongent en s'éloignant du centre.
             // Le pixel moyenne celles qui sont plus fines que lui, dans le sens où il les coupe : long dans le sens du regard, étroit en travers.
-            float span = lerp(wave.x, wave.y, age);
+            float span = max(lerp(wave.x, wave.y, age), least);
             float behind = r - speed * life * age;
             float reach = span * (behind > 0.0 ? 0.42 : 0.95);
             float shape = sin(behind / span * 6.28318) * exp(-behind * behind / (reach * reach)) * exp(-3.0 * blur / (span * span));
-            sum.xy += outward * (shape * pow(1.0 - age, 1.5) * saturate(r / 0.02));
+
+            // Plus petit que la plus courte ride visible, un rond ne serait qu'une tache : il attend d'avoir grandi.
+            float grown = saturate(speed * life * age / least);
+            sum.xy += outward * (shape * pow(1.0 - age, 1.5) * saturate(r / 0.02) * grown);
 
             // La goutte elle-même, un dixième de seconde : une petite lueur au centre, d'un centimètre et demi, étalée au moins sur le pixel.
             float spot = 2.2e-4 + 0.5 * blur;
@@ -160,12 +164,74 @@ float3 RingLayer(float2 xz, float cell, float cycle, float life, float share, fl
     return sum;
 }
 
+// Clapot entre les ronds : le champ d'ondes du processeur, fait de toutes ses gouttes, lu au moins à 4 cm par case et adouci (B-spline cubique,
+// quatre lectures) ; nu, ses cases coupaient le reflet en briques. long : grand côté du pixel au sol (m).
+static const float WaterChopForce = 8.0;
+
+float2 WaterChopAt(float2 xz, float level)
+{
+    float cells = 1024.0 * exp2(-level);
+    float2 at = xz * RippleWindow.w * cells - 0.5;
+    float2 cell = floor(at);
+    float2 f = at - cell;
+    float2 g = 1.0 - f;
+    float2 w0 = g * g * g / 6.0;
+    float2 w1 = 2.0 / 3.0 - 0.5 * f * f * (2.0 - f);
+    float2 w3 = f * f * f / 6.0;
+    float2 low = w0 + w1;
+    float2 high = 1.0 - low;
+    float2 a = (cell - 0.5 + w1 / low) / cells;
+    float2 b = (cell + 1.5 + w3 / high) / cells;
+    return RippleField.SampleLevel(LinearWrap, a, level) * (low.x * low.y) + RippleField.SampleLevel(LinearWrap, float2(b.x, a.y), level) * (high.x * low.y)
+        + RippleField.SampleLevel(LinearWrap, float2(a.x, b.y), level) * (low.x * high.y) + RippleField.SampleLevel(LinearWrap, b, level) * (high.x * high.y);
+}
+
+float2 WaterChop(float2 xz, float long)
+{
+    float fade = RippleWindowWeight(xz);
+    [branch]
+    if (fade <= 0.0)
+    {
+        return 0.0;
+    }
+
+    float level = clamp(log2(long * 3.0 / 0.02), 2.0, 4.0);
+    float under = min(floor(level), 3.0);
+    return lerp(WaterChopAt(xz, under), WaterChopAt(xz, under + 1.0), level - under) * fade;
+}
+
+// Portée des ronds dans l'eau, puis de tout le reste (m). Au loin, une ride plus fine qu'un pixel s'élargit jusqu'à se voir : c'est elle qui dit
+// que l'on regarde de l'eau. Au-delà, un trou n'est plus qu'un trait.
+static const float WaterRingStart = 12.0;
+static const float WaterRingEnd = 24.0;
+static const float WaterFar = 40.0;
+
+// Part du reflet qui reste nette, part étalée, demi-longueur de la traîne et flou du reflet net (hauteurs d'image).
+static const float WaterCore = 0.78;
+static const float WaterTail = 0.55;
+static const float WaterTrail = 0.05;
+static const float WaterSoft = 0.0022;
+
+// Une grande plage blanche, un caisson, rendue nette et à pleine force, se lisait comme un panneau posé par terre : au-delà de cette clarté
+// moyenne, le reflet s'assourdit. Mesurée sur la plus faible des trois couleurs : un néon, vif et teinté, garde tout son éclat.
+static const float WaterGlare = 0.12;
+static const float WaterDim = 12.0;
+
+// Une crête de pente 0,1 dévie le regard de onze degrés, l'enseigne n'en fait que deux : elle renvoie autre chose. Le flanc tourné vers nous
+// montre plus haut, la façade noire ; l'autre, plus bas, la lumière d'à côté. Déplacer le reflet ne suffisait pas : du blanc donne du blanc.
+static const float WaterBent = 1.8;
+static const float WaterBentStart = 10.5;
+static const float WaterBentEnd = 15.0;
+
 // Lectures par pixel, réparties sur sa longueur au sol. Vu d'aussi bas, un pixel couvre deux centimètres d'eau et une ride n'en fait que cinq :
-// avec une seule lecture, deux pixels voisins montraient deux endroits éloignés du reflet, en damier.
+// avec une seule lecture, deux pixels voisins montraient deux endroits éloignés du reflet, en damier. Celles de la traîne, de part et d'autre
+// du pixel, ne sont pas plus espacées que les cases de BlurMid : sinon, le bord du trou s'y répète en échos.
 #ifdef MAUS_LIGHT
 #define RING_TAPS 2
+#define TRAIL_REACH 4
 #else
 #define RING_TAPS 4
+#define TRAIL_REACH 8
 #endif
 
 // L'eau d'une flaque sous la pluie : le reflet bouge avec la pente des ronds, et la crête tournée vers une lampe ou une enseigne en prend
@@ -177,27 +243,80 @@ float4 WaterRings(int3 pixel, float2 uv, float3 world, float distance, float wat
     float2 ahead = -view.xz * rsqrt(max(dot(view.xz, view.xz), 1e-4));
     float across = 1.0 / PixelsPerMeter(distance);
     float2 size = float2(across / sine, across);
-    float strength = Weather.x * Module0.z * (1.0 - smoothstep(RingFadeStart, RingFadeEnd, distance));
+    float strength = Weather.x * Module0.z * (1.0 - smoothstep(WaterRingStart, WaterRingEnd, distance));
+    float least = 3.2 * size.x;
+    float2 chop = WaterChop(world.xz, size.x) * (WaterChopForce * Weather.x * Module0.z);
+    chop = float2(dot(chop, ahead), chop.x * ahead.y - chop.y * ahead.x);
+
+    // Ce que les rides trop fines pour se dessiner prennent au reflet, elles l'étalent de haut en bas : une traîne pâle, que le bord du trou
+    // coupe. Elle dit où est l'eau, là où rien d'autre ne s'y reflète. open : part d'eau dormante de cette colonne. Dans une flaque mince
+    // comme un trait et dans un caniveau, le reflet reste entier : assourdi, il y faisait un trait noir au milieu d'un sol aussi clair que lui.
+    float3 trail = 0.0;
+    float open = 0.0;
+    float whole = 0.0;
+    [loop]
+    for (int k = -TRAIL_REACH; k <= TRAIL_REACH; k++)
+    {
+        float along = k / (float)TRAIL_REACH;
+        float2 near = uv + float2(0.0, along * WaterTrail);
+        float weight = exp(-1.92 * along * along);
+        float4 light = BlurMid.SampleLevel(LinearClamp, near, 0.0);
+        trail += light.rgb * (light.a * weight);
+        open += light.a * weight;
+        whole += weight;
+    }
+
+    // Clarté du point le plus sombre des alentours (alpha de BlurWide, une case fait 32 pixels). La vapeur passée devant le trou éclaircit tout
+    // également : cette clarté est à elle, pas à l'eau, qui ne doit ni l'assourdir ni la plisser. Lue plus loin que la traîne : une enseigne
+    // blanche, reflétée de près, remplit toute la colonne.
+    float veil = 1.0;
+    [unroll]
+    for (int far = -2; far <= 2; far++)
+    {
+        veil = min(veil, BlurWide.SampleLevel(LinearClamp, uv + float2(0.0, far * 32.0 * InvResolution.y), 0.0).a);
+    }
+
+    trail = max(trail - veil * open, 0.0) / whole;
+    open = smoothstep(0.16, 0.3, open / whole) * StillWater(1.0, GAlbedo.Load(pixel).a);
+    float bend = WaterBent * (1.0 + saturate((distance - 6.0) / 4.0)) * open * (1.0 - smoothstep(WaterBentStart, WaterBentEnd, distance));
+
+    // Au loin, un rond tient en quelques pixels : il en faut davantage pour que le trou se lise comme de l'eau sous la pluie.
+    float more = smoothstep(5.0, 8.5, distance);
+
+    // Et seulement là : dans un filet d'eau, un rond lointain faisait un petit signe noir ou blanc.
+    float room = lerp(1.0, open, more);
+    strength *= room;
+    chop *= open;
     float3 rings = 0.0;
+    float3 before = 0.0;
     float3 color = 0.0;
+    float lit = 0.0;
     [loop]
     for (uint tap = 0u; tap < RING_TAPS; tap++)
     {
         float2 at = world.xz + ahead * (size.x * ((tap + 0.5) / RING_TAPS - 0.5));
         float2 part = float2(size.x / RING_TAPS, size.y);
-        float3 here = strength * (RingLayer(at, 0.60, 1.8, 1.15, 0.75, float2(0.040, 0.070), 0x5BD1u, ahead, part)
-            + RingLayer(at + 0.17, 0.31, 1.1, 0.55, 0.6, float2(0.032, 0.05), 0xA24Fu, ahead, part) * float3(0.8, 0.8, 1.0));
+        float3 here = strength * (RingLayer(at, 0.46, 1.2, 1.0, 0.85, float2(0.040, 0.070), least, 0x5BD1u, ahead, part)
+            + RingLayer(at + 0.17, 0.31, 1.1, 0.55, 0.6, float2(0.032, 0.05), least, 0xA24Fu, ahead, part) * float3(0.8, 0.8, 1.0));
+        [branch]
+        if (more > 0.0)
+        {
+            here += (strength * more) * RingLayer(at + 0.29, 0.34, 0.9, 0.75, 0.9, float2(0.040, 0.060), least, 0x71C3u, ahead, part);
+        }
+
         rings += here / RING_TAPS;
 
         // Pente le long du regard et en travers. Vu d'aussi bas, le déplacement se lit en hauteur. Au bord d'une flaque, il ne va pas
         // chercher la bordure ni un poteau : le point lu est dans l'eau, au besoin deux ou quatre fois plus près, ou le rond ne déplace rien.
         float2 slope = float2(dot(here.xy, ahead), here.x * ahead.y - here.y * ahead.x);
-        float2 shift = float2(slope.y * 0.008, slope.x * 0.022) / (1.0 + distance * 0.05);
+        float lean = (slope.x + chop.x * 0.3) * bend;
+        float2 shift = float2((slope.y + chop.y) * 0.006, (slope.x + chop.x) * 0.021);
+        shift.y += WaterSoft * ((tap + 0.5) / RING_TAPS - 0.5);
         [branch]
         if (dot(shift, shift) > 1e-8)
         {
             [unroll]
-            for (uint k = 0u; k < 2u; k++)
+            for (uint j = 0u; j < 2u; j++)
             {
                 shift *= RingWater(int3((uv + shift) / InvResolution, 0)) > 0.5 ? 1.0 : 0.5;
             }
@@ -205,9 +324,22 @@ float4 WaterRings(int3 pixel, float2 uv, float3 world, float distance, float wat
             shift *= RingWater(int3((uv + shift) / InvResolution, 0));
         }
 
-        color += SceneCopy.SampleLevel(LinearClamp, uv + shift, 0.0).rgb / RING_TAPS;
+        float3 seen = SceneCopy.SampleLevel(LinearClamp, uv + shift, 0.0).rgb;
+        float3 own = max(seen - veil, 0.0);
+        before += (seen - own) / RING_TAPS;
+        color += own * ((1.0 - 0.65 * saturate(lean)) / RING_TAPS);
+        lit += saturate(-lean) / RING_TAPS;
     }
 
+    float3 around = BlurMid.SampleLevel(LinearClamp, uv, 0.0).rgb;
+    float glare = min(around.r, min(around.g, around.b)) - veil;
+    color = lerp(color, (color * WaterCore + trail * WaterTail) / (1.0 + max(glare - WaterGlare, 0.0) * WaterDim), open);
+
+    // Le flanc clair d'une crête prend la lumière de ce qui l'entoure, même là où l'eau plate ne renvoie rien.
+    color += (trail * 0.4 + max(BlurWide.SampleLevel(LinearClamp, uv, 0.0).rgb - veil, 0.0) * 0.5) * lit + before;
+
+    // Les éclats d'un rond : de près seulement, tant qu'il fait plus d'un pixel. Plus loin, chacun devenait un tiret vif.
+    rings *= saturate(1.7 - size.x / 0.016);
     [branch]
     if (dot(rings.xy, rings.xy) > 4e-4 || rings.z > 0.01)
     {
@@ -313,7 +445,7 @@ float4 RunoffPS(FullscreenOut input) : SV_Target
 
     // Dans l'eau d'une flaque, sauf à l'abri : des ronds, pas de pétillement.
     bool rained = n.y > 0.7 && world.y > ShelterHeight(Shelter, world.xz) - 0.01;
-    float water = rained && distance < RingFadeEnd ? RingWater(pixel) : 0.0;
+    float water = rained && distance < WaterFar ? RingWater(pixel) : 0.0;
     [branch]
     if (water > 0.0)
     {
