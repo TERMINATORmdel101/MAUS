@@ -94,32 +94,27 @@ float4 GatherPS(FullscreenOut input) : SV_Target
     return float4(color / total, max(centerRadius, Sizes.x * saturate(nearCover / total * 3.0)));
 }
 
-// Image rassemblée, adoucie : au bord d'une lampe très vive, le motif de la spirale y découpe des dents blanches. Moyenne du pixel et des
-// huit autour, ceux de même flou seulement (alpha de l'image préparée) : rien ne déborde sur un objet plus net, ni de lui. L'alpha reste
-// celui du pixel : la composition s'en sert. Le désert, qui partage ce fichier, n'a pas cette passe.
+// Image rassemblée, adoucie. Au bord d'une lampe très vive, une seule lecture de la spirale l'atteint, ou aucune, selon l'angle du pixel :
+// des dents blanches. Moyenne des voisins de même flou (alpha de l'image préparée) : rien ne déborde sur un objet plus net, ni de lui.
+// Cinq en largeur : d'un pixel au suivant, la spirale tourne de 5/9 de tour, et trois laisseraient des trous. Trois en hauteur, où elle
+// tourne d'un tiers environ. L'alpha reste celui du pixel : la composition s'en sert. Le désert, qui partage ce fichier, n'a pas cette passe.
 float4 SmoothPS(FullscreenOut input) : SV_Target
 {
     int2 pixel = int2(input.Position.xy);
     int2 last = int2(1.0 / Sizes.zw + 0.5) - 1;
-    float4 center = Sharp.Load(int3(pixel, 0));
     float own = Prefiltered.Load(int3(pixel, 0)).a;
-    float3 sum = center.rgb;
-    float total = 1.0;
+    float3 sum = 0.0;
+    float total = 0.0;
     [unroll]
-    for (int k = 0; k < 9; k++)
+    for (int k = 0; k < 15; k++)
     {
-        if (k == 4)
-        {
-            continue;
-        }
-
-        int2 beside = clamp(pixel + int2(k % 3, k / 3) - 1, int2(0, 0), last);
-        float same = abs(Prefiltered.Load(int3(beside, 0)).a - own) < 0.5 ? 1.0 : 0.0;
-        sum += Sharp.Load(int3(beside, 0)).rgb * same;
+        int3 beside = int3(clamp(pixel + int2(k % 5 - 2, k / 5 - 1), int2(0, 0), last), 0);
+        float same = abs(Prefiltered.Load(beside).a - own) < 0.5 ? 1.0 : 0.0;
+        sum += Sharp.Load(beside).rgb * same;
         total += same;
     }
 
-    return float4(sum / total, center.a);
+    return float4(sum / total, Sharp.Load(int3(pixel, 0)).a);
 }
 
 // Petit flou à pleine définition : un disque approché par huit lectures bilinéaires sur un cercle et le centre. La demi-image

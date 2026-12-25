@@ -518,18 +518,24 @@ public partial class VilleAirTests
     [WarpFact]
     public void The_blur_around_a_bright_lamp_has_no_teeth_and_keeps_to_its_own_side()
     {
-        // À gauche, un point sur deux est blanc : les dents que la spirale du flou découpe sous une lampe. À droite, une autre surface, au flou
-        // différent, d'un gris uni : elle ne reçoit rien et ne donne rien.
-        const int Width = 32;
+        // Une lampe blanche en haut à gauche et un mât gris à droite, nets tous deux, devant un fond flou et noir. Juste sous la lampe, le fond est
+        // blanc là où la première lecture de la spirale (GatherPS) tombe dans la lampe, selon l'angle du pixel : des dents.
+        const int Width = 64;
         const int Height = 16;
+        const int LampWidth = 40;
+        const int LampHeight = 6;
+        const int Mast = 48;
         var blurred = new byte[Width * Height * 4];
         var prepared = new byte[blurred.Length];
         for (var i = 0; i < Width * Height; i++)
         {
             var (x, y) = (i % Width, i / Width);
-            blurred[i * 4] = x >= Width / 2 ? (byte)40 : (x + y) % 2 == 0 ? (byte)255 : (byte)0;
-            blurred[(i * 4) + 3] = (byte)(x * 8);
-            prepared[(i * 4) + 3] = x < Width / 2 ? (byte)255 : (byte)0;
+            var noise = ((x + 0.5f) * 0.06711056f) + ((y + 0.5f) * 0.00583715f);
+            var angle = MathF.Tau * 52.9829189f * (noise - MathF.Floor(noise));
+            var tooth = y == LampHeight && MathF.Sin(angle) * 81f / 64f < -0.5f;
+            blurred[i * 4] = x >= Mast ? (byte)40 : x < LampWidth && (y < LampHeight || tooth) ? (byte)255 : (byte)0;
+            blurred[(i * 4) + 3] = (byte)(x * 4);
+            prepared[(i * 4) + 3] = x >= Mast || (x < LampWidth && y < LampHeight) ? (byte)0 : (byte)255;
         }
 
         const string Shader = "float4 CheckPS(FullscreenOut input) : SV_Target { return SmoothPS(input); }";
@@ -540,9 +546,14 @@ public partial class VilleAirTests
             (2, Width, PixelFormat.Rgba8Unorm, prepared));
         for (var i = 0; i < Width * Height; i++)
         {
-            // Quatre ou cinq points blancs sur neuf, trois sur six au bord des deux surfaces.
-            var (least, most) = i % Width < Width / 2 ? (112, 143) : (40, 40);
-            Assert.True(pixels[i * 4] >= least && pixels[i * 4] <= most, $"colonne {i % Width}, ligne {i / Width} : {pixels[i * 4]}");
+            // Lampe et mât ne reçoivent rien et ne donnent rien. Sous la lampe, de une à trois dents parmi cinq pixels : jamais un trou, et une de
+            // plus ou de moins d'un pixel au suivant.
+            var (x, y) = (i % Width, i / Width);
+            var sharp = prepared[(i * 4) + 3] == 0;
+            var under = (y is LampHeight or LampHeight + 1) && (x is >= 2 and < LampWidth - 2);
+            Assert.True(!sharp || pixels[i * 4] == blurred[i * 4], $"colonne {x}, ligne {y} : {pixels[i * 4]} au lieu de {blurred[i * 4]}");
+            Assert.True(!under || pixels[i * 4] is >= 17 and <= 77, $"colonne {x}, ligne {y} : {pixels[i * 4]} sous la lampe");
+            Assert.True(!under || Math.Abs(pixels[i * 4] - pixels[(i - 1) * 4]) <= 26, $"colonne {x}, ligne {y} : une dent");
             Assert.Equal(blurred[(i * 4) + 3], pixels[(i * 4) + 3]);
         }
     }
