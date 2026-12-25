@@ -585,23 +585,58 @@ PropSheet PaintedSheet(KitPixel p)
     return SignSheet(p, SignInk(at, p.Extra.y, max(fwidth(at.y), 1e-4)), at, 0.3 - length(at), 0.252);
 }
 
-// Ardoise d'un chevalet : craie blanche et jaune, mal effacée.
+// Une ligne écrite à la main sur l'ardoise : à peine penchée, jamais tout à fait de la même taille. at : son début (m) ; size : hauteur d'un
+// signe (m) ; h : tirage de la ligne.
+float2 ChalkLine(float2 uv, float2 at, float size, float3 h)
+{
+    float2 d = uv - at - (h.xy - 0.5) * float2(0.02, 0.012);
+    return float2(d.x, d.y - d.x * (h.z - 0.5) * 0.13) / (size * lerp(0.92, 1.08, h.x));
+}
+
+// Un prix à la craie, trois chiffres et « 円 ».
+float ChalkPrice(float2 q, float price)
+{
+    return max(KitInk(KitNumberDistance(q, LabelDigits, price, 3.0, 0.5), q, 0.07), KitLabelInk(q - float2(1.64, 0.0), LabelYen, 1.0, 1.0, false, 0.07));
+}
+
+// Ardoise d'un chevalet : trois cartes selon la maison, ses prix à elle, un bol ou une tasse qui fume. La craie est mal effacée, et la pluie
+// l'a fait couler.
 float3 MenuBoard(KitPixel p)
 {
     float2 uv = p.UV;
+    float3 house = Hash33(float3(p.Seed, 164.0, 3.0));
+    float3 a = Hash33(float3(p.Seed, 165.0, 3.0));
+    float3 b = Hash33(float3(p.Seed, 166.0, 3.0));
+    float kind = floor(house.x * 2.999);
+
     float3 slate = float3(0.035, 0.04, 0.038) * (0.8 + 0.4 * ValueNoise(float3(uv * 9.0, p.Seed)));
     float smear = smoothstep(0.55, 0.9, ValueNoise(float3(uv.x * 4.0, uv.y * 14.0, p.Seed + 3.0)));
-    slate += smear * 0.05;
+    float run = smoothstep(0.6, 0.95, ValueNoise(float3(uv.x * 95.0, uv.y * 4.0, p.Seed + 4.0))) * saturate(1.4 - uv.y / 0.55);
+    slate += (smear + run) * 0.05;
     float chalk = 0.6 + 0.4 * ValueNoise(float3(uv * 180.0, p.Seed));
-    float title = KitLabelInk((uv - float2(0.05, 0.56)) / 0.1, LabelRamen, 4.0, 1.0, false, 0.07);
-    float line1 = KitInk(KitNumberDistance((uv - float2(0.12, 0.44)) / 0.07, LabelDigits, 800.0, 3.0, 0.5), (uv - float2(0.12, 0.44)) / 0.07, 0.07);
-    line1 = max(line1, KitLabelInk((uv - float2(0.235, 0.44)) / 0.07, LabelYen, 1.0, 1.0, false, 0.07));
-    float line2 = KitLabelInk((uv - float2(0.05, 0.28)) / 0.075, LabelCoffee, 4.0, 1.0, false, 0.07);
-    float line3 = KitInk(KitNumberDistance((uv - float2(0.12, 0.18)) / 0.07, LabelDigits, 350.0, 3.0, 0.5), (uv - float2(0.12, 0.18)) / 0.07, 0.07);
-    line3 = max(line3, KitLabelInk((uv - float2(0.235, 0.18)) / 0.07, LabelYen, 1.0, 1.0, false, 0.07));
-    float rule = KitStroke(abs(uv.y - 0.53), 0.003, max(fwidth(uv.y), 1e-4)) * step(0.06, uv.x) * step(uv.x, 0.38);
-    float3 color = lerp(slate, float3(0.85, 0.85, 0.8), saturate(title + line2 + rule) * chalk);
-    return lerp(color, float3(0.9, 0.8, 0.35), saturate(line1 + line3) * chalk);
+
+    // 0 : ramen et saké ; 1 : gâteau et café ; 2 : café et boisson chaude.
+    float2 first = kind == 0.0 ? float2(LabelRamen, 4.0) : kind == 1.0 ? float2(LabelCake, 3.0) : float2(LabelCoffee, 4.0);
+    float2 second = kind == 0.0 ? float2(LabelSakeV, 1.0) : kind == 1.0 ? float2(LabelCoffee, 4.0) : float2(LabelHot, 3.0);
+    float white = KitLabelInk(ChalkLine(uv, float2(0.05, 0.6), 0.095, a), first.x, first.y, 1.0, false, 0.07);
+    white = max(white, KitLabelInk(ChalkLine(uv, float2(kind == 0.0 ? 0.17 : 0.06, 0.35), 0.08, b), second.x, second.y, 1.0, false, kind == 0.0 ? 0.035 : 0.07));
+    float yellow = ChalkPrice(ChalkLine(uv, float2(0.16, 0.49), 0.07, a.zxy), 600.0 + 50.0 * floor(a.y * 6.0) - 150.0 * kind);
+    yellow = max(yellow, ChalkPrice(ChalkLine(uv, float2(0.16, 0.25), 0.07, b.zxy), 300.0 + 30.0 * floor(b.y * 7.0)));
+
+    // Le dessin : un bol, ou une tasse et son anse, sous trois filets de vapeur.
+    float blur = max(fwidth(uv.y), 1e-4);
+    float2 d = uv - float2(0.235 + (house.y - 0.5) * 0.1, 0.115);
+    float round = kind == 0.0 ? 0.062 : 0.04;
+    float side = d.y < 0.0 ? abs(length(d * float2(1.0, kind == 0.0 ? 1.15 : 0.75)) - round) : 1.0;
+    side = min(side, max(abs(d.y), abs(d.x) - round));
+    side = min(side, kind == 0.0 ? 1.0 : abs(length(d - float2(0.05, -0.02)) - 0.013));
+    float steam = min(min(abs(d.x + 0.018 + 0.004 * sin(d.y * 160.0)), abs(d.x + 0.004 * sin(d.y * 160.0 + 1.0))), abs(d.x - 0.018 + 0.004 * sin(d.y * 160.0 + 2.0)));
+    side = min(side, max(steam, abs(d.y - 0.027) - 0.015));
+    white = max(white, KitStroke(side, 0.002, blur) * saturate(1.6 - blur / 0.004));
+    white = max(white, KitStroke(abs(uv.y - 0.46 - 0.01 * (house.z - 0.5)), 0.0025, blur) * step(0.06, uv.x) * step(uv.x, 0.38));
+
+    float3 color = lerp(slate, float3(0.85, 0.85, 0.8), white * chalk);
+    return lerp(color, lerp(float3(0.9, 0.8, 0.35), float3(0.9, 0.5, 0.5), step(0.7, house.y)), yellow * chalk);
 }
 
 // Le dedans d'un buis : deux semis de feuilles couchées sur sa surface, la plus haute cache les autres, et du noir entre elles. Mat : l'eau
@@ -871,8 +906,9 @@ VilleMaterial PropMaterial(KitPixel input)
     }
     else if (painted)
     {
-        VilleMaterial menu = KitFlat(p, MenuBoard(input), 0.75, 0.0, 0.0);
-        menu.Wet = max(menu.Wet, 0.5 * Weather.y);
+        // L'ardoise et sa craie boivent l'eau et restent mates : l'éclat d'un lampadaire effacerait le texte.
+        VilleMaterial menu = KitFlat(p, MenuBoard(input), 0.85, 0.0, 1.0);
+        menu.Roughness = lerp(menu.Roughness, 0.8, 0.6);
         return menu;
     }
 #ifndef MAUS_RAYS
