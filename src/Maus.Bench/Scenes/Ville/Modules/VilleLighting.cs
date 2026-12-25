@@ -295,6 +295,9 @@ internal static class VilleLightList
     /// <summary>Plafonnier des portes d'immeuble (VilleBuildings : 2,56 à 2,62 m, 0,45 à 0,6 m derrière la façade, luminance 7).</summary>
     private const float DoorIntensity = 1.3f;
 
+    /// <summary>Demi-largeur du renfoncement d'une porte, entre ses piles (VilleBuildings).</summary>
+    private const float DoorHalfWidth = 0.72f;
+
     /// <summary>Taille de la vasque d'un lampadaire, pour la pénombre de ses ombres.</summary>
     public const float LampShadowSize = 0.32f;
 
@@ -378,7 +381,7 @@ internal static class VilleLightList
                 new Vector4(side * (VilleLayout.FacadeX + 0.5f), 2.52f, door.Y, 6f),
                 new Vector4(new Vector3(1f, 0.8f, 0.58f) * DoorIntensity, -1f),
                 new Vector4(-side, 0f, 0f, 1.2f / 0.5f),
-                new Vector4(side * VilleLayout.FacadeX, 0.66f, 0f, 2.62f),
+                new Vector4(side * VilleLayout.FacadeX, DoorHalfWidth, 0f, 2.62f),
                 new Vector4(VilleLightKind.Opening, -1f, 0.15f, 0f)));
         }
 

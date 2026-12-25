@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using Maus.Bench.Gpu;
 using Maus.Bench.Render;
@@ -140,6 +141,44 @@ public class VilleRefletsTests
         }
         """;
 
+    /// <summary>Un cas par colonne : rouge s'il échoue. Shop et Door sont les vraies lumières d'une vitrine et de la porte voisine.</summary>
+    private const string OpeningShader = """
+
+        // Au bord de la vitrine, à x mètres du milieu de la rue.
+        float Edge(float x)
+        {
+            return OpeningPass(Shop, float3(x, 1.0, Shop.PositionRadius.z + Shop.Shape.y));
+        }
+
+        bool Case(int i)
+        {
+            float wide = Shop.Shape.y;
+            switch (i)
+            {
+                // Le trottoir devant la vitrine, et le bord de son renfoncement.
+                case 0: return OpeningPass(Shop, float3(6.0, 0.14, Shop.PositionRadius.z)) > 0.9;
+                case 1: return OpeningPass(Shop, float3(8.1, 1.5, Shop.PositionRadius.z + wide)) > 0.99;
+                // Derrière la pile : dessous du coffre d'un rideau voisin, joue et fond de la porte d'à côté.
+                case 2: return OpeningPass(Shop, float3(7.92, 2.75, Shop.PositionRadius.z + wide + 0.45)) < 0.01;
+                case 3: return OpeningPass(Shop, float3(8.6, 1.2, Door.PositionRadius.z + 0.66)) == 0.0;
+                case 4: return OpeningPass(Shop, float3(8.89, 1.2, Door.PositionRadius.z)) == 0.0;
+                // Aucune marche en passant la face de la façade.
+                case 5: return abs(Edge(7.975) - Edge(7.965)) < 0.02;
+                // La lumière de la porte : tout son renfoncement, jusqu'à ses deux joues et ses piles, rien derrière elles.
+                case 6: return OpeningPass(Door, float3(8.89, 1.4, Door.PositionRadius.z)) == 1.0;
+                case 7: return OpeningPass(Door, float3(8.6, 1.4, Door.PositionRadius.z + 0.66)) == 1.0;
+                case 8: return OpeningPass(Door, float3(8.1, 0.3, Door.PositionRadius.z - 0.72)) == 1.0;
+                case 9: return OpeningPass(Door, float3(8.5, 1.4, Door.PositionRadius.z + 0.85)) == 0.0;
+                default: return true;
+            }
+        }
+
+        float4 CheckPS(FullscreenOut input) : SV_Target
+        {
+            return float4(Case((int)input.Position.x) ? 0.0 : 1.0, 0.0, 0.0, 1.0);
+        }
+        """;
+
     [Fact]
     public void The_streak_levels_grow_by_the_same_ratio_as_read_by_the_ground_shader()
     {
@@ -210,6 +249,32 @@ public class VilleRefletsTests
         {
             Assert.True(pixels[x * 4] == 0 && pixels[(x * 4) + 3] == 255, $"cas {x}");
         }
+    }
+
+    [WarpFact]
+    public void The_light_of_a_shop_or_a_door_stops_at_its_pillars()
+    {
+        const int Size = 16;
+        var layout = VilleLayout.Create(light: false);
+        var (lights, _) = VilleLightList.Create(layout, light: false);
+        var open = layout.Shops.Where(s => s.Open && s.Normal.X < 0f).ToArray();
+        var door = VilleLightList.Doors(layout).First(d => d.X > 0f && d.Y > 100f && open.Any(s => d.Y - s.Center.Z is > 0f and < 6f));
+        var openings = lights.Where(l => l.Kind.X == VilleLightKind.Opening && l.Position.X > 0f).ToArray();
+        var lamp = openings.Single(l => l.Position.Z == door.Y);
+        var shop = openings.Where(l => l.Position.Z < door.Y).MaxBy(l => l.Position.Z);
+        var source = ShaderLibrary.Resolve("ville_lights.hlsli", 0) + Light("Shop", shop) + Light("Door", lamp) + OpeningShader;
+        var pixels = Warp.Draw(source, Size, Size);
+        for (var x = 0; x < Size; x++)
+        {
+            Assert.True(pixels[x * 4] == 0 && pixels[(x * 4) + 3] == 255, $"cas {x}, vitrine de z = {shop.Position.Z:F1}, porte de z = {door.Y:F1}");
+        }
+
+        static string Light(string name, VilleLightData light) =>
+            $"\nstatic const VilleLight {name} = {{ {Row(light.PositionRadius)}, {Row(light.Color)}, {Row(light.Direction)}, "
+            + $"{Row(light.Shape)}, {Row(light.Kind)} }};\n";
+
+        static string Row(Vector4 row) =>
+            string.Create(CultureInfo.InvariantCulture, $"float4({row.X:F5}, {row.Y:F5}, {row.Z:F5}, {row.W:F5})");
     }
 
     [WarpTheory]

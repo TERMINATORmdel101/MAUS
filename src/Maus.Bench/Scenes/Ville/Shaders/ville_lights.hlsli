@@ -76,24 +76,21 @@ float StreetGate(float3 source, float3 world)
     return open;
 }
 
-// Part de la lumière d'intérieur qui passe par l'ouverture (vitrine, renfoncement) : le rayon coupe le plan de la vitre dans le rectangle,
-// avec une pénombre qui s'élargit en s'éloignant, comme celle d'une boutique éclairée par tout son plafond.
+// Part de la lumière d'intérieur qui passe par l'ouverture (vitrine, renfoncement), avec une pénombre qui s'élargit en s'éloignant, comme
+// celle d'une boutique éclairée par tout son plafond. En hauteur, le rayon passe le plan de la vitre entre son bas et son haut. En largeur, les
+// piles l'arrêtent jusqu'à la face de la façade : un point resté derrière elle n'est éclairé que s'il est lui-même entre les piles.
 float OpeningPass(VilleLight light, float3 world)
 {
     float3 p = light.PositionRadius.xyz;
-    float plane = light.Shape.x;
-    float before = p.x - plane;
-    float after = world.x - plane;
-    if (before * after >= 0.0)
-    {
-        return 1.0;
-    }
-
-    float t = before / (before - after);
-    float3 hit = lerp(p, world, t);
-    float spread = 0.06 + length(world - hit) * light.Direction.w;
-    float across = saturate((light.Shape.y - abs(hit.z - p.z)) / spread + 0.5);
-    float rise = saturate((hit.y - light.Shape.z) / spread + 0.5) * saturate((light.Shape.w - hit.y) / spread + 0.5);
+    float3 way = world - p;
+    float ahead = max(-way.x * sign(p.x), 1e-3);  // vers la rue
+    float run = length(way);
+    float face = min((abs(p.x) - OpeningFaceX) / ahead, 1.0);
+    float glass = min((abs(p.x) - abs(light.Shape.x)) / ahead, 1.0);
+    float2 spread = 0.06 + run * (1.0 - float2(face, glass)) * light.Direction.w;
+    float across = saturate((light.Shape.y + 0.05 - abs(way.z) * face) / spread.x + 0.5);
+    float hit = p.y + way.y * glass;
+    float rise = glass < 1.0 ? saturate((hit - light.Shape.z) / spread.y + 0.5) * saturate((light.Shape.w - hit) / spread.y + 0.5) : 1.0;
     return across * rise;
 }
 
