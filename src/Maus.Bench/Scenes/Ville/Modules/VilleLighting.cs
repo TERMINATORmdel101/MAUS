@@ -277,7 +277,7 @@ internal static class VilleLightList
 
     public const float LampRadius = 24f;
 
-    /// <summary>La source d'un lampadaire, sous la vasque (VilleProps la dessine 21 cm sous la tête du plan).</summary>
+    /// <summary>La source d'un lampadaire, un peu sous la vasque (VilleProps la dessine 6 à 9 cm sous la tête du plan).</summary>
     public const float LampDrop = 0.25f;
 
     /// <summary>Fond de la vitre des vitrines (VilleBuildings : 22 cm derrière la façade), bas et haut du verre.</summary>
