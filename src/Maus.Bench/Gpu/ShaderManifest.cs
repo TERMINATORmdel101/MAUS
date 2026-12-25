@@ -47,6 +47,7 @@ internal static class ShaderManifest
         // Objectif et pellicule : fichiers de la ville, employés aussi par d'autres scènes du benchmark 2.0.
         .. Both("ville_lens_blur.hlsl", "ps_5_0", "PrefilterPS", "GatherPS", "ComposePS"),
         .. Both("ville_lens_film.hlsl", "ps_5_0", "DownFirstPS", "DownNextPS", "FlarePS", "FilmPS"),
+        .. Both("ville_lens_film.hlsl", "ps_5_0", "GhostSourcePS", "SoftFlarePS"),
 
         .. Both("ville_street.hlsl", "vs_5_0", "BoxVS"),
         .. Both("ville_street.hlsl", "ps_5_0", "OpaquePS"),

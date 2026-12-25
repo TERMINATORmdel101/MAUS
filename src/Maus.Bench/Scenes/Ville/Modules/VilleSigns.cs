@@ -9,9 +9,10 @@ namespace Maus.Bench.Scenes.Ville;
 /// Enseignes et néons : textes inventés et génériques (français, japonais, anglais simples), aucune marque réelle. Caissons
 /// rétroéclairés et panneaux de néon, à plat ou en drapeau, tirés de <see cref="VilleLayout.Signs"/> par <see cref="VilleSignDesign"/>.
 /// De près, les tubes sont en relief (verre, électrodes, raccords peints en noir) ; plus loin, le shader les peint d'après la même
-/// carte de distance (<see cref="VilleSignFont"/>). Le halo des tubes dans l'air mouillé se dessine après l'anticrénelage.
+/// carte de distance (<see cref="VilleSignFont"/>). Leur lueur dans l'air mouillé (<see cref="Halos"/>) est dessinée par
+/// <see cref="VilleAtmosphere"/>, une fois la brume posée.
 /// </summary>
-internal sealed class VilleSigns : IVilleModule, IVilleOpaque, IVilleMirrored, IVilleShadowCaster, IVilleOverlay, IVilleTraced
+internal sealed class VilleSigns : IVilleModule, IVilleOpaque, IVilleMirrored, IVilleShadowCaster, IVilleTraced
 {
     /// <summary>Jusqu'où les tubes restent en relief : le shader commence à les peindre à 28 m, et les peint seuls au-delà.</summary>
     public const float NearDistance = 40f;
@@ -33,10 +34,7 @@ internal sealed class VilleSigns : IVilleModule, IVilleOpaque, IVilleMirrored, I
     private VilleKitPipelines? _pipelines;
     private VilleMaterialBank? _bank;
     private IBuffer? _signs;
-    private IBuffer? _halos;
     private ITexture? _glyphs;
-    private IPipeline? _halo;
-    private int _haloCount;
 
     public string Name => "enseignes";
 
@@ -53,11 +51,6 @@ internal sealed class VilleSigns : IVilleModule, IVilleOpaque, IVilleMirrored, I
 
         var gpu = designs.Select(d => d.ToGpu()).ToArray();
         _signs = device.CreateBuffer(new BufferDesc(gpu.Length * (long)VilleSignGpu.Stride, BufferUsage.Structured, VilleSignGpu.Stride, "Ville : enseignes, textes"), MemoryMarshal.AsBytes(gpu.AsSpan()));
-        var halos = Halos(designs);
-        _haloCount = halos.Length;
-        _halos = device.CreateBuffer(new BufferDesc(Math.Max(1, halos.Length) * 32L, BufferUsage.Structured, 32, "Ville : enseignes, halos"), MemoryMarshal.AsBytes(halos.AsSpan()));
-        _halo = device.CreatePipeline(VilleLoad.Overlay("Ville : halo des tubes", load.Shader("ville_signs.hlsl", "HaloVS", "vs_5_0"), load.Shader("ville_signs.hlsl", "HaloPS", "ps_5_0"), [], BlendMode.Additive));
-
         _glyphs = VilleSignFont.CreateTexture(device, "Ville : enseignes, signes");
     }
 
@@ -100,22 +93,6 @@ internal sealed class VilleSigns : IVilleModule, IVilleOpaque, IVilleMirrored, I
         _kit!.Draw(frame, frame.Constants, VilleKitView.Shadow);
     }
 
-    /// <summary>Halo des tubes dans l'air mouillé : un disque tourné vers la caméra par enseigne allumée, testé contre la profondeur.</summary>
-    public void DrawOverlay(VilleFrame frame, ITexture target)
-    {
-        if (_haloCount == 0)
-        {
-            return;
-        }
-
-        var cmd = frame.Commands;
-        cmd.SetPipeline(_halo!);
-        frame.SetModuleConstants();
-        cmd.SetBuffer(0, _halos);
-        cmd.Draw(6, _haloCount);
-        cmd.SetBuffer(0, null);
-    }
-
     public void Dispose()
     {
         if (_kit is { } kit)
@@ -127,12 +104,13 @@ internal sealed class VilleSigns : IVilleModule, IVilleOpaque, IVilleMirrored, I
         _pipelines?.Dispose();
         _bank?.Dispose();
         _signs?.Dispose();
-        _halos?.Dispose();
         _glyphs?.Dispose();
-        _halo?.Dispose();
     }
 
-    /// <summary>Halo de chaque enseigne allumée : centre et rayon, couleur et tirage (pour le clignotement).</summary>
+    /// <summary>
+    /// Lueur de chaque enseigne allumée dans l'air mouillé : une barre lumineuse le long de son grand côté (HaloPS). La lumière totale
+    /// envoyée à l'image est celle des disques d'avant, qui faisaient une tache ronde au milieu de la face, quelle que soit sa forme.
+    /// </summary>
     internal static VilleSignHalo[] Halos(VilleSignDesign[] designs)
     {
         var halos = new List<VilleSignHalo>();
@@ -144,11 +122,44 @@ internal sealed class VilleSigns : IVilleModule, IVilleOpaque, IVilleMirrored, I
             // Part de la face couverte de lumière : peu pour des tubes, presque tout pour un caisson.
             var strength = neon ? 0.045f * design.InkPower : 0.06f * design.GroundLuminance;
             var color = neon ? Gas(design.Ink) : design.Ground;
-            var radius = (0.5f * MathF.Max(size.X, size.Y)) + 0.6f;
-            halos.Add(new VilleSignHalo(new Vector4(design.Slot.Center, radius), new Vector4(color * strength, design.Seed)));
+            var tall = size.Y > size.X;
+            var shortHalf = 0.5f * MathF.Min(size.X, size.Y);
+            var halfLength = MathF.Max((0.5f * MathF.Max(size.X, size.Y)) - shortHalf, 0.05f);
+            var axis = tall ? Vector3.UnitY : design.Slot.Across ? Vector3.UnitX : Vector3.UnitZ;
+            var soft = (0.6f * shortHalf) + 0.05f;
+            var reach = 1.5f + (2f * shortHalf);
+
+            // Un disque d'avant valait en moyenne 0,109 fois sa force. À plat sur un mur, il n'y a d'air que devant : une bonne moitié.
+            var disc = (0.5f * MathF.Max(size.X, size.Y)) + 0.6f;
+            var air = design.Slot.Across ? 0.9f : 0.55f;
+            strength *= 0.109f * MathF.PI * disc * disc / (air * HaloSpread(halfLength, reach, soft));
+            halos.Add(new VilleSignHalo(new Vector4(design.Slot.Center, reach), new Vector4(color * strength, design.Seed), new Vector4(axis * halfLength, soft)));
         }
 
         return [.. halos];
+    }
+
+    /// <summary>Somme sur l'image (m²) de la lueur d'une barre de force 1 vue de face, dans un air sans obstacle : même formule que HaloPS.</summary>
+    internal static float HaloSpread(float halfLength, float reach, float soft)
+    {
+        const int Steps = 24;
+        var dx = (halfLength + reach) / Steps;
+        var dy = reach / Steps;
+        var sum = 0f;
+        for (var j = 0; j < Steps; j++)
+        {
+            var y = (j + 0.5f) * dy;
+            var h = MathF.Sqrt((y * y) + (soft * soft));
+            for (var i = 0; i < Steps; i++)
+            {
+                var x = (i + 0.5f) * dx;
+                var past = MathF.Max(x - halfLength, 0f);
+                var window = MathF.Max(1f - (((y * y) + (past * past)) / (reach * reach)), 0f);
+                sum += window * window * (MathF.Asinh((halfLength - x) / h) + MathF.Asinh((halfLength + x) / h));
+            }
+        }
+
+        return 4f * dx * dy * sum / (2f * halfLength);
     }
 
     private static Vector3 Gas(Vector3 color) => new(MathF.Pow(color.X, 1.3f), MathF.Pow(color.Y, 1.3f), MathF.Pow(color.Z, 1.3f));
@@ -404,6 +415,12 @@ internal sealed class VilleSigns : IVilleModule, IVilleOpaque, IVilleMirrored, I
     }
 }
 
-/// <summary>Halo d'une enseigne : centre (xyz) et rayon (w), couleur déjà à l'échelle (rgb) et tirage (w).</summary>
+/// <summary>
+/// Lueur d'une enseigne dans l'air (HaloInfo de ville_signs.hlsl, même ordre) : centre et portée autour de la barre (m) ; couleur déjà à
+/// l'échelle et tirage du clignotement ; demi-barre et épaisseur de la source (m).
+/// </summary>
 [StructLayout(LayoutKind.Sequential)]
-internal readonly record struct VilleSignHalo(Vector4 CenterRadius, Vector4 ColorSeed);
+internal readonly record struct VilleSignHalo(Vector4 CenterReach, Vector4 ColorSeed, Vector4 AxisSoft)
+{
+    public const int Size = 48;
+}
