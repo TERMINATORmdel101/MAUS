@@ -509,10 +509,10 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
         var lamps = new List<AirLamp>();
         for (var i = 0; i < layout.Lamps.Count; i++)
         {
-            // La même source que l'éclairage de la rue : place sous la vasque, intensité et âge du mât.
+            // La même source que l'éclairage de la rue, intensité et âge du mât, mais à la place de la vasque : le cône part d'elle.
             var lamp = layout.Lamps[i];
             var power = VilleLightList.LampIntensity * VilleLightList.LampAge(i);
-            lamps.Add(new AirLamp(new Vector4(lamp.Head - new Vector3(0f, VilleLightList.LampDrop, 0f), 0f), new Vector4(lamp.Color * power, AirReach)));
+            lamps.Add(new AirLamp(new Vector4(lamp.Head, 0f), new Vector4(lamp.Color * power, AirReach)));
         }
 
         // Ruelle : seules les lampes murales sous cage (VilleAlleyLight.Lamp). Les enseignes et l'imposte restent dans la grille : le halo

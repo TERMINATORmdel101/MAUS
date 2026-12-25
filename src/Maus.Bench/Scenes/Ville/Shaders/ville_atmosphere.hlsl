@@ -302,10 +302,12 @@ float3 LampScatter(float3 origin, float3 direction, float span, float sigma, flo
             continue;
         }
 
-        // Rayon trop loin de la lampe : rien à calculer.
+        // Rayon trop loin de la lampe : rien à calculer. Un lampadaire éclaire par toute sa vasque, large de trente centimètres : un point ferait
+        // un pic, comme une seconde ampoule sous la première.
         float reach = lamp.ColorRange.w;
         float along = dot(c - origin, direction);
-        float h = max(distance(origin + direction * along, c), 0.02);
+        float h = distance(origin + direction * along, c);
+        h = kind == 0.0 ? sqrt(h * h + 0.15 * 0.15) : max(h, 0.02);
         if (h > reach)
         {
             continue;
