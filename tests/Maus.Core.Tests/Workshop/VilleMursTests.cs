@@ -129,7 +129,10 @@ public class VilleMursTests
         }
         """;
 
-    /// <summary>Lumière de chaque fenêtre dont la lampe est allumée, peinte ou vraie, sur deux octets ; bleu : sa case sur la façade.</summary>
+    /// <summary>
+    /// Lumière de chaque fenêtre dont la lampe est allumée, peinte ou vraie, sur deux octets ; bleu : sa case sur la façade, 255 pour le
+    /// rez-de-chaussée.
+    /// </summary>
     private const string BayShader = """
 
         // Params1 : normale de la façade ; Params2 : début et pas (signé) des travées, plancher du premier étage, hauteur d'étage.
@@ -149,9 +152,9 @@ public class VilleMursTests
 
             float along = abs(p.Normal.x) >= abs(p.Normal.z) ? p.World.z : p.World.x;
             float2 cell = floor((float2(p.World.y, along) - Params2.zx) / Params2.wy);
-            bool lamp = dot(p.Normal, Params1.xyz) > 0.9 && cell.x >= 0.0 && RoomState(p.Seed, cell.x, cell.y).x == 1.0;
+            float bay = cell.x < 0.0 ? 255.0 : (RoomState(p.Seed, cell.x, cell.y).x == 1.0 ? cell.x * 16.0 + cell.y + 1.0 : 0.0);
             uint light = (uint)round(sqrt(saturate(Luminance(m.Emissive) / 8.0)) * 65535.0);
-            return float4(light & 255u, light >> 8, lamp ? cell.x * 16.0 + cell.y + 1.0 : 0.0, 255.0) / 255.0;
+            return float4(light & 255u, light >> 8, dot(p.Normal, Params1.xyz) > 0.9 ? bay : 0.0, 255.0) / 255.0;
         }
         """;
 
@@ -315,13 +318,16 @@ public class VilleMursTests
     {
         // Les façades de la rue, telles que VilleBuildings les pose. Le mur ne sait pas quelle enseigne ou quel balcon a pris la place d'un
         // climatiseur ; mais aux places où il en attend, chaque appareil posé a sa trace, et rien ne coule dans une baie étroite, sous un appui
-        // trop bas ni au-dessus des dernières fenêtres.
+        // trop bas ni au-dessus des dernières fenêtres. Aucun immeuble n'a de baie si étroite : chaque mur de brique ou d'enduit a donc ici un
+        // double, à un kilomètre des appareils, dont les baies font 0,8 m.
         var pieces = VilleBuildings.Build(VilleLayout.Create(light: false), false, out _, out var parts).Pending().ToArray();
         var units = pieces.Where(p => p.Kind == parts.AirUnit).Select(p => p.Instance).ToArray();
         var storeys = pieces.Where(p => IsBay(p.Instance)).ToLookup(p => p.Instance.Params.X, p => (int)p.Instance.Params.Z);
         var attics = pieces.Where(p => p.Kind == parts.Mansard).Select(p => p.Group).ToHashSet();
-        var walls = pieces.Where(p => p.Kind == parts.Proxy && p.Instance.AxisZ.X != 0f)
-            .Select(p => (Own: p.Instance, Grid: BayGrid.Of(p.Instance), Attic: attics.Contains(p.Group))).ToArray();
+        var street = pieces.Where(p => p.Kind == parts.Proxy && p.Instance.AxisZ.X != 0f).ToArray();
+        var walls = street.Select(p => (p.Group, Own: p.Instance))
+            .Concat(street.Where(p => !Outside(p.Instance)).Select(p => (p.Group, Own: Narrow(p.Instance))))
+            .Select(w => (w.Own, Grid: BayGrid.Of(w.Own), Attic: attics.Contains(w.Group))).ToArray();
 
         // Deux étages de plus que l'immeuble le plus haut, et deux places par travée.
         var (floors, across) = (storeys.Max(s => s.Max()) + 3, walls.Max(w => w.Grid.Bays));
@@ -329,6 +335,13 @@ public class VilleMursTests
 
         // Sous l'équerre de l'appareil : la hauteur où commence sa trace, dans l'axe d'une baie puis à côté.
         static bool Outside(in VilleInstance wall) => wall.Params.Y is VilleMat.Concrete or VilleMat.Tile;
+        static VilleInstance Narrow(VilleInstance wall)
+        {
+            wall.Params.W -= MathF.Floor(wall.Params.W - 100f + 0.001f) - 8f;
+            wall.Params.Z += 1000f;
+            return wall;
+        }
+
         static Vector4 Places(in VilleInstance wall, BayGrid g) =>
             new(g.Origin, g.Pitch * g.Direction, g.Ground + (Outside(wall) ? 0.02f : g.Sill - 0.02f), g.Ground + g.Sill - 0.15f);
         var numbers = walls.SelectMany(w => new[]
@@ -375,13 +388,14 @@ public class VilleMursTests
     public void A_painted_facade_shines_like_the_windows_that_take_its_place(bool light)
     {
         // Au loin, un immeuble n'est qu'une boîte peinte ; quand la caméra approche, ses vraies baies la remplacent en une seule image. Chaque
-        // façade du trajet est dessinée des deux façons à cet instant : ses fenêtres allumées donnent la même lumière, à un quart près.
+        // façade du trajet est dessinée des deux façons à cet instant : ses fenêtres allumées donnent la même lumière, à un quart près. Ses
+        // vitrines peintes, vives de loin, sont alors éteintes : les vraies, que la rue montre de biais, n'y donnent presque rien.
         const int Side = 512;
         var shape = VilleBuildings.Build(VilleLayout.Create(light), light, out _, out var parts).Shape();
         var pieces = Array.ConvertAll(shape.Pieces, p => p.Instance);
         var limit = VilleBuildings.MidDistance * (light ? 0.7f : 1f);
         var path = VilleRayGeometry.CameraPath();
-        var facades = new List<(float Z, float Time, int Lamps, double Painted, double Real)>();
+        var facades = new List<(float Z, float Time, int Lamps, double Painted, double Real, double Shops, double ShopsAfar)>();
         Warp.Run(() =>
         {
             var source = (light ? "#define MAUS_LIGHT\n" : "") + ShaderLibrary.Resolve("ville_buildings.hlsl", 0) + BayShader;
@@ -411,35 +425,37 @@ public class VilleMursTests
                     continue;
                 }
 
-                // L'image ne montre que cette façade, si étroite qu'elle paraisse de biais.
-                var view = Matrix4x4.CreateLookAt(eye, center, Vector3.UnitY);
-                var half = Vector2.Zero;
-                foreach (var corner in new[] { along + up, along - up, up - along, -along - up })
-                {
-                    var at = Vector3.Transform(center + (corner / 2f), view);
-                    half = Vector2.Max(half, Vector2.Abs(new Vector2(at.X, at.Y) / at.Z));
-                }
-
-                var proj = Matrix4x4.CreatePerspective(60f * half.X, 60f * half.Y, 30f, 1000f);
+                // La boîte peinte, puis les vraies baies et leurs murs : ni balcon, ni escalier, ni climatiseur, ni descente d'eau devant elles.
+                // Et la boîte encore, vue de 90 m plus loin.
                 var grid = BayGrid.Of(wall);
-                var constants = new FrameConstants
-                {
-                    Proj = proj,
-                    ViewProj = view * proj,
-                    CameraPos = eye,
-                    Params1 = new Vector4(Vector3.Normalize(outward), 0f),
-                    Params2 = new Vector4(grid.Origin, grid.Pitch * grid.Direction, grid.Ground, grid.Floor),
-                };
-
-                // La boîte peinte, puis les vraies baies et leurs murs : ni balcon, ni escalier, ni climatiseur devant elles.
                 var bays = group.Where(i => IsBay(pieces[i]) && pieces[i].Params.X == wall.Params.X).ToArray();
-                var painted = Lamps(box, kind => kind.Far);
-                var real = Lamps([.. bays, .. group.Where(i => shape.Pieces[i].Kind == parts.Facade)], kind => kind.Mid);
+                var painted = Lamps(eye, box, kind => kind.Far);
+                var afar = Lamps(eye - new Vector3(0f, 0f, 90f), box, kind => kind.Far);
+                var real = Lamps(eye, [.. bays, .. group.Where(i => shape.Pieces[i].Kind == parts.Facade)], kind => kind.Mid);
                 var lit = bays.Select(i => (int)((pieces[i].Params.Z * 16f) + pieces[i].Params.W + 1f)).Where(real.ContainsKey).ToArray();
-                facades.Add((center.Z, time * 0.25f, lit.Length, lit.Sum(painted.GetValueOrDefault), lit.Sum(real.GetValueOrDefault)));
+                facades.Add((center.Z, time * 0.25f, lit.Length, lit.Sum(painted.GetValueOrDefault), lit.Sum(real.GetValueOrDefault),
+                    painted.GetValueOrDefault(255), afar.GetValueOrDefault(255)));
 
-                Dictionary<int, double> Lamps(int[] drawn, Func<(int Near, int Mid, int Far), int> level)
+                Dictionary<int, double> Lamps(Vector3 from, int[] drawn, Func<(int Near, int Mid, int Far), int> level)
                 {
+                    // L'image ne montre que cette façade, si étroite qu'elle paraisse de biais.
+                    var view = Matrix4x4.CreateLookAt(from, center, Vector3.UnitY);
+                    var half = Vector2.Zero;
+                    foreach (var corner in new[] { along + up, along - up, up - along, -along - up })
+                    {
+                        var at = Vector3.Transform(center + (corner / 2f), view);
+                        half = Vector2.Max(half, Vector2.Abs(new Vector2(at.X, at.Y) / at.Z));
+                    }
+
+                    var proj = Matrix4x4.CreatePerspective(60f * half.X, 60f * half.Y, 30f, 1000f);
+                    var constants = new FrameConstants
+                    {
+                        Proj = proj,
+                        ViewProj = view * proj,
+                        CameraPos = from,
+                        Params1 = new Vector4(Vector3.Normalize(outward), 0f),
+                        Params2 = new Vector4(grid.Origin, grid.Pitch * grid.Direction, grid.Ground, grid.Floor),
+                    };
                     device.BeginFrame();
                     var cmd = device.Commands;
                     cmd.SetRenderTarget(device.BackBuffer, depth);
@@ -480,6 +496,8 @@ public class VilleMursTests
         Assert.True(bright.Length > 8, $"{bright.Length} façades seulement");
         Assert.All(bright, f => Assert.InRange(f.Painted / f.Real, 0.75, 1.25));
         Assert.InRange(facades.Sum(f => f.Painted) / facades.Sum(f => f.Real), 0.9, 1.1);
+        Assert.True(facades.Sum(f => f.ShopsAfar) > 0.5, $"les vitrines peintes ne donnent que {facades.Sum(f => f.ShopsAfar)} de loin");
+        Assert.All(facades, f => Assert.InRange(f.Shops, 0.0, 0.001));
 
         static Vector3 Axis(Vector4 axis) => new(axis.X, axis.Y, axis.Z);
 

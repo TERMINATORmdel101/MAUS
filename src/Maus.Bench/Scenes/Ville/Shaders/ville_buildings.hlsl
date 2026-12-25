@@ -208,6 +208,13 @@ float3 ShopRadiance(KitPixel p, float2 size, float kind)
     return c;
 }
 
+// En deçà de cette distance (m), de vraies baies remplacent la façade peinte (VilleBuildings.MidDistance, × 0,7 en mode léger).
+#ifdef MAUS_LIGHT
+static const float PaintedFrom = 115.5;
+#else
+static const float PaintedFrom = 165.0;
+#endif
+
 // Part de RoomAverage que montre une vraie pièce (RoomRadiance) vue de biais, puis de face : sans rideau, rideaux, voilage, store.
 static const float2 PaintedRoom[4] = { float2(0.25, 0.41), float2(0.46, 0.47), float2(0.6, 0.8), float2(0.44, 0.59) };
 
@@ -281,6 +288,15 @@ void PaintFacade(inout VilleMaterial m, KitPixel p)
     float3 hs = Hash33(float3(cell, p.Seed, 5.0));
     float shopBand = step(0.0, p.Trim.r) * saturate(min(shopY - 0.45, 2.8 - shopY) / by + 0.5) * saturate((abs(frac(a / 4.5) - 0.5) * 4.5 - 0.25) / bx + 0.5) * step(0.35, hs.x);
     float3 shopLight = lerp(float3(1.0, 0.75, 0.45), float3(0.85, 0.92, 1.0), step(0.6, hs.y)) * lerp(1.2, 2.4, hs.z);
+#ifndef MAUS_RAYS
+    // Vues d'aussi biais, les vraies vitrines se cachent derrière leurs piles : la bande s'éteint donc peu à peu, dans les trente derniers mètres
+    // avant qu'elles ne la remplacent. Distance de l'œil au bout le plus proche de la façade, comme VilleKitBatch.SelectLevels ; sous un rayon,
+    // un immeuble ne change jamais de niveau.
+    float eye = abs(n.x) >= abs(n.z) ? CameraPos.z : CameraPos.x;
+    float nearest = origin + direction * pitch * clamp((eye - origin) * direction / pitch, 0.0, bays);
+    float away = length(float2(eye - nearest, dot(CameraPos - p.World, n)));
+    shopLight *= bays > 0.0 ? smoothstep(PaintedFrom + 2.0, PaintedFrom + 32.0, away) : 1.0;
+#endif
     float lit = max(inside, shopBand);
     light = inside > shopBand ? light : shopLight;
 
