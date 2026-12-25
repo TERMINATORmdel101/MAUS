@@ -335,6 +335,22 @@ public class VilleMursTests
         Assert.All(near.Zip(near.Skip(1)), pair => Assert.NotEqual(pair.First, pair.Second));
     }
 
+    [Fact]
+    public void In_light_mode_the_two_long_fronts_beside_the_walk_are_lit()
+    {
+        var shops = VilleLayout.Create(light: true).Shops.Where(s => s.Center.X > 0f).ToArray();
+
+        // À gauche au début de la marche, puis contre la ruelle : sans ces deux vitrines, tout un bord de l'image serait noir.
+        foreach (var z in new[] { 42f, 115f })
+        {
+            var shop = Assert.Single(shops, s => MathF.Abs(s.Center.Z - z) < s.Size.X / 2f);
+            Assert.True(shop.Open && shop.Color.Length() > 1f && shop.Size.X > 6f, $"z {z} : {shop}");
+        }
+
+        // Il reste des rideaux baissés : une rue où tout est ouvert ne serait pas vraie.
+        Assert.Contains(shops, s => !s.Open);
+    }
+
     [WarpFact]
     public void The_shader_reads_back_every_wall_recipe()
     {
