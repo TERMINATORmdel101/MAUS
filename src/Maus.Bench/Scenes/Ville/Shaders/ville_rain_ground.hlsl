@@ -246,13 +246,17 @@ static const float WaterBentStart = 10.5;
 static const float WaterBentEnd = 15.0;
 static const float2 WaterPaleBent = float2(16.0, 26.0);
 
-// Part pâle d'une lumière : 1 pour du blanc, du beige, le brun d'un mur éclairé ; 0 pour un néon, à qui l'une des trois couleurs manque
-// presque, et dans le noir.
-float PaleShare(float3 light)
+// Part pâle d'une lumière : 1 pour du blanc, du gris, du beige, du jaune, le brun d'un mur éclairé ; 0 dans le noir et pour un néon, à qui il
+// manque beaucoup de rouge, de vert ou de bleu. least : le vert et le bleu qu'il faut, en part de la plus forte des trois couleurs.
+static const float2 PaleHere = float2(0.42, 0.13);
+static const float2 PaleColumn = float2(0.4, 0.3);
+
+float PaleShare(float3 light, float2 least)
 {
-    float least = min(light.r, min(light.g, light.b));
-    float most = max(max(light.r, light.g * 2.5), max(light.b * 4.0, 1e-4));
-    return smoothstep(0.055, 0.085, least / most) * smoothstep(0.015, 0.06, max(light.r, max(light.g, light.b)));
+    float most = max(light.r, max(light.g, light.b));
+    float3 share = light / max(most, 1e-4);
+    float pale = saturate((share.r - 0.6) / 0.15) * saturate((share.g - least.x) / 0.08);
+    return pale * saturate(max((share.b - least.y) / 0.04, (share.g - 0.64) / 0.06)) * smoothstep(0.015, 0.06, most);
 }
 
 // Lectures par pixel, réparties sur sa longueur au sol. Vu d'aussi bas, un pixel couvre deux centimètres d'eau et une ride n'en fait que cinq :
@@ -309,23 +313,27 @@ float4 WaterRings(int3 pixel, float2 uv, float3 world, float distance, float wat
     }
 
     trail = max(trail - veil * open, 0.0) / whole;
+    float3 mean = trail * whole / max(open, 1e-4);
     float column = smoothstep(0.16, 0.3, open / whole);
     open = column * StillWater(1.0, GAlbedo.Load(pixel).a);
 
     // Reflet pâle, dans la rue seulement : les lampes de la ruelle sont petites, leurs reflets ne passent pas pour des plaques. Ce qui reste de
-    // la vapeur n'en est pas un, ni les lettres blanches d'une enseigne de couleur, qui se reconnaît d'un côté ou de l'autre.
+    // la vapeur n'en est pas un, ni les lettres blanches d'une enseigne de couleur, qui se reconnaît d'un côté ou de l'autre. Les lettres roses
+    // d'une enseigne blanche, si : la colonne entière (mean) est pâle.
     float4 around = BlurMid.SampleLevel(LinearClamp, uv, 0.0);
     around.rgb = max(around.rgb - veil, 0.0);
-    float pale = abs(world.x) < StreetShape.w ? PaleShare(around.rgb) * column * saturate(around.a * 4.0) : 0.0;
-    pale *= smoothstep(1.0, 3.0, max(around.r, max(around.g, around.b)) / max(veil, 1e-4));
+    float most = max(around.r, max(around.g, around.b));
+    float pale = PaleShare(around.rgb, PaleHere);
     [unroll]
     for (int side = -1; side <= 1; side += 2)
     {
-        float2 beside = uv + float2(side * 0.017 * InvResolution.x / InvResolution.y, 0.0);
+        float2 beside = uv + float2(side * 0.01 * InvResolution.x / InvResolution.y, 0.0);
         float3 light = max(BlurMid.SampleLevel(LinearClamp, beside, 0.0).rgb - veil, 0.0);
-        pale *= 1.0 - smoothstep(0.03, 0.1, max(light.r, max(light.g, light.b))) * (1.0 - PaleShare(light));
+        pale *= 1.0 - smoothstep(0.03, 0.1, max(light.r, max(light.g, light.b))) * (1.0 - PaleShare(light, PaleHere));
     }
 
+    pale = max(pale, PaleShare(mean, PaleColumn) * smoothstep(0.015, 0.06, most));
+    pale *= abs(world.x) < StreetShape.w ? column * saturate(around.a * 4.0) * smoothstep(1.0, 3.0, most / max(veil, 1e-4)) : 0.0;
     open = max(open, pale);
     float2 last = lerp(float2(WaterBentStart, WaterBentEnd), WaterPaleBent, pale);
     float bend = WaterBent * (1.0 + saturate((distance - 6.0) / 4.0)) * open * (1.0 - smoothstep(last.x, last.y, distance));
