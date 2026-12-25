@@ -375,6 +375,16 @@ struct HaloPixel
     nointerpolation uint Sign : TEXCOORD0;
 };
 
+// Part de sa lueur que garde une enseigne. À plat en haut d'un immeuble et vue de loin, donc par la tranche, toute sa lueur se serrerait en une
+// tache plus claire que l'enseigne, posée au bord du toit comme une lune : il n'en reste presque rien, sur le mur comme devant le ciel, pour
+// qu'aucun bord ne la coupe. Basse à l'horizon, au bout de la rue où les lueurs se mêlent, ou debout, une enseigne garde toute la sienne.
+float HaloShare(HaloInfo h, float3 toCenter)
+{
+    float away = length(toCenter);
+    float edgeOn = abs(dot(toCenter, h.AxisSoft.xyz)) / (away * length(h.AxisSoft.xyz));
+    return lerp(1.0, 0.05, smoothstep(0.7, 0.9, edgeOn) * smoothstep(60.0, 90.0, away) * smoothstep(0.1, 0.2, toCenter.y / away));
+}
+
 HaloPixel HaloVS(uint id : SV_VertexID, uint instance : SV_InstanceID)
 {
     static const float2 Corners[6] = { float2(-1, -1), float2(1, -1), float2(1, 1), float2(-1, -1), float2(1, 1), float2(-1, 1) };
@@ -398,7 +408,7 @@ HaloPixel HaloVS(uint id : SV_VertexID, uint instance : SV_InstanceID)
 
     // De tout près, elle s'efface : ce serait un voile sur toute l'image. La pluie l'épaissit.
     float near = smoothstep(whole * 0.55, whole * 1.7, away);
-    o.Color = h.ColorSeed.rgb * VilleSignFlicker((uint)h.ColorSeed.w, Time) * near * lerp(0.5, 1.0, Weather.x);
+    o.Color = h.ColorSeed.rgb * VilleSignFlicker((uint)h.ColorSeed.w, Time) * near * lerp(0.5, 1.0, Weather.x) * HaloShare(h, toCenter);
     o.Sign = instance;
     return o;
 }
@@ -448,17 +458,7 @@ float4 HaloPS(HaloPixel input) : SV_Target
     float2 uv = input.Position.xy * InvResolution;
     float depth = SceneDepth.Load(int3(input.Position.xy, 0));
     float end = depth >= 1.0 ? 1e4 : distance(WorldFromDepth(uv, depth), CameraPos);
-    HaloInfo h = HaloTable[input.Sign];
-    float3 direction = ViewRayDirection(uv);
-    float glow = HaloGlow(h, CameraPos, direction, end);
-    if (depth >= 1.0)
-    {
-        // Haut dans le ciel, la lueur d'une enseigne lointaine, souvent cachée par un immeuble, flotterait seule comme une lune : il n'en
-        // reste qu'une part. Au bout de la rue, où les lueurs se mêlent, elle reste entière.
-        float far = smoothstep(60.0, 110.0, distance(h.CenterReach.xyz, CameraPos));
-        glow *= lerp(1.0, 0.2, far * smoothstep(0.1, 0.2, direction.y));
-    }
-
+    float glow = HaloGlow(HaloTable[input.Sign], CameraPos, ViewRayDirection(uv), end);
     if (glow <= 0.0)
     {
         discard;

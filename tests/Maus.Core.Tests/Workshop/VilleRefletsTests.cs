@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Maus.Bench.Gpu;
 using Maus.Bench.Render;
 using Maus.Bench.Scenes.Ville;
@@ -224,6 +225,31 @@ public class VilleRefletsTests
         }
     }
 
+    // La lueur d'une enseigne en plein cadre, avec sa vraie fonction de pixel.
+    private const string HaloShader = """
+
+        float4 CheckPS(FullscreenOut input) : SV_Target
+        {
+            HaloPixel pixel;
+            pixel.Position = input.Position;
+            pixel.Color = 0.5;
+            pixel.Sign = 0u;
+            return HaloPS(pixel);
+        }
+        """;
+
+    // Une colonne par enseigne, une ligne par instant : la part de sa lueur que garde l'enseigne.
+    private const string ShareShader = """
+
+        float4 CheckPS(FullscreenOut input) : SV_Target
+        {
+            uint2 at = (uint2)input.Position.xy;
+            HaloInfo h = (HaloInfo)0;
+            h.AxisSoft = Bars[at.x];
+            return float4(HaloShare(h, Centers[at.x].xyz - Eyes[at.y].xyz), 0.0, 0.0, 1.0);
+        }
+        """;
+
     [WarpFact]
     public void Water_fresnel_and_streak_lengths_follow_the_table_of_the_plan()
     {
@@ -288,9 +314,6 @@ public class VilleRefletsTests
         static string Light(string name, VilleLightData light) =>
             $"\nstatic const VilleLight {name} = {{ {Row(light.PositionRadius)}, {Row(light.Color)}, {Row(light.Direction)}, "
             + $"{Row(light.Shape)}, {Row(light.Kind)} }};\n";
-
-        static string Row(Vector4 row) =>
-            string.Create(CultureInfo.InvariantCulture, $"float4({row.X:F5}, {row.Y:F5}, {row.Z:F5}, {row.W:F5})");
     }
 
     [Fact]
@@ -391,4 +414,115 @@ public class VilleRefletsTests
 
         Assert.Equal(0, wrong);
     }
+
+    [WarpFact]
+    public void The_glow_of_a_sign_is_the_same_before_a_wall_and_before_the_sky()
+    {
+        // La grande enseigne à plat en haut d'un immeuble, vue du trajet : son propre mur couvre la moitié de sa lueur, le ciel l'autre. Baissée
+        // d'un seul côté, la lueur serait coupée net au bord du toit.
+        const int Size = 64;
+        var halo = Assert.Single(VilleSigns.Halos(VilleSignDesign.For(VilleLayout.Create(light: true))), IsOnRoof);
+        var center = new Vector3(halo.CenterReach.X, halo.CenterReach.Y, halo.CenterReach.Z);
+        var eye = VilleCamera.At(20.0).Position;
+        var away = Vector3.Distance(center, eye);
+        var view = Matrix4x4.CreateLookAt(eye, center, Vector3.UnitY);
+        var proj = Matrix4x4.CreatePerspectiveFieldOfView(6f / away, 1f, VilleCamera.NearPlane, VilleCamera.FarPlane);
+        Assert.True(Matrix4x4.Invert(view, out var inverseView));
+        Assert.True(Matrix4x4.Invert(view * proj, out var inverse));
+        var frame = new FrameConstants
+        {
+            View = view,
+            Proj = proj,
+            ViewProj = view * proj,
+            InvViewProj = inverse,
+            InvView = inverseView,
+            CameraPos = eye,
+            Resolution = new Vector2(Size, Size),
+            InvResolution = new Vector2(1f / Size, 1f / Size),
+        };
+
+        var far = Vector4.Transform(new Vector4(0f, 0f, -away - 30f, 1f), proj);
+        var (wall, sky) = (Draw(far.Z / far.W), Draw(1f));
+        Assert.True(wall.Max() > 40, "aucune lueur : cet essai ne prouve plus rien");
+        for (var i = 0; i < wall.Length; i++)
+        {
+            Assert.InRange(sky[i], (wall[i] * 0.95f) - 2f, (wall[i] * 1.05f) + 2f);
+        }
+
+        // Le rouge de la lueur devant une surface à cette profondeur ; 1 : le ciel.
+        int[] Draw(float depth)
+        {
+            byte[] pixels = [];
+            Warp.Run(() =>
+            {
+                var source = ShaderLibrary.Resolve("ville_signs.hlsl", 0) + HaloShader;
+                var (vs, ps) = (Warp.Compile(source, "FullscreenVS", "vs_5_0"), Warp.Compile(source, "CheckPS", "ps_5_0"));
+                using var device = Warp.Device(GpuApi.Direct3D11, Size, Size);
+                using var pipeline = device.CreatePipeline(PostProcess.Fullscreen("Essai", vs, ps, PixelFormat.Rgba8Unorm, BlendMode.Opaque));
+                using var table = device.CreateBuffer(
+                    new BufferDesc(VilleSignHalo.Size, BufferUsage.Structured, VilleSignHalo.Size, "Lueur"),
+                    MemoryMarshal.AsBytes<VilleSignHalo>(new[] { halo }));
+                using var behind = device.CreateTexture(TextureDesc.Image(Size, Size, PixelFormat.R32Float, "Profondeur"));
+                device.BeginFrame();
+                device.UploadTexture(behind, 0, MemoryMarshal.AsBytes<float>(Enumerable.Repeat(depth, Size * Size).ToArray()), Size * 4);
+                var cmd = device.Commands;
+                cmd.SetRenderTarget(device.BackBuffer);
+                cmd.SetPipeline(pipeline);
+                cmd.SetConstants(0, frame);
+                cmd.SetBuffer(0, table);
+                cmd.SetTexture(8, behind);
+                cmd.Draw(3);
+                pixels = device.ReadTexture(device.BackBuffer);
+                device.Present();
+                device.WaitIdle();
+            });
+            return [.. pixels.Where((_, i) => i % 4 == 0).Select(value => (int)value)];
+        }
+    }
+
+    [WarpTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Only_a_sign_flat_on_a_far_roof_gives_up_part_of_its_glow(bool light)
+    {
+        // Vue par la tranche, elle faisait une lune au bord d'un toit. Debout, proche, ou basse au bout de la rue : une enseigne garde tout.
+        const int Steps = 32;
+        var halos = VilleSigns.Halos(VilleSignDesign.For(VilleLayout.Create(light)));
+        var eyes = Enumerable.Range(0, Steps).Select(step => VilleCamera.At(step * 3.0).Position).ToArray();
+        var source = ShaderLibrary.Resolve("ville_signs.hlsl", 0)
+            + Table("Centers", halos.Select(h => h.CenterReach))
+            + Table("Bars", halos.Select(h => h.AxisSoft))
+            + Table("Eyes", eyes.Select(e => new Vector4(e, 0f)))
+            + ShareShader;
+        var pixels = Warp.Draw(source, halos.Length, Steps);
+        for (var step = 0; step < Steps; step++)
+        {
+            for (var i = 0; i < halos.Length; i++)
+            {
+                var to = new Vector3(halos[i].CenterReach.X, halos[i].CenterReach.Y, halos[i].CenterReach.Z) - eyes[step];
+                var share = pixels[((step * halos.Length) + i) * 4] / 255f;
+                if (halos[i].AxisSoft.Z == 0f || to.Length() < 60f || to.Y < 0.1f * to.Length())
+                {
+                    Assert.Equal(1f, share);
+                }
+                else if (IsOnRoof(halos[i]) && step * 3 <= 30)
+                {
+                    Assert.InRange(share, 0.04f, 0.06f);
+                }
+            }
+        }
+
+        static string Table(string name, IEnumerable<Vector4> rows)
+        {
+            var values = rows.Select(Row).ToArray();
+            return $"\nstatic const float4 {name}[{values.Length}] = {{ {string.Join(", ", values)} }};\n";
+        }
+    }
+
+    // Quatre nombres écrits dans un shader d'essai.
+    private static string Row(Vector4 row) =>
+        string.Create(CultureInfo.InvariantCulture, $"float4({row.X:F5}, {row.Y:F5}, {row.Z:F5}, {row.W:F5})");
+
+    // La grande enseigne à plat en haut d'un immeuble, que le début de la marche voit de loin et par la tranche.
+    private static bool IsOnRoof(VilleSignHalo halo) => halo.AxisSoft.Z != 0f && halo.CenterReach is { Y: > 30f, Z: > 100f and < 160f };
 }
