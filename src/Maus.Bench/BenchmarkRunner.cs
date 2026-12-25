@@ -364,7 +364,7 @@ internal sealed class BenchmarkRunner : IDisposable
         // Rien n'est mesuré à ce moment : la scène commence ensuite normalement.
         var context = new SceneContext(_device, _shaders, _post) { Light = _options.Light };
 
-        // Rien n'est mesuré ici : la mémoire de la scène précédente est rendue avant que celle-ci prenne la sienne.
+        // Rien n'est mesuré ici : la mémoire dont la scène précédente ne se sert plus resservira à celle-ci, au lieu de s'y ajouter.
         GC.Collect();
         if (!Interlude(scene.Title, scene.Subtitle, index, total, gpu: true, () => scene.Load(context)))
         {

@@ -173,7 +173,7 @@ public sealed partial class WorkshopViewModel
     /// <summary>La suite livrée a des scènes à regarder sans score : leur bouton se montre.</summary>
     public bool HasBenchmarkDemonstration { get; } = BenchmarkSuite.Current.Demonstrations.Any();
 
-    // En 1080p, la ville prend environ 1,9 Go de mémoire sur la carte (compté) : une carte de 2 Go ne suffit pas.
+    // En 1080p, la ville prend près de 2 Go de mémoire sur la carte (compté) : une carte de 2 Go ne suffit pas.
     public string BenchmarkDemonstrationText { get; } = T(
         "Démonstration, sans score : {0}. Puce graphique intégrée ou carte de moins de 3 Go : choisissez d'abord « 720p léger ». " +
         "Environ {1} minutes en plein écran ; rien n'est ajouté à l'historique.",
