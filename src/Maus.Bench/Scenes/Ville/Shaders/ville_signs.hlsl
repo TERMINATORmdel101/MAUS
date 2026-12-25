@@ -447,7 +447,17 @@ float4 HaloPS(HaloPixel input) : SV_Target
     float2 uv = input.Position.xy * InvResolution;
     float depth = SceneDepth.Load(int3(input.Position.xy, 0));
     float end = depth >= 1.0 ? 1e4 : distance(WorldFromDepth(uv, depth), CameraPos);
-    float glow = HaloGlow(HaloTable[input.Sign], CameraPos, ViewRayDirection(uv), end);
+    HaloInfo h = HaloTable[input.Sign];
+    float3 direction = ViewRayDirection(uv);
+    float glow = HaloGlow(h, CameraPos, direction, end);
+    if (depth >= 1.0)
+    {
+        // Haut dans le ciel, la lueur d'une enseigne lointaine, souvent cachée par un immeuble, flotterait seule comme une lune : il n'en
+        // reste qu'une part. Au bout de la rue, où les lueurs se mêlent, elle reste entière.
+        float far = smoothstep(60.0, 110.0, distance(h.CenterReach.xyz, CameraPos));
+        glow *= lerp(1.0, 0.2, far * smoothstep(0.1, 0.2, direction.y));
+    }
+
     if (glow <= 0.0)
     {
         discard;
