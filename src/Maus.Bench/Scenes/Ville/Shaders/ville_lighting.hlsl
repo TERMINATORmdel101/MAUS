@@ -73,11 +73,14 @@ float ContactShadow(float3 world, float3 n, float3 l, float run, float jitter, f
 static const float GlassGloss = 0.1;
 
 // À quel point une surface est une vitre mouillée de la rue (MatGlass) : dans une façade et face à la chaussée, noire, trempée et très
-// lisse. Un mur, une tôle, et le mobilier jusqu'à ses filets d'eau gardent tout leur éclat.
+// lisse. La poussière éclaircit une vitre et la ternit à la fois : aussi terne que sa couleur le dit, elle reste une vitre. Un mur, une
+// tôle, et le mobilier jusqu'à ses filets d'eau gardent tout leur éclat.
 float IsGlass(Surface s, float3 world)
 {
     float dark = smoothstep(0.06, 0.045, max(s.Albedo.r, max(s.Albedo.g, s.Albedo.b)));
-    float smooth = smoothstep(0.14, 0.11, s.Roughness) * (1.0 - s.Metallic);
+    float dust = saturate((s.Albedo.g - 0.012) / 0.03);
+    float dull = s.Roughness - lerp(0.05, 0.14, dust * dust);
+    float smooth = smoothstep(0.02, 0.0, dull - lerp(0.035, 0.01, dust)) * (1.0 - s.Metallic);
     float facade = smoothstep(0.4, 0.7, abs(s.Normal.x)) * step(OpeningFaceX, abs(world.x));
     return dark * smooth * smoothstep(0.5, 0.55, s.Wet) * facade;
 }

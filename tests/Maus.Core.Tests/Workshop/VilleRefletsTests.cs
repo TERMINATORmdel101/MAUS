@@ -132,6 +132,11 @@ public class VilleRefletsTests
                 case 8: return Seen(0.03, 0.07, wall, 0.8, 0.0, 6.0) == 0.0;
                 case 9: return Seen(0.02, 0.05, float3(0.0, 1.0, 0.0), 1.0, 0.0, 9.0) == 0.0;
                 case 10: return Seen(0.03, 0.07, float3(0.0, 0.0, 1.0), 0.8, 0.0, 12.0) == 0.0;
+                // Une vitre sous sa poussière la plus épaisse, puis sous une goutte : sinon l'éclat y reste, découpé au bord de la tache.
+                case 11: return Seen(float3(0.04, 0.042, 0.042), 0.14, wall, 0.75, 0.0, 8.1) > 0.99;
+                case 12: return Seen(float3(0.04, 0.042, 0.042), 0.042, wall, 0.55, 0.0, 8.1) > 0.99;
+                // Une moulure noire sous son film d'eau : aussi sombre qu'une vitre poussiéreuse, mais plus terne.
+                case 13: return Seen(0.042, 0.17, wall, 0.6, 0.0, 8.0) < 0.05;
                 default: return true;
             }
         }
