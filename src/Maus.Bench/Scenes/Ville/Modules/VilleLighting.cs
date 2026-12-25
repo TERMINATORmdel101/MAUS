@@ -39,9 +39,9 @@ internal sealed class VilleLighting : IVilleModule, IVilleCompute, IVilleShadowS
     private bool _ownAtlas;
     private Vector4 _without;
 
-    // Réglage d'essai, comme MAUS_VILLE_SANS : MAUS_VILLE_LUMIERES_SANS=douces,contact,cases,cones retire les ombres douces (lecture
-    // simple de l'atlas), les ombres de contact, les sources en plus par case (32 au lieu de 64), ou la lumière des lampes de la ruelle
-    // dans sa pluie, pour voir et chronométrer ce que chacune apporte.
+    // Réglage d'essai, comme MAUS_VILLE_SANS : MAUS_VILLE_LUMIERES_SANS=douces,contact,cones retire les ombres douces (lecture simple de
+    // l'atlas), les ombres de contact, ou la lumière des lampes de la ruelle dans sa pluie, pour voir et chronométrer ce que chacune
+    // apporte.
     private static readonly HashSet<string> Removed = new(
         (Environment.GetEnvironmentVariable("MAUS_VILLE_LUMIERES_SANS") ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
         StringComparer.OrdinalIgnoreCase);
@@ -60,7 +60,7 @@ internal sealed class VilleLighting : IVilleModule, IVilleCompute, IVilleShadowS
         // Ruelle, hors du mode léger : ses vues d'ombre sont prises avant les vitrines, qui gardent les petites cases restantes.
         var alley = light ? [] : VilleAlleyLighting.Create();
         var list = VilleLightList.Create(load.Layout, light, alley.Count(a => a.Eye is { Large: true }), alley.Count(a => a.Eye is { Large: false }));
-        var grid = VilleLightGrid.Create(list.Lights, light ? VilleLightGrid.LightPerCell : Removed.Contains("cases") ? 32 : VilleLightGrid.FullPerCell);
+        var grid = VilleLightGrid.Create(list.Lights, light ? VilleLightGrid.LightPerCell : VilleLightGrid.FullPerCell);
         _without = new Vector4(Removed.Contains("douces") ? 1f : 0f, Removed.Contains("contact") ? 1f : 0f, 0f, 0f);
         var lights = new List<VilleLightData>(list.Lights);
         var eyes = new List<VilleShadowEye>(list.ShadowEyes);
@@ -551,7 +551,7 @@ internal sealed class VilleLightGrid
     public const float Cell = 4f;
     public const int Columns = 18;
     public const int Rows = 152;
-    /// <summary>Sources par case : 64 en complet (la passe 5 les éclaire toutes, par pixel), 16 en mode léger ; l'image du sol en garde 32.</summary>
+    /// <summary>Sources par case : 64 en complet (la passe 5 les éclaire toutes, par pixel) ; 16 en mode léger, l'image du sol en garde 8.</summary>
     public const int FullPerCell = 64;
     public const int LightPerCell = 16;
 

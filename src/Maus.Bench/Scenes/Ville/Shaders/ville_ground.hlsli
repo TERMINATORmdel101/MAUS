@@ -37,11 +37,10 @@ float MatGroundRelief(int kind, float2 p, float pixel, float4 k)
 // Le sol.
 // ---------------------------------------------------------------------------------------------------------------
 
-// Surface d'une flaque sous la pluie. Dans la fenêtre du processeur et là où il fait vivre les ondes (RippleLive), les anneaux sont
-// ceux de ses impacts ; ailleurs dans une flaque vue (plus loin, ou eau plus mince que son seuil), des anneaux procéduraux. Ce que le
-// pixel ne peut plus montrer devient de la rugosité, qui monte aussi avec la distance : au loin, une flaque n'est jamais un miroir
-// parfait. depth : hauteur d'eau (m) ; grad : dérivées de p à l'écran (ddx, ddy), prises hors de toute branche.
-float3 MatWaterNormal(float2 p, float3 world, float time, float depth, float4 grad, out float roughness)
+// Surface d'une flaque sous la pluie, bercée par les ondes du processeur ; ses ronds sont posés plus tard (WaterRings). Ce que le pixel ne
+// peut plus en montrer devient de la rugosité, qui monte aussi avec la distance : au loin, une flaque n'est jamais un miroir parfait.
+// grad : dérivées de p à l'écran (ddx, ddy), prises hors de toute branche.
+float3 MatWaterNormal(float2 p, float3 world, float4 grad, out float roughness)
 {
 #ifdef MAUS_RAYS
     // Vue dans un reflet, l'eau n'a pas ses rides : elles y seraient plus fines que ce que le rayon peut montrer.
@@ -56,12 +55,11 @@ float3 MatWaterNormal(float2 p, float3 world, float time, float depth, float4 gr
     // plus de trait en travers de l'eau.
     float footprint = sqrt(length(grad.xy) * length(grad.zw));
     float readable = saturate(1.5 - footprint / 0.015);
-    float live = RippleWindowWeight(p) * RippleLive(depth);
-    float3 rings = RainRingSlope(p, time, footprint);
-    float2 slope = RippleSlopeAniso(p, grad.xy, grad.zw) * readable + rings.xy * (1.0 - live) * Weather.x;
-    // Ce que le pixel ne montre plus étale le reflet autant que les rides visibles le hachent : sans cela, l'eau redevenait un miroir calme
-    // d'un seul coup, à la distance où les rides s'effacent.
-    float hidden = lerp(1.0 - readable, rings.z, 1.0 - live);
+
+    // Les ronds que le pixel ne montre plus étalent le reflet : sans cela, l'eau redevenait un miroir calme d'un seul coup, à la distance où
+    // ses rides s'effacent.
+    float hidden = RainRingsHidden(footprint);
+    float2 slope = RippleSlopeAniso(p, grad.xy, grad.zw) * readable;
     float agitation = hidden + saturate(length(slope) * 2.0) * 0.3;
     roughness = 0.035 + Weather.x * (0.01 + 0.045 * saturate(agitation) + 0.05 * hidden) + saturate((distance - 8.0) / 60.0) * 0.04;
     return normalize(float3(-slope.x, 1.0, -slope.y));

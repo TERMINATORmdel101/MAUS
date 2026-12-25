@@ -9,7 +9,7 @@ namespace Maus.Core.Tests.Workshop;
 [Collection(WarpAlone.Name)]
 public class VilleRefletsTests
 {
-    /// <summary>Un cas par colonne de pixels : rouge si le cas échoue. Table des reflets et Fresnel de l'eau (PLAN.md, « Le sol mouillé »).</summary>
+    /// <summary>Un cas par colonne de pixels : rouge si le cas échoue. Table des reflets et Fresnel de l'eau (PLAN.md, « Les reflets »).</summary>
     private const string TableShader = """
 
         bool Near(float a, float b, float tolerance)

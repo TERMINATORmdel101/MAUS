@@ -1,7 +1,7 @@
 // Benchmark MAUS, ville : reflet du sol mouillé en mode léger (VilleMirrorReflections). Pour chaque pixel du sol : le rayon réfléchi par la normale
 // vue (rides comprises) jusqu'au point reflété, projeté dans l'image du sol ; puis, selon la rugosité, l'image nette (flaque calme) ou
 // une traînée de plus en plus longue (bitume mouillé, puis humide), avec le Fresnel exact de l'eau. Le mouvement du reflet s'ajoute à
-// celui du sol, à proportion de sa part dans la lumière du pixel (règles dans PLAN.md, « Le sol mouillé »).
+// celui du sol, à proportion de sa part dans la lumière du pixel (règles dans PLAN.md, « Les reflets »).
 #include "ville_reflections_common.hlsli"
 
 Texture2D<float4> GAlbedo : register(t0);
