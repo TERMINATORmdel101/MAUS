@@ -243,13 +243,6 @@ VilleMaterial KitMaterial(KitPixel p)
 #ifndef MAUS_RAYS
     MatRound = KitRadius(p.Extra, edge);
 #endif
-#ifdef MAUS_RAYS
-    // Un rayon ne trace pas la pièce derrière une fenêtre : il en voit la lumière moyenne. Color porte alors ses mesures (VilleBuildings).
-    if (material == MAT_GLASS && p.Color.a > 5.0)
-    {
-        p.Color.rgb = RoomAverage(RoomState(p.Seed, p.Extra.x, p.Extra.y));
-    }
-#endif
 
     // Trim, sans rien dans Trim.a : du plastique. Avec : du métal ; sa partie entière est la famille.
     bool dressed = material == MAT_TRIM && p.Trim.a > 0.0;

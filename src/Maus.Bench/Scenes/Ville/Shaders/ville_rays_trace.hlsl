@@ -27,7 +27,7 @@ float4 LitPS(FullscreenOut input) : SV_Target
     return float4(luminance > SourceCap ? 0.0.xxx : c, luminance);
 }
 
-// Un niveau flou de plus : moyenne de quatre lectures filtrées, pondérées à la première pour qu'un tube d'un pixel ne scintille pas.
+// Un niveau flou de plus : moyenne de quatre lectures filtrées.
 float4 LitDownPS(FullscreenOut input) : SV_Target
 {
     float2 t = Module0.zw;

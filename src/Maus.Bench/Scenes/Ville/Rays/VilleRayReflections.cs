@@ -76,7 +76,8 @@ internal sealed class VilleRayReflections : IDisposable
     private readonly ITexture _gatheredFar;
 
     // Au premier lancement, le pilote de la carte traduit chaque shader, jusqu'à une demi-seconde pour ceux qui éclairent : tous à la fois,
-    // chacun sur son fil. Le constructeur les attend, aucun ne reste à traduire pendant une image.
+    // chacun sur son fil. Direct3D 11 : le constructeur les attend. Direct3D 12 : ils se traduisent pendant le reste du chargement ;
+    // WaitIdle, à sa fin, les attend tous et signale un refus. Aucun ne reste à traduire pendant une image.
     private readonly List<Task<IPipeline>> _pipelines = [];
     private readonly Task<IPipeline> _copy;
     private readonly Task<IPipeline> _down;
@@ -105,64 +106,66 @@ internal sealed class VilleRayReflections : IDisposable
         var device = load.Device;
         var size = load.Targets.Size;
         Scene = scene;
-        _bank = VilleMaterialBank.Acquire(load);
-        var clock = Stopwatch.StartNew();
-        _labels = VilleKitLabels.Create(device, VilleProps.Labels, "Ville : rayons, textes du mobilier");
-        _glyphs = VilleSignFont.CreateTexture(device, "Ville : rayons, signes");
-        VilleKitStats.Report($"rayons : textes faits en {clock.ElapsedMilliseconds} ms");
-
-        _lit = Target(PixelFormat.Rgba16Float, "image éclairée", LitLevels);
-
-        // Seize petites images de même taille, une par place du tirage : arrondies au-dessus quand l'image n'est pas un multiple de quatre.
-        _raySize = new RenderSize((size.Width + 3) / 4 * 4, (size.Height + 3) / 4 * 4);
-        _hits = Stored(PixelFormat.Rgba32Float, "points touchés");
-        _lights = Stored(PixelFormat.Rgba16Float, "lumière");
-        _paths = Stored(PixelFormat.Rgba16Float, "trajets");
-        var pixels = (long)_raySize.Width * _raySize.Height;
-        _bounces = Storage(pixels, 4, "seconds rebonds");
-        _bounceRows = Storage(pixels, 16, "points des seconds rebonds");
-        _list = Storage(pixels, 16, "points à éclairer");
-        _counts = Storage(NoCounts.Length, 4, "comptes");
-        _shaded = Storage(pixels * 2, 4, "points éclairés");
-        _samples = Target(PixelFormat.Rgba32Float, "rayons complets, points");
-        _sampleLights = Target(PixelFormat.Rgba16Float, "rayons complets, lumière");
-        _gathered = Target(PixelFormat.Rgba16Float, "lumières réunies");
-        _gatheredFar = Target(PixelFormat.R16Float, "distances réunies");
-        LampMotion = Target(LampMotionFormat, "mouvement des feux reflétés");
-
-        PixelFormat[] light = [PixelFormat.Rgba16Float];
-        PixelFormat[] segment = [PixelFormat.Rgba32Float, PixelFormat.Rgba16Float, PixelFormat.Rgba16Float];
-        _copy = Pass("image éclairée", "ville_rays_trace.hlsl", "LitPS", BlendMode.Opaque, light);
-        _down = Pass("image éclairée, réduction", "ville_rays_trace.hlsl", "LitDownPS", BlendMode.Opaque, light);
-        _store = Pass("rayons en images", "ville_rays_trace.hlsl", "StorePS", BlendMode.Opaque, segment);
-        _sample = Pass("rayons complets", "ville_rays_trace.hlsl", "SamplePS", BlendMode.Opaque, [PixelFormat.Rgba32Float, PixelFormat.Rgba16Float]);
-        _trace = Compute("ville_rays_trace.hlsl", "TraceCS");
-        _plan = Compute("ville_rays_sort.hlsl", "PlanCS");
-        _bounce = Compute("ville_rays_bounce.hlsl", "BounceCS");
-        _start = Compute("ville_rays_sort.hlsl", "StartCS");
-        _sort = Compute("ville_rays_sort.hlsl", "ListCS");
-        _sortBounces = Compute("ville_rays_sort.hlsl", "ListBounceCS");
-        _ground = Compute("ville_rays_ground.hlsl", "TouchedCS");
-        _buildings = Compute("ville_rays_buildings.hlsl", "TouchedCS");
-        _props = Compute("ville_rays_props.hlsl", "TouchedCS");
-        _signs = Compute("ville_rays_signs.hlsl", "TouchedCS");
-        _debris = scene.HasDebris ? Compute("ville_rays_debris.hlsl", "TouchedCS") : null;
-        _alley = scene.Alley is not null ? Compute("ville_rays_alley.hlsl", "TouchedCS") : null;
-        _gather = Pass("réunion", "ville_rays_resolve.hlsl", "GatherPS", BlendMode.Additive, [PixelFormat.Rgba16Float, PixelFormat.R16Float]);
-        _compose = Pass("pose", "ville_rays_resolve.hlsl", "ComposePS", BlendMode.Additive, [PixelFormat.Rgba16Float, PixelFormat.Rg16Float]);
-        if (View is "camera" or "boites" or "touche")
-        {
-            _viewTarget = Target(PixelFormat.Rgba8Unorm, "vue d'essai");
-            _view = Pass("vue d'essai", "ville_rays_view.hlsl", View switch { "camera" => "CameraPS", "boites" => "VisitedPS", _ => "KindPS" }, BlendMode.Opaque, [PixelFormat.Rgba16Float, PixelFormat.Rgba8Unorm]);
-        }
-
         try
         {
+            _bank = VilleMaterialBank.Acquire(load);
+            var clock = Stopwatch.StartNew();
+            _labels = VilleKitLabels.Create(device, VilleProps.Labels, "Ville : rayons, textes du mobilier");
+            _glyphs = VilleSignFont.CreateTexture(device, "Ville : rayons, signes");
+            VilleKitStats.Report($"rayons : textes faits en {clock.ElapsedMilliseconds} ms");
+
+            _lit = Target(PixelFormat.Rgba16Float, "image éclairée", LitLevels);
+
+            // Seize petites images de même taille, une par place du tirage : arrondies au-dessus quand l'image n'est pas un multiple de quatre.
+            _raySize = new RenderSize((size.Width + 3) / 4 * 4, (size.Height + 3) / 4 * 4);
+            _hits = Stored(PixelFormat.Rgba32Float, "points touchés");
+            _lights = Stored(PixelFormat.Rgba16Float, "lumière");
+            _paths = Stored(PixelFormat.Rgba16Float, "trajets");
+            var pixels = (long)_raySize.Width * _raySize.Height;
+            _bounces = Storage(pixels, 4, "seconds rebonds");
+            _bounceRows = Storage(pixels, 16, "points des seconds rebonds");
+            _list = Storage(pixels, 16, "points à éclairer");
+            _counts = Storage(NoCounts.Length, 4, "comptes");
+            _shaded = Storage(pixels * 2, 4, "points éclairés");
+            _samples = Target(PixelFormat.Rgba32Float, "rayons complets, points");
+            _sampleLights = Target(PixelFormat.Rgba16Float, "rayons complets, lumière");
+            _gathered = Target(PixelFormat.Rgba16Float, "lumières réunies");
+            _gatheredFar = Target(PixelFormat.R16Float, "distances réunies");
+            LampMotion = Target(LampMotionFormat, "mouvement des feux reflétés");
+
+            PixelFormat[] light = [PixelFormat.Rgba16Float];
+            PixelFormat[] segment = [PixelFormat.Rgba32Float, PixelFormat.Rgba16Float, PixelFormat.Rgba16Float];
+            _copy = Pass("image éclairée", "ville_rays_trace.hlsl", "LitPS", BlendMode.Opaque, light);
+            _down = Pass("image éclairée, réduction", "ville_rays_trace.hlsl", "LitDownPS", BlendMode.Opaque, light);
+            _store = Pass("rayons en images", "ville_rays_trace.hlsl", "StorePS", BlendMode.Opaque, segment);
+            _sample = Pass(
+                "rayons complets", "ville_rays_trace.hlsl", "SamplePS", BlendMode.Opaque, [PixelFormat.Rgba32Float, PixelFormat.Rgba16Float]);
+            _trace = Compute("ville_rays_trace.hlsl", "TraceCS");
+            _plan = Compute("ville_rays_sort.hlsl", "PlanCS");
+            _bounce = Compute("ville_rays_bounce.hlsl", "BounceCS");
+            _start = Compute("ville_rays_sort.hlsl", "StartCS");
+            _sort = Compute("ville_rays_sort.hlsl", "ListCS");
+            _sortBounces = Compute("ville_rays_sort.hlsl", "ListBounceCS");
+            _ground = Compute("ville_rays_ground.hlsl", "TouchedCS");
+            _buildings = Compute("ville_rays_buildings.hlsl", "TouchedCS");
+            _props = Compute("ville_rays_props.hlsl", "TouchedCS");
+            _signs = Compute("ville_rays_signs.hlsl", "TouchedCS");
+            _debris = scene.HasDebris ? Compute("ville_rays_debris.hlsl", "TouchedCS") : null;
+            _alley = scene.Alley is not null ? Compute("ville_rays_alley.hlsl", "TouchedCS") : null;
+            _gather = Pass("réunion", "ville_rays_resolve.hlsl", "GatherPS", BlendMode.Additive, [PixelFormat.Rgba16Float, PixelFormat.R16Float]);
+            _compose = Pass("pose", "ville_rays_resolve.hlsl", "ComposePS", BlendMode.Additive, [PixelFormat.Rgba16Float, PixelFormat.Rg16Float]);
+            if (View is "camera" or "boites" or "touche")
+            {
+                _viewTarget = Target(PixelFormat.Rgba8Unorm, "vue d'essai");
+                var shown = View switch { "camera" => "CameraPS", "boites" => "VisitedPS", _ => "KindPS" };
+                _view = Pass("vue d'essai", "ville_rays_view.hlsl", shown, BlendMode.Opaque, [PixelFormat.Rgba16Float, PixelFormat.Rgba8Unorm]);
+            }
+
             Task.WhenAll(_pipelines.Concat<Task>(_computes)).GetAwaiter().GetResult();
         }
         catch
         {
-            // La carte a refusé un shader : personne d'autre ne connaît ce qui est déjà fait.
+            // Une création a échoué ou, en Direct3D 11, la carte a refusé un shader : personne d'autre ne connaît ce qui est déjà fait.
             Dispose();
             throw;
         }
@@ -520,7 +523,7 @@ internal sealed class VilleRayReflections : IDisposable
         _computes.FindAll(p => p.IsCompletedSuccessfully).ForEach(p => p.Result.Dispose());
         IDisposable?[] targets = [_labels, _glyphs, _lit, _hits, _lights, _paths, _bounces, _bounceRows, _list, _counts, _shaded, _samples, _sampleLights, _gathered, _gatheredFar, LampMotion, _viewTarget];
         Array.ForEach(targets, t => t?.Dispose());
-        _bank.Dispose();
+        _bank?.Dispose();
         Scene.Dispose();
     }
 }
