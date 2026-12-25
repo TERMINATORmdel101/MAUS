@@ -320,9 +320,11 @@ float3 ShopRadiance(KitPixel p, float2 size, float kind)
     {
         // Au-dessus des rayons : le bandeau de couleur du magasin, puis un mur jauni que les tubes n'éclairent pas partout pareil.
         float3 hue = 0.5 + 0.5 * cos(TAU * (h.z + float3(0.0, 0.33, 0.67)));
-        hue *= lerp(1.12, 0.78, abs(rise - 2.24) / 0.14) * (1.0 - 0.35 * step(0.49, abs(frac(across / 1.2) - 0.5)));
-        float band = DinerEdge(0.14 - abs(rise - 2.24), blur.x + blur.y * hit.z);
-        float stripe = DinerEdge(0.02 - abs(rise - 2.17), blur.x + blur.y * hit.z);
+        float soft = blur.x + blur.y * hit.z;
+        float joint = DinerEdge(1.2 * abs(frac(across / 1.2) - 0.5) - 0.588, soft) * saturate(0.024 / soft);
+        hue *= lerp(1.12, 0.78, abs(rise - 2.24) / 0.14) * (1.0 - 0.35 * joint);
+        float band = DinerEdge(0.14 - abs(rise - 2.24), soft);
+        float stripe = DinerEdge(0.02 - abs(rise - 2.17), soft);
         albedo = float3(0.4, 0.39, 0.35) * lerp(0.6, 1.0, ValueNoise(float3(across * 0.9, rise * 1.3, p.Seed)));
         albedo = lerp(albedo, lerp(Luminance(hue).xxx, hue, 0.5) * 0.42, band);
         albedo = lerp(albedo, 0.55.xxx, stripe);
@@ -352,7 +354,9 @@ float3 ShopRadiance(KitPixel p, float2 size, float kind)
         float2 slope = (sideWall ? dir.zy : dir.xy) / facing;
         float far = pixel * (eye + (inSlab ? ts : trace.x)) / eye;
         int style = inSlab ? middle : (layout == SHELF_MIXED && trace.y == 2.0 ? SHELF_FRIDGE : layout);
-        float3 shelf = ShelfAlbedo(float2(inSlab ? slab.x : across, up), slope, float2(far / facing, far), style, p.Seed + (inSlab ? 9.0 : trace.y + (dir.x > 0.0 ? 3.0 : 0.0)));
+        // Un tirage par meuble, le même d'où qu'on le regarde : la gondole, le fond, un mur de côté, l'autre.
+        float which = inSlab ? 9.0 : (sideWall ? (dir.x > 0.0 ? 3.0 : 0.0) : 5.0);
+        float3 shelf = ShelfAlbedo(float2(inSlab ? slab.x : across, up), slope, float2(far / facing, far), style, p.Seed + which);
         slabAlbedo = inSlab ? shelf : slabAlbedo;
         albedo = inSlab || !bright ? albedo : shelf;
         emit = inSlab || bright ? emit : tone * 0.5 * shelf;
