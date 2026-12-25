@@ -254,6 +254,8 @@ VilleMaterial NeonFace(KitPixel p, SignInfo s, float2 dx, float2 dy, float flick
     float rust = saturate((runs * 1.6 - 0.75) * 2.0) * s.Wear.z;
     float3 paint = s.Ground.rgb * lerp(1.0, 0.7, grime * s.Wear.y);
     VilleMaterial m = KitFlat(p, lerp(paint, float3(0.14, 0.06, 0.025), rust), lerp(0.5, 0.75, max(grime * s.Wear.y, rust)), 0.0, 0.15);
+    // Peinture mate : l'eau l'assombrit sans en faire un miroir, une lampe voisine n'y pose jamais un éclat sur les lettres.
+    m.Roughness = max(m.Roughness, 0.7);
     float meter = max(length(dx), length(dy));
     float on = flicker * s.Band.w;
     float3 light = 0.0;
