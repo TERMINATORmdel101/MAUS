@@ -99,6 +99,47 @@ public class VilleRefletsTests
         }
         """;
 
+    /// <summary>
+    /// Un cas par colonne : rouge s'il échoue. L'éclairage reconnaît une vitre à ce que l'image garde d'elle : ici la vraie matière, puis
+    /// ses bornes, puis ce qui lui ressemble et n'en est pas.
+    /// </summary>
+    private const string GlassShader = """
+
+        float Seen(float3 albedo, float roughness, float3 n, float wet, float metallic, float x)
+        {
+            GBufferOut o = PackSurface(albedo, roughness, n, wet, metallic, 0.0, 0.0);
+            return IsGlass(UnpackSurface(o.Albedo, o.Normal), float3(x, 4.0, 20.0));
+        }
+
+        bool Case(int i)
+        {
+            float3 wall = float3(-1.0, 0.0, 0.0);
+            VilleMaterial glass = MatGlass(float3(8.1, 4.0, 20.0), wall, 0.3, 0.0, 5.0);
+            switch (i)
+            {
+                case 0: return Seen(glass.Albedo, glass.Roughness, glass.Normal, glass.Wet, glass.Metallic, 8.1) > 0.99;
+                // Un peu de poussière, une goutte, une vitrine peinte au loin (PaintFacade), l'autre côté de la rue.
+                case 1: return Seen(0.036, 0.107, wall, 0.75, 0.0, 8.1) > 0.99;
+                case 2: return Seen(0.036, 0.04, normalize(float3(-1.0, 0.3, 0.3)), 0.55, 0.0, 8.1) > 0.99;
+                case 3: return Seen(0.014, 0.08, wall, 0.6, 0.0, 8.0) > 0.99;
+                case 4: return Seen(0.02, 0.07, -wall, 0.75, 0.0, -8.2) > 0.99;
+                // Un mur peint, une tôle noire mouillée, du métal nu ; un filet d'eau sur un poteau ; l'eau du sol ; un mur de la ruelle.
+                case 5: return Seen(0.1, 0.1, wall, 0.8, 0.0, 8.0) == 0.0;
+                case 6: return Seen(0.03, 0.142, wall, 0.6, 0.0, 8.0) == 0.0;
+                case 7: return Seen(0.03, 0.1, wall, 0.6, 1.0, 8.0) == 0.0;
+                case 8: return Seen(0.03, 0.07, wall, 0.8, 0.0, 6.0) == 0.0;
+                case 9: return Seen(0.02, 0.05, float3(0.0, 1.0, 0.0), 1.0, 0.0, 9.0) == 0.0;
+                case 10: return Seen(0.03, 0.07, float3(0.0, 0.0, 1.0), 0.8, 0.0, 12.0) == 0.0;
+                default: return true;
+            }
+        }
+
+        float4 CheckPS(FullscreenOut input) : SV_Target
+        {
+            return float4(Case((int)input.Position.x) ? 0.0 : 1.0, 0.0, 0.0, 1.0);
+        }
+        """;
+
     [Fact]
     public void The_streak_levels_grow_by_the_same_ratio_as_read_by_the_ground_shader()
     {
@@ -157,6 +198,18 @@ public class VilleRefletsTests
         Assert.InRange(peaks[0], 0.05f, 0.99f);
         Assert.InRange(peaks[1] / peaks[0], 0.1f, 0.33f);
         Assert.InRange(sums[1] / sums[0], 0.75f, 1.1f);
+    }
+
+    [WarpFact]
+    public void Only_a_pane_of_the_street_gives_up_the_gleam_that_the_rays_already_show()
+    {
+        const int Size = 16;
+        var source = ShaderLibrary.Resolve("ville_lighting.hlsl", 0) + ShaderLibrary.Resolve("ville_materials.hlsli", 0) + GlassShader;
+        var pixels = Warp.Draw(source, Size, Size);
+        for (var x = 0; x < Size; x++)
+        {
+            Assert.True(pixels[x * 4] == 0 && pixels[(x * 4) + 3] == 255, $"cas {x}");
+        }
     }
 
     [WarpTheory]

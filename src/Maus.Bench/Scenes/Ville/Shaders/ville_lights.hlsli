@@ -35,6 +35,9 @@ static const float2 LightCrossStreets = float2(168.0, 340.0);
 static const float LightCrossHalf = 8.0;
 static const float2 LightAlley = float2(119.1, 123.45);
 
+// Face des piles entre les vitrines et de chaque côté des portes, 3 cm devant l'alignement.
+static const float OpeningFaceX = 7.97;
+
 // Ambiance de la ville la nuit : ciel bas éclairé par la ville au-dessus (brun-mauve, comme le ciel), rebond du sol mouillé et des
 // néons en dessous. Assez pour qu'une façade loin des lampes garde sa matière, pas assez pour relever les noirs.
 static const float3 CityAbove = float3(0.013, 0.0135, 0.018);
