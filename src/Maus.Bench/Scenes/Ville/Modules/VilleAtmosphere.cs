@@ -105,6 +105,7 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
     private ITexture? _alleyGrid;
     private ITexture? _noise;
     private ITexture? _marchImage;
+    private ITexture? _steamImage;
     private ITexture[] _history = [];
     private RenderSize _marchSize;
     private int _lampCount;
@@ -147,6 +148,7 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
             _marchSize = march;
             _alleyGrid = CreateGrid(load.Device, GridCells(load.Layout, alleyOnly: true), "Ville : lumière de la ruelle dans l'air");
             _marchImage = load.Device.CreateTexture(TextureDesc.Target(march.Width, march.Height, PixelFormat.Rgba16Float, "Ville : lumière volumique, marche"));
+            _steamImage = load.Device.CreateTexture(TextureDesc.Target(march.Width, march.Height, PixelFormat.Rgba16Float, "Ville : lumière volumique, mouvement de la vapeur"));
             _history =
             [
                 load.Device.CreateTexture(TextureDesc.Target(march.Width, march.Height, PixelFormat.Rgba16Float, "Ville : lumière volumique, historique A")),
@@ -160,7 +162,8 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
             _plumeKeys = PlumeKeys(_plumeSources, load.Layout);
             Fill(_plumeSources, 0f, _plumes, _plumeKeys);
             _plumeBuffer = load.Device.CreateBuffer(new BufferDesc(_plumes.Length * (long)AirPlume.Size, BufferUsage.Structured, AirPlume.Size, "Ville : vapeur"), MemoryMarshal.AsBytes(_plumes.AsSpan()));
-            _march = load.Device.CreatePipeline(load.Resolve("Ville : lumière volumique, marche", load.Shader("ville_atmosphere.hlsl", "MarchPS", "ps_5_0"), BlendMode.Opaque));
+            _march = load.Device.CreatePipeline(load.Resolve("Ville : lumière volumique, marche", load.Shader("ville_atmosphere.hlsl", "MarchPS", "ps_5_0"), BlendMode.Opaque)
+                with { RenderTargets = [PixelFormat.Rgba16Float, PixelFormat.Rgba16Float] });
             _settle = load.Device.CreatePipeline(load.Resolve("Ville : lumière volumique, historique", load.Shader("ville_atmosphere.hlsl", "SettlePS", "ps_5_0"), BlendMode.Opaque));
             _compose = load.Device.CreatePipeline(load.Resolve("Ville : lumière volumique, pose", load.Shader("ville_atmosphere.hlsl", "ComposePS", "ps_5_0"), BlendMode.Premultiplied));
         }
@@ -185,7 +188,8 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
 
         // Historique : repris si le temps avance d'une image ; après un saut (plan de capture) ou au départ, la marche seule.
         var time = frame.Constants.Time;
-        var keep = _historyValid && time > _historyTime && time - _historyTime < 0.25f ? HistoryKeep : 0f;
+        var past = _historyValid && time > _historyTime && time - _historyTime < 0.25f ? time - _historyTime : 0f;
+        var keep = past > 0f ? HistoryKeep : 0f;
         _historyValid = true;
         _historyTime = time;
         var previous = _history[_current];
@@ -195,11 +199,11 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
         var march = _marchSize;
         SetConstants(frame, new Vector4(_streetLamps, VolumeScale, keep, PanelScale), new Vector4(march.Width, march.Height, RainScatter, RainPanelScale));
 
-        // 1. Marche dans l'air, vers son image à elle ; en deux bandes (délai de Windows sur une carte lente). Les panaches de l'instant :
-        // vent et boîtes d'après le temps seul.
-        Fill(_plumeSources, time, _plumes, _plumeKeys);
+        // 1. Marche dans l'air, vers son image à elle et celle du mouvement de la vapeur ; en deux bandes (délai de Windows sur une carte
+        // lente). Les panaches de l'instant : vent et boîtes d'après le temps seul.
+        Fill(_plumeSources, time, _plumes, _plumeKeys, past);
         cmd.UpdateBuffer<AirPlume>(_plumeBuffer!, _plumes);
-        cmd.SetRenderTarget(_marchImage!);
+        cmd.SetRenderTargets([_marchImage!, _steamImage!], null);
         cmd.SetPipeline(_march!);
         cmd.SetBuffer(0, _lamps);
         cmd.SetTexture(1, _alleyGrid);
@@ -215,9 +219,11 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
         cmd.SetPipeline(_settle!);
         cmd.SetTexture(3, _marchImage);
         cmd.SetTexture(4, previous);
+        cmd.SetTexture(6, _steamImage);
         cmd.Draw(3);
         cmd.SetTexture(3, null);
         cmd.SetTexture(4, null);
+        cmd.SetTexture(6, null);
 
         // 3. Remontée en pleine résolution, d'après la profondeur, avec ciel et grain, dans l'image HDR (cible attendue de la passe).
         cmd.SetRenderTarget(frame.Post.HdrColor);
@@ -269,6 +275,7 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
         _alleyGrid?.Dispose();
         _noise?.Dispose();
         _marchImage?.Dispose();
+        _steamImage?.Dispose();
         foreach (var texture in _history)
         {
             texture.Dispose();
@@ -407,9 +414,10 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
     /// <summary>
     /// Panaches de l'instant : le vent de <see cref="VilleWeather"/> et la boîte où chacun peut être, d'après le temps seul (mêmes formules
     /// que PlumeCenter : jet amorti, vent abrité près de la bouche, lacet, rayon). Une place sans panache reçoit une boîte vide.
-    /// <paramref name="keys"/> : <see cref="PlumeKeys"/>, ou rien (lumière de partout).
+    /// <paramref name="keys"/> : <see cref="PlumeKeys"/>, ou rien (lumière de partout). <paramref name="past"/> : durée écoulée depuis
+    /// l'image précédente, pour le mouvement de la vapeur.
     /// </summary>
-    internal static void Fill(ReadOnlySpan<AirPlumeSource> sources, float time, Span<AirPlume> output, ReadOnlySpan<Vector4> keys = default)
+    internal static void Fill(ReadOnlySpan<AirPlumeSource> sources, float time, Span<AirPlume> output, ReadOnlySpan<Vector4> keys = default, float past = 0f)
     {
         var weather = VilleWeather.At(time);
         var wind = new Vector2(weather.Z, weather.W);
@@ -446,7 +454,7 @@ internal sealed class VilleAtmosphere : IVilleModule, IVilleResolve, IVilleMirro
                 new Vector4(s.Density, s.Rise, s.FadeHeight, s.Seed),
                 new Vector4(s.Widening, s.Shelter, s.Life, s.Puffs),
                 new Vector4(wind.X, wind.Y, s.Condensing, s.Leaks ? 1f : 0f),
-                new Vector4(low, 0f),
+                new Vector4(low, past),
                 new Vector4(high, 0f),
                 i < keys.Length ? keys[i] : default);
         }
