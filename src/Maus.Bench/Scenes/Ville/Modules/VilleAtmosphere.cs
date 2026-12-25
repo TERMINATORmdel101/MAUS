@@ -14,6 +14,7 @@ namespace Maus.Bench.Scenes.Ville;
 /// la décroissance de chaque source est intégrée exactement sur chaque pas, sans pic de bruit près d'elle. Brume et pluie la diffusent,
 /// chacune avec sa loi : la brume vers l'avant (halos), la pluie aussi de côté (cônes sous les lampadaires). Un filtrage temporel
 /// (historique reprojeté, borné par le voisinage) la stabilise, puis une remontée en pleine résolution qui respecte les bords la pose.
+/// L'historique suit le fond, sauf là où de la vapeur passe devant : la marche écrit son mouvement à part, et il la suit.
 /// Les lumières de la ruelle sont en fin du tampon, mais ni la brume ni la pluie ne les y lisent (PLAN.md) : la ruelle garde ses lampes
 /// de mur calculées une à une et une grille de lumière à elle. Seule la vapeur les lit dans le tampon.
 /// Image dans le sol et mode léger : l'ancienne brume, lampes une à une et grille fixe de toutes les lumières, faite au chargement.

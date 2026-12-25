@@ -581,6 +581,9 @@ static const float SteamStep = 0.14;
 static const float SteamReads = 16.0;
 static const uint SteamProbes = 10;
 
+// Valeur du bruit, au-dessus du seuil de la matière, où commencent les feuillets de la vapeur vue de près.
+static const float SteamFoldFrom = 0.22;
+
 // Part du regard arrêtée par la vapeur à partir de laquelle l'historique de l'air suit son mouvement.
 static const float SteamFollow = 0.04;
 
@@ -654,34 +657,40 @@ float2 PlumeSteam(Plume plume, float3 p, float close)
     float ring = (length(at) - 0.92 * (1.0 - open)) / lerp(0.2, 0.75, open);
     float inside = exp(-0.5 * ring * ring);
 
-    // Trois octaves, qui ne montent pas à la même vitesse : la vapeur bouillonne. Les fines comptent plus de près.
-    float3 q = float3(at.x * 2.2 + seed * 31.0, born * 2.8 + seed * 7.0, at.y * 2.2);
-    float wide = TileNoise(q);
-    float n = wide * (0.53 - 0.11 * close) + TileNoise(q * float3(2.3, 2.1, 2.3) + float3(5.3, 1.7 + age * 0.5, seed * 19.0)) * (0.31 + 0.02 * close)
-            + TileNoise(q * float3(5.1, 4.7, 5.1) + float3(1.9, 6.2 - age * 0.9, 3.7)) * (0.16 + 0.09 * close);
-
+    // Il y a de la matière là où le bruit dépasse ce seuil.
     float high = saturate(h / 3.0);
     float bare = lerp(0.61, 0.32, inside) + 0.07 * (1.0 - open) + 0.1 * smoothstep(0.45, 1.0, worn) - 0.09 * high + 0.08 * close;
-    float body;
 
-    // Dans la vapeur d'une plaque, le regard traverse tant de volutes qu'elles se moyennent en un voile égal. De près, une octave plus large y
-    // ouvre donc des trous qui laissent voir la rue (décalage choisi pour les instants où la caméra y passe, t = 35,5 à 37,5), et la matière se
-    // range en feuillets, à des valeurs régulières du bruit : là où un feuillet se plie, le regard le suit, et la volute se dessine.
+    // Dans la vapeur d'une plaque, le regard traverse tant de volutes qu'elles se moyennent en un voile égal. De près, une octave bien plus
+    // large y ouvre donc de grands trous qui laissent voir la rue. Son décalage est choisi pour les instants où la caméra y passe (t = 35,5
+    // à 37,5).
+    float3 q = float3(at.x * 2.2 + seed * 31.0, born * 2.8 + seed * 7.0, at.y * 2.2);
     float inmost = close * plume.Wind.w;
+    float n = -bare;
     [branch]
     if (inmost > 0.0)
     {
         n += 1.6 * inmost * (TileNoise(q * 0.45 + float3(1.4, 20.6, 18.6)) - 0.5);
-        float over = n - bare - 0.22 * inmost;
-        float fold = sin(over * (PI / 0.22));
-        fold *= fold;
-        body = lerp(smoothstep(0.0, 0.26 + 0.14 * high, n - bare), smoothstep(0.0, 0.12, over) * (0.1 + 2.6 * fold * fold), inmost);
-    }
-    else
-    {
-        body = smoothstep(bare, bare + 0.38 + 0.14 * high - 0.12 * close, n);
     }
 
+    // Trois octaves, qui ne montent pas à la même vitesse : la vapeur bouillonne. Les fines comptent plus de près ; inutile de les lire là
+    // où, même au plus fort, elles ne passeraient pas le seuil.
+    float wide = TileNoise(q);
+    n += wide * (0.53 - 0.11 * close);
+    if (n + 0.47 + 0.11 * close <= (inmost < 1.0 ? 0.0 : SteamFoldFrom))
+    {
+        return float2(0.0, 1.0);
+    }
+
+    n += TileNoise(q * float3(2.3, 2.1, 2.3) + float3(5.3, 1.7 + age * 0.5, seed * 19.0)) * (0.31 + 0.02 * close)
+       + TileNoise(q * float3(5.1, 4.7, 5.1) + float3(1.9, 6.2 - age * 0.9, 3.7)) * (0.16 + 0.09 * close);
+
+    // De près, la matière se range aussi en feuillets, à des valeurs régulières du bruit : là où un feuillet se plie, le regard le suit, et
+    // la volute se dessine.
+    float over = n - SteamFoldFrom * inmost;
+    float fold = sin(over * (PI / 0.22));
+    fold *= fold;
+    float body = lerp(smoothstep(0.0, 0.38 + 0.14 * high - 0.12 * close, n), smoothstep(0.0, 0.12, over) * (0.1 + 2.6 * fold * fold), inmost);
     body *= 1.0 - smoothstep(1.6, 2.25, r2);
     if (body <= 0.0)
     {
@@ -869,6 +878,7 @@ void SteamBlock(uint index, float3 origin, float3 direction, float a, float b, f
         return;
     }
 
+    a = min(max(a, SteamClear.x), b);
     float reads = clamp((b - a) / SteamStep, 4.0, SteamReads);
     float dt = (b - a) / reads;
     float j = 0.0;
@@ -882,7 +892,7 @@ void SteamBlock(uint index, float3 origin, float3 direction, float a, float b, f
         float middle = 0.0;
         float limit = lot < lots ? ceil(reads * lot / lots) : reads;
         [loop]
-        while (j < limit)
+        while (j < limit && through > 0.01)
         {
             float part = min(reads - j, 1.0);
             float t = a + dt * (j + part * frac(jitter + j * 0.618034));

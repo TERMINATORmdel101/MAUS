@@ -84,6 +84,23 @@ public partial class VilleAirTests
         }
         """;
 
+    // Vapeur d'une plaque, sur une tranche de quatre mètres : vue de loin (rouge), et dès que la caméra commence à en être proche (vert).
+    private const string NearShader = """
+        float4 CheckPS(FullscreenOut input) : SV_Target
+        {
+            uint cover = 0;
+            [loop]
+            while (Plumes[cover].Wind.w < 0.5)
+            {
+                cover++;
+            }
+
+            Plume plume = Plumes[cover];
+            float3 p = plume.Source.xyz + float3((input.UV.x - 0.5) * 4.0, input.UV.y * 4.0, 0.0);
+            return float4(PlumeSteam(plume, p, 0.0).x, PlumeSteam(plume, p, 0.01).x, 0.0, 1.0);
+        }
+        """;
+
     // Une lampe de 5 m derrière l'œil à 60 m devant lui (de gauche à droite), à 10 m du rayon au plus (de haut en bas), et une surface à 45 m :
     // écart avec la somme exacte de sa lumière, à trois points (rouge) et à six (vert).
     private const string LampShader = """
@@ -177,6 +194,17 @@ public partial class VilleAirTests
             Assert.True(mean is > 0.5f and < 0.9f, said);
             Assert.True(contrast > 0.165f && holes > 0.3f && hidden < 0.2f, said);
         }
+    }
+
+    [WarpFact]
+    public void The_steam_does_not_thicken_at_once_when_the_camera_gets_near()
+    {
+        // La vapeur vue de près a d'autres volutes que de loin : le passage de l'une à l'autre ne doit pas se voir comme une coquille.
+        var seen = DrawSteam(NearShader, 30f, 96, 96);
+        var far = seen.Average(v => v.X);
+        var near = seen.Average(v => v.Y);
+        Assert.True(far > 0.02f, $"presque pas de vapeur : {far:F3}");
+        Assert.True(MathF.Abs((near / far) - 1f) < 0.05f, $"{near / far:P0} de la vapeur vue de loin");
     }
 
     [WarpFact]
@@ -380,7 +408,10 @@ public partial class VilleAirTests
 
     // Part de la rue qui reste visible à travers la vapeur (x), par pixel, vue de la caméra de la scène ; et mouvement de cette vapeur depuis
     // l'image d'avant (y et z, comme SteamShader), prise past secondes plus tôt.
-    private static Vector3[] StreetThroughSteam(float time, int width, int height, float past = 0f)
+    private static Vector3[] StreetThroughSteam(float time, int width, int height, float past = 0f) => DrawSteam(SteamShader, time, width, height, past);
+
+    // Rouge, vert et bleu d'un shader d'essai qui lit les panaches de la scène, vus de sa caméra.
+    private static Vector3[] DrawSteam(string shader, float time, int width, int height, float past = 0f)
     {
         var pose = VilleCamera.At(time);
         var view = pose.ViewMatrix();
@@ -404,7 +435,7 @@ public partial class VilleAirTests
         var sources = VilleAtmosphere.PlumeSources();
         var plumes = new VilleAtmosphere.AirPlume[sources.Length];
         VilleAtmosphere.Fill(sources, time, plumes, past: past);
-        var source = ShaderLibrary.Resolve("ville_atmosphere.hlsl", 0) + SteamShader;
+        var source = ShaderLibrary.Resolve("ville_atmosphere.hlsl", 0) + shader;
         byte[] pixels = [];
         Warp.Run(() =>
         {
