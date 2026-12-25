@@ -678,16 +678,17 @@ float2 PlumeSteam(Plume plume, float3 p, float close)
     if (inmost < 1.0)
     {
         // Trois octaves, qui ne montent pas à la même vitesse : la vapeur bouillonne. Les fines comptent plus de près ; inutile de les lire
-        // là où, même au plus fort, elles ne passeraient pas le seuil.
+        // là où, même au plus fort, elles ne passeraient pas le seuil. Celle d'une plaque, grande et vue en pleine rue, a des bords plus fondus.
+        float2 edge = float2(-0.1 * plume.Wind.w, 0.38 + 0.14 * high - 0.12 * sharp + 0.14 * plume.Wind.w);
         float3 q = float3(at.x * 2.2 + seed * 31.0, born * 2.8 + seed * 7.0, at.y * 2.2);
         float wide = TileNoise(q);
         float n = wide * (0.53 - 0.11 * sharp) - bare;
         [branch]
-        if (n + 0.47 + 0.11 * sharp > 0.0)
+        if (n + 0.47 + 0.11 * sharp > edge.x)
         {
             n += TileNoise(q * float3(2.3, 2.1, 2.3) + float3(5.3, 1.7 + age * 0.5, seed * 19.0)) * (0.31 + 0.02 * sharp)
                + TileNoise(q * float3(5.1, 4.7, 5.1) + float3(1.9, 6.2 - age * 0.9, 3.7)) * (0.16 + 0.09 * sharp);
-            body = smoothstep(0.0, 0.38 + 0.14 * high - 0.12 * sharp, n) * (1.0 - inmost);
+            body = smoothstep(edge.x, edge.y, n) * (1.0 - inmost);
 
             // Relief : la même volute, lue un peu plus loin vers la lumière. Plus mince de ce côté : c'est un bord, il est clair ; plus
             // épaisse : un creux, il est à l'ombre.
