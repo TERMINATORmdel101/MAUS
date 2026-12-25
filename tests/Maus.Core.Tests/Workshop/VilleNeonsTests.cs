@@ -95,7 +95,7 @@ public class VilleNeonsTests(ITestOutputHelper output)
     [InlineData(true)]
     public void The_light_of_a_chosen_sign_has_the_colour_of_its_face(bool light)
     {
-        // Un caisson éclaire la rue de la couleur de son emplacement, pas de celle de son film : les deux se choisissent ensemble.
+        // Un néon éclaire de la teinte de ses tubes, un caisson de celle de sa face : l'emplacement ne donne que la force.
         var layout = VilleLayout.Create(light);
         var designs = VilleSignDesign.For(layout);
         var lit = VilleLightList.LitSigns(layout).Where(sign => sign.Sign.Choice is not null).ToArray();
@@ -107,6 +107,32 @@ public class VilleNeonsTests(ITestOutputHelper output)
             var same = Vector3.Dot(Vector3.Normalize(color), Vector3.Normalize(face));
             Assert.True(same > 0.95f, $"{design.Main.Text} : face {face}, lumière {color}");
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Every_sign_lights_the_street_with_the_colour_seen_on_it(bool light)
+    {
+        // Un caisson crème posé sur un emplacement vert éclairait son mur en vert.
+        var layout = VilleLayout.Create(light);
+        var designs = VilleSignDesign.For(layout).Where(design => design.Lit).ToArray();
+        var lit = VilleLightList.LitSigns(layout).ToArray();
+        Assert.Equal(designs.Length, lit.Length);
+        var other = 0;
+        foreach (var (design, (sign, color, _)) in designs.Zip(lit))
+        {
+            var face = design.Kind == VilleSignKind.Neon ? design.Ink : design.Ground;
+            Assert.True(Alike(color, face) > 0.95f, $"{design.Main.Text}, z = {sign.Center.Z:F1} : face {face}, lumière {color}");
+            Assert.Equal(Top(sign.Color), Top(color), 3);
+            other += Alike(sign.Color, face) < 0.95f ? 1 : 0;
+        }
+
+        Assert.True(other > 2, "aucune face d'une autre couleur que son emplacement : cet essai ne prouve plus rien");
+
+        static float Alike(Vector3 a, Vector3 b) => Vector3.Dot(Vector3.Normalize(a), Vector3.Normalize(b));
+
+        static float Top(Vector3 color) => MathF.Max(color.X, MathF.Max(color.Y, color.Z));
     }
 
     [Fact]

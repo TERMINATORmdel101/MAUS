@@ -382,9 +382,9 @@ internal static class VilleLightList
                 new Vector4(VilleLightKind.Opening, -1f, 0.15f, 0f)));
         }
 
-        // Enseignes : un caisson ou des tubes, à l'échelle de PLAN.md. Le blanc chaud est un caisson (luminance 1 à 2,4), la couleur un néon
-        // (tubes de 6 à 14 sur environ un sixième de la face) : même ordre d'intensité. Elles clignotent avec leur panneau, et suivent
-        // le dessin du module des enseignes : éteinte, aucune lumière ; lettres mortes, moins ; néon, la teinte de ses tubes.
+        // Enseignes : un caisson (luminance 1 à 2,4) ou des tubes (6 à 14 sur environ un sixième de la face), à l'échelle de PLAN.md : même
+        // ordre d'intensité. Elles clignotent avec leur panneau, et suivent le dessin du module des enseignes : éteinte, aucune lumière ;
+        // lettres mortes, moins ; la teinte de leurs tubes ou de leur face.
         // La source est 0,3 m sous l'enseigne, tournée vers le trottoir : elle n'éclaire pas sa propre face. Plus forte que la face seule
         // (luminance 8 et 7, contre 2,4 au plus pour une face) : le caisson rayonne aussi par ses côtés et ses tubes nus, et une enseigne doit teinter
         // nettement le trottoir mouillé, le distributeur et le mur sous elle (un caisson de 3 m² vaut environ la moitié d'un lampadaire).
@@ -505,7 +505,8 @@ internal static class VilleLightList
 
     /// <summary>
     /// Enseignes qui éclairent, avec la couleur de leur lumière et sa part (<see cref="VilleSignDesign.LightScale"/>) : une enseigne
-    /// éteinte n'y est pas ; un néon prend la teinte de ses tubes. Une seule règle pour les lumières de la rue, la brume et la pluie.
+    /// éteinte n'y est pas ; un néon prend la teinte de ses tubes, un caisson celle de sa face, le film et environ un dixième de lettres.
+    /// Une seule règle pour les lumières de la rue, la brume et la pluie.
     /// </summary>
     internal static IEnumerable<(VilleSignSlot Sign, Vector3 Color, float Scale)> LitSigns(VilleLayout layout)
     {
@@ -516,16 +517,17 @@ internal static class VilleLightList
             if (design.LightScale > 0f)
             {
                 var sign = layout.Signs[i];
-                yield return (sign, design.Kind == VilleSignKind.Neon ? Retint(design.Ink, sign.Color) : sign.Color, design.LightScale);
+                var face = design.Kind == VilleSignKind.Neon ? design.Ink : Vector3.Lerp(design.Ground, design.Ink, 0.1f);
+                yield return (sign, Retint(face, sign.Color), design.LightScale);
             }
         }
     }
 
-    /// <summary>Teinte des tubes ramenée à la force de la couleur de l'emplacement (même plus forte composante).</summary>
-    private static Vector3 Retint(Vector3 ink, Vector3 slot)
+    /// <summary>Teinte de l'enseigne ramenée à la force de la couleur de l'emplacement (même plus forte composante).</summary>
+    private static Vector3 Retint(Vector3 tint, Vector3 slot)
     {
-        var top = MathF.Max(ink.X, MathF.Max(ink.Y, ink.Z));
-        return top <= 1e-4f ? slot : ink * (MathF.Max(slot.X, MathF.Max(slot.Y, slot.Z)) / top);
+        var top = MathF.Max(tint.X, MathF.Max(tint.Y, tint.Z));
+        return top <= 1e-4f ? slot : tint * (MathF.Max(slot.X, MathF.Max(slot.Y, slot.Z)) / top);
     }
 
     /// <summary>Âge de la lampe du mât donné : à peine plus ou moins forte d'un mât à l'autre. Lu aussi par la brume.</summary>
