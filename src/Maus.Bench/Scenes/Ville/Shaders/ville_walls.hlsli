@@ -1240,9 +1240,10 @@ VilleMaterial MatWall(int family, float3 world, float3 n, float seed, WallRecipe
     if (abs(n.y) < 0.6)
     {
         // Le grain d'un béton ou d'une brique perce le film d'eau : il traîne les lumières. Des carreaux de quelques pixels de côté, chacun un
-        // peu de travers, feraient d'un reflet un damier : de loin, il s'étale sur tous.
+        // peu de travers, feraient d'un reflet un damier : de loin, il s'étale sur tous. Les joints et les creux restent mats. Le reste sèche par
+        // larges places, à peine : une tache fine, tranchée, reviendrait sur le mur comme une rangée de flammes.
         float across = min(WallTiles[w.Skin].x, WallTiles[w.Skin].y) / max(pixel, 1e-5);
-        float dry = family == WALL_TILE || lite ? 0.0 : 0.16 * smoothstep(0.42, 0.7, fine) + 0.25 * c.Hollow;
+        float dry = family == WALL_TILE || lite ? 0.0 : 0.1 * smoothstep(0.35, 0.75, fine * 0.4 + large * 0.6) + 0.25 * c.Hollow;
         m.Roughness = max(m.Roughness, family == WALL_TILE ? 0.25 * smoothstep(14.0, 5.0, across) : (family == WALL_CONCRETE ? 0.34 : 0.3) + dry);
         // L'eau comble le grain d'un mur qui la boit : trempé, il garde ses briques et ses creux, pas les mille éclats d'un papier froissé.
         m.Normal = normalize(lerp(m.Normal, f.N, 0.25 * saturate(m.Wet * 2.0) * smoothstep(0.5, 0.8, c.Porous)));
