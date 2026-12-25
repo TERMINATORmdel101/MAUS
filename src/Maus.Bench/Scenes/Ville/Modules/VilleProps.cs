@@ -398,12 +398,15 @@ internal sealed class VilleProps : IVilleModule, IVilleOpaque, IVilleMirrored, I
         private void Signs()
         {
             var red = new Vector4(0.42f, 0.03f, 0.03f, 0f);
+            var path = VilleRayGeometry.CameraPath();
             foreach (var side in new[] { -1f, 1f })
             {
                 var previous = -1;
                 for (var z = VilleLayout.StreetStart + 20f + (side * 9f); z < VilleLayout.StreetEnd; z += 30f + (30f * _random.NextSingle()))
                 {
-                    if (InCrossing(z, 4f) || layout.Lamps.Any(l => MathF.Abs(l.Foot.Z - z) < 1.5f && MathF.Sign(l.Foot.X) == side))
+                    // Ni dans un carrefour, ni contre un lampadaire, ni à moins d'un demi-mètre de la caméra : le poteau boucherait l'image.
+                    if (InCrossing(z, 4f) || layout.Lamps.Any(l => MathF.Abs(l.Foot.Z - z) < 1.5f && MathF.Sign(l.Foot.X) == side)
+                        || path.Any(e => Vector2.Distance(new Vector2(e.X, e.Z), new Vector2(side * (VilleLayout.RoadHalfWidth + 0.45f), z)) < 0.5f))
                     {
                         continue;
                     }

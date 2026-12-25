@@ -832,8 +832,9 @@ float WallHash01(uint seed, uint a, uint b, uint salt)
 }
 
 // Sous un climatiseur, le mur porte ce qu'il a perdu en vingt ans : la rouille de ses deux équerres, l'algue que son eau nourrit. Mêmes places
-// et même tirage que VilleBuildings.Facade : dans la fenêtre pour la brique et l'enduit, au mur ailleurs, sous la baie ou à côté.
-float2 WallUnitTrails(MatOpenings g, int family, float a, float y, float seed, float pixel)
+// et même tirage que VilleBuildings.Outgrowths : dans la fenêtre pour la brique et l'enduit, au mur ailleurs, sous la baie ou à côté. Le mur ne
+// connaît que sa matière : un immeuble moderne en brique ou en enduit fait exception. top : haut du mur (m).
+float2 WallUnitTrails(MatOpenings g, int family, float a, float y, float seed, float top, float pixel)
 {
     float u = (a - g.Origin) * g.Direction;
     bool outside = family == WALL_CONCRETE || family == WALL_TILE;
@@ -847,8 +848,10 @@ float2 WallUnitTrails(MatOpenings g, int family, float a, float y, float seed, f
         bool beside = i >= 2;
         float j = beside ? floor(u / g.Pitch - 0.5) : floor(u / g.Pitch);
         float k = floor((y - g.Ground) / g.FloorHeight) + (i & 1);
+        // Mêmes refus aussi : ni dans une baie étroite, ni sous un appui trop bas, ni au-dessus du dernier étage.
+        bool fits = (outside ? beside || g.Sill > 0.95 : g.Width >= 0.85) && g.Ground + k * g.FloorHeight + g.Sill + g.Height < top - 0.6;
         [branch]
-        if (k >= 0.0 && j >= 0.0 && j < g.Bays && (wide || !beside) && WallHash01((uint)seed, (uint)k, (uint)j, 11u) <= odds)
+        if (k >= 0.0 && j >= 0.0 && j < g.Bays && (wide || !beside) && fits && WallHash01((uint)seed, (uint)k, (uint)j, 11u) <= odds)
         {
             bool aside = wide && WallHash01((uint)seed, (uint)k, (uint)j, 12u) < 0.5;
             float x = u - (j + (beside ? 1.0 : 0.5)) * g.Pitch;
@@ -1142,7 +1145,7 @@ VilleMaterial MatWall(int family, float3 world, float3 n, float seed, WallRecipe
         [branch]
         if (pixel < 0.02 && s.Edge < 49.0 && world.y > s.Ground - 3.0)
         {
-            float2 trail = WallUnitTrails(s.Openings, family, f.P.x, world.y, seed, pixel);
+            float2 trail = WallUnitTrails(s.Openings, family, f.P.x, world.y, seed, s.Top, pixel);
             [branch]
             if (trail.x + trail.y > 0.0)
             {
@@ -1170,36 +1173,6 @@ VilleMaterial MatWall(int family, float3 world, float3 n, float seed, WallRecipe
     }
 
     return m;
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// Les mêmes murs, sans recette d'immeuble : dirt porte alors la saleté seule, ou la recette entière (WallReadRecipe).
-// ---------------------------------------------------------------------------------------------------------------
-
-VilleMaterial MatBrick(float3 world, float3 n, float seed, float top, float dirt)
-{
-    return MatWall(WALL_BRICK, world, n, seed, WallReadRecipe(dirt, seed), WallSiteUnknown(top), 1.0);
-}
-
-VilleMaterial MatConcrete(float3 world, float3 n, float seed, float top, float dirt)
-{
-    return MatWall(WALL_CONCRETE, world, n, seed, WallReadRecipe(dirt, seed), WallSiteUnknown(top), 1.0);
-}
-
-VilleMaterial MatPlaster(float3 world, float3 n, float seed, float top, float dirt, float3 tint)
-{
-    return MatWall(WALL_PLASTER, world, n, seed, WallReadRecipe(dirt, seed), WallSiteUnknown(top), tint);
-}
-
-VilleMaterial MatTile(float3 world, float3 n, float seed, float top, float dirt, float3 tint)
-{
-    return MatWall(WALL_TILE, world, n, seed, WallReadRecipe(dirt, seed), WallSiteUnknown(top), tint);
-}
-
-// Relief demandé par MatParallax pour un genre de 0 à 9 : les murs ont leur propre marche (WallBrickRelief), aucun ne passe plus par là.
-float MatWallRelief(int kind, float2 p, float pixel, float4 k)
-{
-    return 0.0;
 }
 
 #endif

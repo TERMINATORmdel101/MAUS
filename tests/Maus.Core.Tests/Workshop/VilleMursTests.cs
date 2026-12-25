@@ -104,6 +104,31 @@ public class VilleMursTests
         }
         """;
 
+    /// <summary>
+    /// Un mur par ligne ; un étage, une travée et une place (dans l'axe, à côté) par colonne : blanc si le mur porte de la rouille ou de l'algue
+    /// juste sous cette place.
+    /// </summary>
+    private const string TrailShader = """
+
+        float4 CheckPS(FullscreenOut input) : SV_Target
+        {
+            int2 at = (int2)input.Position.xy;
+            float4 grid = Walls[at.y * 3];
+            float4 rest = Walls[at.y * 3 + 1];
+            float4 place = Walls[at.y * 3 + 2];
+            MatOpenings g;
+            MatReadOpenings(grid.xyz, rest.xy, g);
+
+            // Sous l'une des deux équerres, dix centimètres plus bas que le début de la trace.
+            bool beside = at.x % 2 == 1;
+            uint bay = (uint)at.x / 2;
+            float along = place.x + place.y * (bay % Across + (beside ? 1.0 : 0.5)) + 0.335;
+            float y = (beside ? place.w : place.z) + bay / Across * g.FloorHeight - 0.1;
+            float2 trail = WallUnitTrails(g, (int)grid.w, along, y, rest.z, rest.w, 0.004);
+            return float4(trail.x + trail.y > 0.0 ? 1.0 : 0.0, 0.0, 0.0, 1.0);
+        }
+        """;
+
     /// <summary>Lumière de chaque fenêtre dont la lampe est allumée, peinte ou vraie, sur deux octets ; bleu : sa case sur la façade.</summary>
     private const string BayShader = """
 
@@ -283,6 +308,65 @@ public class VilleMursTests
             static const uint Expected[{Count}] = {List(keys.Select(k => BitConverter.SingleToUInt32Bits(VilleBuildings.Hash01(k.Seed, k.A, k.B, k.Salt)) + "u"))};
             """;
         NoRed(Warp.Draw(ShaderLibrary.Resolve("ville_materials.hlsli", 0) + tables + DrawShader, Count, 2), Count);
+    }
+
+    [WarpFact]
+    public void Rust_runs_down_a_wall_only_where_an_air_conditioner_can_hang()
+    {
+        // Les façades de la rue, telles que VilleBuildings les pose. Le mur ne sait pas quelle enseigne ou quel balcon a pris la place d'un
+        // climatiseur ; mais aux places où il en attend, chaque appareil posé a sa trace, et rien ne coule dans une baie étroite, sous un appui
+        // trop bas ni au-dessus des dernières fenêtres.
+        var pieces = VilleBuildings.Build(VilleLayout.Create(light: false), false, out _, out var parts).Pending().ToArray();
+        var units = pieces.Where(p => p.Kind == parts.AirUnit).Select(p => p.Instance).ToArray();
+        var storeys = pieces.Where(p => IsBay(p.Instance)).ToLookup(p => p.Instance.Params.X, p => (int)p.Instance.Params.Z);
+        var attics = pieces.Where(p => p.Kind == parts.Mansard).Select(p => p.Group).ToHashSet();
+        var walls = pieces.Where(p => p.Kind == parts.Proxy && p.Instance.AxisZ.X != 0f)
+            .Select(p => (Own: p.Instance, Grid: BayGrid.Of(p.Instance), Attic: attics.Contains(p.Group))).ToArray();
+
+        // Deux étages de plus que l'immeuble le plus haut, et deux places par travée.
+        var (floors, across) = (storeys.Max(s => s.Max()) + 3, walls.Max(w => w.Grid.Bays));
+        var width = floors * across * 2;
+
+        // Sous l'équerre de l'appareil : la hauteur où commence sa trace, dans l'axe d'une baie puis à côté.
+        static bool Outside(in VilleInstance wall) => wall.Params.Y is VilleMat.Concrete or VilleMat.Tile;
+        static Vector4 Places(in VilleInstance wall, BayGrid g) =>
+            new(g.Origin, g.Pitch * g.Direction, g.Ground + (Outside(wall) ? 0.02f : g.Sill - 0.02f), g.Ground + g.Sill - 0.15f);
+        var numbers = walls.SelectMany(w => new[]
+        {
+            new Vector4(w.Own.Trim.X, w.Own.Trim.Y, w.Own.Trim.Z, w.Own.Params.Y),
+            new Vector4(w.Own.Params.Z, w.Own.Params.W, w.Own.Params.X, w.Own.Color.W),
+            Places(w.Own, w.Grid),
+        }).Select(v => string.Create(CultureInfo.InvariantCulture, $"float4({v.X:R}, {v.Y:R}, {v.Z:R}, {v.W:R})"));
+        var tables = $"\n\nstatic const uint Across = {across};\nstatic const float4 Walls[{walls.Length * 3}] = {List(numbers)};\n";
+        var pixels = Warp.Draw(ShaderLibrary.Resolve("ville_materials.hlsli", 0) + tables + TrailShader, width, walls.Length);
+
+        var (hung, refused) = (0, 0);
+        for (var i = 0; i < walls.Length; i++)
+        {
+            // Le mur ne sait pas non plus qu'un toit à la Mansart prend l'étage du haut.
+            var (wall, g, attic) = walls[i];
+            var (places, last) = (Places(wall, g), storeys[wall.Params.X].Max() + (attic ? 1 : 0));
+            for (var x = 0; x < width; x++)
+            {
+                var (k, j, beside) = (x / 2 / across, x / 2 % across, x % 2 == 1);
+                if (j >= g.Bays || (beside && !Outside(wall)))
+                {
+                    continue;
+                }
+
+                var along = places.X + (places.Y * (j + (beside ? 1f : 0.5f)));
+                var from = (beside ? places.W : places.Z) + (k * g.Floor);
+                var trail = pixels[((i * width) + x) * 4] != 0;
+                var unit = units.Any(u => u.AxisX.W * wall.AxisX.W > 0f
+                    && MathF.Abs(u.AxisZ.W - along) < 0.05f && u.AxisY.W > from && u.AxisY.W < from + 0.35f);
+                var impossible = k > last || (Outside(wall) ? !beside && g.Sill <= 0.95f : g.Width < 0.85f);
+                Assert.False(impossible ? unit || trail : unit && !trail, $"mur {i}, étage {k}, travée {j} : climatiseur {unit}, trace {trail}");
+                hung += unit ? 1 : 0;
+                refused += impossible ? 1 : 0;
+            }
+        }
+
+        Assert.True(hung > 50 && refused > 500, $"{hung} climatiseurs et {refused} places refusées seulement");
     }
 
     [WarpTheory]

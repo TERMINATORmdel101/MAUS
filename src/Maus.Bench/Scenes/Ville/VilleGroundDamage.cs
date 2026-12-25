@@ -2,12 +2,11 @@ using System.Numerics;
 
 namespace Maus.Bench.Scenes.Ville;
 
-/// <summary>Où le sol est percé : un nid-de-poule de la chaussée, une dalle manquante du trottoir, un creux du béton de la ruelle.</summary>
+/// <summary>Où le sol est percé : un nid-de-poule de la chaussée, une dalle manquante du trottoir.</summary>
 internal enum VilleHoleKind
 {
     Road,
     Slab,
-    Alley,
 }
 
 /// <summary>Un trou du sol, en mètres : centre (x, z), demi-axes, angle autour de la verticale, profondeur au plus creux, tirage de son contour.</summary>

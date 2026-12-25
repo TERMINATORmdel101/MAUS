@@ -288,8 +288,8 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
     /// <param name="Neighbours">Les murs déjà bâtis de la même rangée, dans l'ordre de la rue ; celui-ci s'y ajoute.</param>
     /// <param name="AlleyStart">Le flanc du début borde la ruelle, dont le mur a ses baies : le volume de l'immeuble recule derrière elles.</param>
     /// <param name="AlleyEnd">Le flanc de la fin borde la ruelle.</param>
-    private sealed record Plot(VilleFacadeFrame Frame, float Width, float Depth, float Height, int Seed, ShopFront[] Shops, bool Main, List<VilleWallRecipe> Neighbours,
-        bool FlankStart = false, bool FlankEnd = false, bool AlleyStart = false, bool AlleyEnd = false);
+    private sealed record Plot(VilleFacadeFrame Frame, float Width, float Depth, float Height, int Seed, ShopFront[] Shops,
+        List<VilleWallRecipe> Neighbours, bool FlankStart = false, bool FlankEnd = false, bool AlleyStart = false, bool AlleyEnd = false);
 
     /// <summary>Le fabricant : une passe sur le plan, tout tiré d'un hasard propre à chaque parcelle.</summary>
     private sealed class Builder(VilleKitBatch kit, VilleBuildingParts parts, VilleLayout layout, bool light)
@@ -354,7 +354,7 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
 
                 var alleyStart = lot.Side > 0f && MathF.Abs(lot.ZMin - VilleAlley.ZMax) < 0.2f;
                 var alleyEnd = lot.Side > 0f && MathF.Abs(lot.ZMax - VilleAlley.ZMin) < 0.2f;
-                Building(new Plot(frame, width, lot.Depth, lot.Height, lot.Seed, shops, true, row, Free(0f), Free(width), alleyStart, alleyEnd));
+                Building(new Plot(frame, width, lot.Depth, lot.Height, lot.Seed, shops, row, Free(0f), Free(width), alleyStart, alleyEnd));
                 Walls.Add((lot.Side, lot.ZMin, lot.ZMax, row[^1]));
             }
         }
@@ -389,7 +389,7 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
                             var u1 = Vector3.Dot(new Vector3(x1, 0f, facadeZ), frame.Along);
                             frame = frame with { Origin = new Vector3(0f, 0f, facadeZ) + (frame.Along * MathF.Min(u0, u1)) };
                             var seed = random.Next() & VilleLayout.SeedMask;
-                            Building(new Plot(frame, width, depth, height, seed, Shops(width, new Random(seed ^ 0x5A17)), false, row));
+                            Building(new Plot(frame, width, depth, height, seed, Shops(width, new Random(seed ^ 0x5A17)), row));
                             x += width;
                         }
                     }
@@ -695,7 +695,7 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
             }
 
             Ornaments(plot, group, style, r, recipe, wall, wallTrim, own, floors, bays, ground, floorHeight, sill, w, h, pitch, margin, facadeTop);
-            Ground(plot, group, style, r, wall, wallTrim, own, ground, dirt);
+            Ground(plot, group, r, wall, wallTrim, own, ground, dirt);
             Outgrowths(plot, group, style, r, floors, bays, ground, floorHeight, sill, w, h, pitch, margin, reveal, dirt);
             Roof(plot, group, style, r, wall, wallTrim, own, mansard, facadeTop, bays, pitch, margin, floors, frameTone, dirt);
         }
@@ -838,7 +838,7 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
         }
 
         // Rez-de-chaussée : vitrines, rideaux baissés, porte de l'immeuble, piles et linteaux.
-        private void Ground(Plot plot, int group, VilleBuildingStyle style, Random r, Vector4 wall, Vector4 wallTrim, Vector4 own, float ground, float dirt)
+        private void Ground(Plot plot, int group, Random r, Vector4 wall, Vector4 wallTrim, Vector4 own, float ground, float dirt)
         {
             var f = plot.Frame;
             var seed = own.X;
@@ -1090,7 +1090,7 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
             {
                 for (var j = 0; j < bays; j++)
                 {
-                    // Même tirage que WallUnitAt (ville_walls.hlsli) : le mur garde la trace de l'eau et de la rouille sous chacun.
+                    // Même tirage que WallUnitTrails (ville_walls.hlsli) : le mur garde la trace de l'eau et de la rouille sous chacun.
                     if (busy[j] || Hash01(plot.Seed & VilleLayout.SeedMask, k, j, 11) > odds)
                     {
                         continue;
