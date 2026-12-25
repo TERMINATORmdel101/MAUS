@@ -24,8 +24,7 @@ public class VilleObjectifTests
     private const float Near = 0.08f;
     private const float Far = 1500f;
 
-    // Un poteau clair à 1,6 m, devant un mur sombre au point.
-    private const float PostAt = 1.6f;
+    // Un poteau clair, devant un mur sombre au point.
     private const float PostWidth = 70f;
     private const float PostLight = 0.8f;
     private const float WallLight = 0.1f;
@@ -42,27 +41,23 @@ public class VilleObjectifTests
         """;
 
     [WarpTheory]
-    [InlineData(GpuApi.Direct3D11, false, 0f)]
-    [InlineData(GpuApi.Direct3D11, false, 14f)]
-    [InlineData(GpuApi.Direct3D11, true, 7f)]
-    [InlineData(GpuApi.Direct3D12, false, 14f)]
-    public void A_near_blurred_post_melts_into_the_street_on_both_sides_of_its_outline(GpuApi api, bool light, float smear)
+    [InlineData(GpuApi.Direct3D11, false, 0f, 1.6f)]
+    [InlineData(GpuApi.Direct3D11, false, 14f, 1.6f)]
+    [InlineData(GpuApi.Direct3D11, true, 7f, 1.6f)]
+    [InlineData(GpuApi.Direct3D12, false, 14f, 1.6f)]
+    [InlineData(GpuApi.Direct3D11, false, 4f, 3.4f)]
+    [InlineData(GpuApi.Direct3D11, true, 2f, 3.4f)]
+    public void A_near_blurred_post_melts_into_the_street_on_both_sides_of_its_outline(GpuApi api, bool light, float smear, float postAt)
     {
+        // Rayon du flou, en pixels. Plus le bord est étroit, plus le demi-pixel d'incertitude de la profondeur y pèse.
+        var blur = AtInfinity * (Focus - postAt) / postAt * (light ? 1f : 2f);
+        var allowed = 0.04f * MathF.Max(1f, 8f / blur);
+
         // Le poteau avance, chaque fois avec un autre décalage de l'anticrénelage : la profondeur le porte, l'image non.
         foreach (var (left, jitter) in new[] { (90f, Vector2.Zero), (93.35f, new Vector2(0.45f, -0.4f)), (97.7f, new Vector2(-0.45f, 0.3f)) })
         {
-            var image = new float[Width * Height];
-            var depth = new float[Width * Height];
-            for (var i = 0; i < image.Length; i++)
-            {
-                var from = (i % Width) - left;
-                var covered = Math.Clamp(from + 1f, 0f, 1f) - Math.Clamp(from + 1f - PostWidth, 0f, 1f);
-                image[i] = WallLight + ((PostLight - WallLight) * covered);
-                depth[i] = Depth(from + 0.5f - jitter.X is >= 0f and < PostWidth ? PostAt : Focus);
-            }
-
-            var pixels = Draw(api, light, smear, jitter, image, depth, common: false);
-            var blur = AtInfinity * (Focus - PostAt) / PostAt * (light ? 1f : 2f);
+            var (image, depth) = Post(left, postAt, jitter);
+            var pixels = Draw(api, light, smear, postAt, jitter, image, depth, common: false);
             for (var x = 24; x < Width - 24; x++)
             {
                 // Vrai flou : la part que le poteau couvre du disque, lui-même déplacé pendant la pose.
@@ -79,10 +74,27 @@ public class VilleObjectifTests
                 {
                     var value = pixels[(y * Width) + x];
                     mean += value / 32f;
-                    Assert.True(MathF.Abs(value - expected) < 0.04f, $"poteau à {left}, pixel ({x}, {y}) : {value:F3} au lieu de {expected:F3}");
+                    Assert.True(MathF.Abs(value - expected) < allowed, $"poteau à {left}, pixel ({x}, {y}) : {value:F3} au lieu de {expected:F3}");
                 }
 
-                Assert.True(MathF.Abs(mean - expected) < 0.02f, $"poteau à {left}, colonne {x} : {mean:F3} au lieu de {expected:F3}");
+                Assert.True(MathF.Abs(mean - expected) < allowed / 2f, $"poteau à {left}, colonne {x} : {mean:F3} au lieu de {expected:F3}");
+            }
+        }
+    }
+
+    [WarpFact]
+    public void A_post_coming_closer_never_lets_the_street_show_through()
+    {
+        // Les distances où il passe, peu à peu, du décor aux objets posés par-dessus.
+        foreach (var postAt in new[] { 4f, 3.9f, 3.8f, 3.7f, 3.65f, 3.6f, 3.5f })
+        {
+            var (image, depth) = Post(90f, postAt, Vector2.Zero);
+            var pixels = Draw(GpuApi.Direct3D11, false, 4f, postAt, Vector2.Zero, image, depth, common: false);
+            for (var i = 32 * Width; i < 64 * Width; i++)
+            {
+                var (x, value) = (i % Width, pixels[i]);
+                var ok = x is <= 105 or >= 145 || MathF.Abs(value - PostLight) < 0.01f;
+                Assert.True(ok, $"poteau à {postAt} m, pixel ({x}, {i / Width}) : {value:F3} au lieu de {PostLight}");
             }
         }
     }
@@ -92,7 +104,7 @@ public class VilleObjectifTests
     [InlineData(true)]
     public void Without_a_near_blurred_object_the_image_is_the_one_of_the_shared_lens(bool light)
     {
-        // Des murs de 5 à 200 m, avec des briques et des lampes ; la caméra glisse de côté.
+        // Des murs de 4,1 à 164 m, avec des briques et des lampes ; la caméra glisse de côté. À 4,1 m, le flou du trottoir le plus proche.
         var image = new float[Width * Height];
         var depth = new float[Width * Height];
         for (var i = 0; i < image.Length; i++)
@@ -100,11 +112,27 @@ public class VilleObjectifTests
             var (x, y) = (i % Width, i / Width);
             var joint = (x + (y / 12 % 2 * 9)) % 18 == 0 || y % 12 == 0;
             image[i] = x % 41 < 4 && y % 29 < 3 ? 12f : joint ? 0.03f : 0.25f;
-            depth[i] = Depth((5f * MathF.Pow(40f, x / 32 / 7f)) + (y * 0.01f));
+            depth[i] = Depth((4.1f * MathF.Pow(40f, x / 32 / 7f)) + (y * 0.01f));
         }
 
-        var shared = Draw(GpuApi.Direct3D11, light, 9f, new Vector2(0.3f, -0.2f), image, depth, common: true);
-        Assert.Equal(shared, Draw(GpuApi.Direct3D11, light, 9f, new Vector2(0.3f, -0.2f), image, depth, common: false));
+        var shared = Draw(GpuApi.Direct3D11, light, 9f, 1.6f, new Vector2(0.3f, -0.2f), image, depth, common: true);
+        Assert.Equal(shared, Draw(GpuApi.Direct3D11, light, 9f, 1.6f, new Vector2(0.3f, -0.2f), image, depth, common: false));
+    }
+
+    /// <summary>L'image nette et la profondeur d'un poteau. La profondeur porte le décalage de l'anticrénelage, l'image non.</summary>
+    private static (float[] Image, float[] Depth) Post(float left, float at, Vector2 jitter)
+    {
+        var image = new float[Width * Height];
+        var depth = new float[Width * Height];
+        for (var i = 0; i < image.Length; i++)
+        {
+            var from = (i % Width) - left;
+            var covered = Math.Clamp(from + 1f, 0f, 1f) - Math.Clamp(from + 1f - PostWidth, 0f, 1f);
+            image[i] = WallLight + ((PostLight - WallLight) * covered);
+            depth[i] = Depth(from + 0.5f - jitter.X is >= 0f and < PostWidth ? at : Focus);
+        }
+
+        return (image, depth);
     }
 
     // Part d'un disque de rayon 1 située du côté de l'objet, le centre du disque étant à « at » de son bord droit.
@@ -117,8 +145,8 @@ public class VilleObjectifTests
     private static float Depth(float z) => Far * (1f - (Near / z)) / (Far - Near);
 
     /// <summary>L'image vue à travers l'objectif : par le module de la ville, ou par les passes communes avec le désert.</summary>
-    /// <param name="smear">Trajet du poteau pendant la pose, en pixels.</param>
-    private static float[] Draw(GpuApi api, bool light, float smear, Vector2 jitter, float[] image, float[] depth, bool common)
+    /// <param name="smear">Trajet, pendant la pose, d'un point à la distance <paramref name="at"/>, en pixels.</param>
+    private static float[] Draw(GpuApi api, bool light, float smear, float at, Vector2 jitter, float[] image, float[] depth, bool common)
     {
         byte[] pixels = [];
         Warp.Run(() =>
@@ -144,7 +172,7 @@ public class VilleObjectifTests
             using var target = device.CreateTexture(TextureDesc.Target(Width, Height, PixelFormat.Rgba16Float, "Image finale"));
             using var smoothed = device.CreateTexture(TextureDesc.Target(Width / 2, Height / 2, PixelFormat.Rgba16Float, "Flou adouci"));
             var colors = image.SelectMany(v => new[] { (Half)v, (Half)v, (Half)v, Half.One }).ToArray();
-            var constants = Constants(light, smear);
+            var constants = Constants(light, smear, at);
 
             device.BeginFrame();
             var cmd = device.Commands;
@@ -195,9 +223,9 @@ public class VilleObjectifTests
         return result;
     }
 
-    private static VilleLensBlur.LensConstants Constants(bool light, float smear)
+    private static VilleLensBlur.LensConstants Constants(bool light, float smear, float at)
     {
-        var step = smear * PostAt / Focal;
+        var step = smear * at / Focal;
         var most = light ? 4.5f : 9f;
         return new VilleLensBlur.LensConstants(
             View(-step / 2f) * Projection(default),

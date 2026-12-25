@@ -54,11 +54,17 @@ float4 NearRadius(float4 depth)
     return Lens.y * (Lens.x * (Lens.w - depth * (Lens.w - Lens.z)) / (Lens.z * Lens.w) - 1.0);
 }
 
-// Part d'un point qui revient aux objets proches et flous, d'après ce rayon : elle monte peu à peu quand un objet approche.
+// Part d'un point posée avec les objets proches et flous, d'après ce rayon : elle monte peu à peu quand un objet approche. Seuils en part
+// du plus grand flou, donc aux mêmes distances à toute définition : 3,5 m environ dans la rue. Le trottoir en bas de l'image reste à 0,264.
 float4 NearShare(float4 radius)
 {
-    float start = 1.0 + Sizes.x / 6.0;
-    return smoothstep(start, start + 1.0, radius);
+    return smoothstep(0.265, 0.305, radius / Sizes.x);
+}
+
+// Part d'un point ôtée du décor. Un objet ne le quitte qu'une fois tout entier posé par-dessus : sinon, on verrait la rue au travers.
+float4 NearGone(float4 radius)
+{
+    return smoothstep(0.305, 0.33, radius / Sizes.x);
 }
 
 // Demi-image : couleur moyenne, rayon signé du flou d'après le point le plus proche.
@@ -434,7 +440,7 @@ NearOut NearPS(FullscreenOut input)
         o.Near = float4(near.rgb / max(near.a, 1e-4), 1.0) * (near.a / max(near.a + open, 1e-4));
 
         // Le décor caché, d'après celui des alentours : le plus près compte le plus, le plus vif le moins.
-        float own = NearShare(-o.Behind.aaaa).x;
+        float own = NearGone(-o.Behind.aaaa).x;
         [branch]
         if (own > 0.0)
         {
@@ -482,16 +488,21 @@ float4 StreetPS(FullscreenOut input) : SV_Target
     [branch]
     if (near)
     {
-        // Sous l'objet et tout contre son contour, où l'image mêle encore les deux, le décor vient de la demi-image.
+        // Sous l'objet et tout contre son contour, où l'image mêle encore les deux, le décor vient de la demi-image : peu à peu, comme la
+        // part de l'objet.
         float touch = 0.0;
+        float most = 1e-4;
         [unroll]
         for (int k = 0; k < 4; k++)
         {
             float2 at = input.UV + InvResolution * (Jitter + float2((k & 1) - 0.5, (k >> 1) - 0.5));
-            touch += dot(NearShare(NearRadius(SceneDepth.GatherRed(PointClamp, at))), 0.25);
+            float4 share = NearShare(NearRadius(SceneDepth.GatherRed(PointClamp, at)));
+            touch += dot(share, 0.25);
+            most = max(most, max(max(share.x, share.y), max(share.z, share.w)));
         }
 
-        hidden = max(saturate(touch), smoothstep(0.3, 0.5, NearImage.SampleLevel(LinearClamp, input.UV, 0).a));
+        float covered = NearImage.SampleLevel(LinearClamp, input.UV, 0).a;
+        hidden = max(most * saturate(touch / most), NearShare(block.xxxx).x * smoothstep(0.3, 0.5, covered));
         color = Blurred.SampleLevel(LinearClamp, input.UV, 0).rgb;
     }
 
