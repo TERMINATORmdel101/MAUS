@@ -349,6 +349,21 @@ void WetSpecular(float roughness, float wet, float normalY, out float baseRoughn
     keep = lerp(1.0, lerp(0.55, 0.12, smoothstep(0.9, 1.0, wet)), w * ground);
 }
 
+// Rugosité de l'éclat d'une face lumineuse (enseigne, distributeur, lanterne) sur la surface en world : vue de près, ce n'est pas un point.
+// L'éclat s'étale selon sa taille vue de là, et son pic baisse d'autant, à lumière égale, comme pour les ronds de la pluie (WaterRings) :
+// une lueur douce, jamais un rond blanc.
+float PanelRoughness(VilleLight light, float3 world, float roughness)
+{
+    if (light.Kind.x < 0.5 || light.Kind.x > 1.5)
+    {
+        return roughness;
+    }
+
+    float3 toLight = light.PositionRadius.xyz - world;
+    float alpha = roughness * roughness;
+    return min(sqrt(sqrt(alpha * alpha + 0.25 * light.Kind.z * light.Kind.z / max(dot(toLight, toLight), 0.01))), 1.0);
+}
+
 // Comme ShadeDirect, avec une part de la brillance seulement (specularKeep, de 0 à 1).
 float3 ShadeDirectKeep(float3 albedo, float metallic, float roughness, float3 n, float3 v, float3 l, float3 lightColor, float specularKeep)
 {
@@ -390,7 +405,7 @@ float3 ShadeLightsFull(float3 albedo, float roughness, float metallic, float3 n,
 
         // Même part de brillance pour toutes les sortes (WetSpecular) : le reflet net de la vasque, des tubes et des vitrines est celui
         // de la passe 6.
-        direct += ShadeDirectKeep(albedo, metallic, roughness, n, v, l, reach, specularKeep);
+        direct += ShadeDirectKeep(albedo, metallic, PanelRoughness(light, world, roughness), n, v, l, reach, specularKeep);
     }
 
     if (NearAlley(world))

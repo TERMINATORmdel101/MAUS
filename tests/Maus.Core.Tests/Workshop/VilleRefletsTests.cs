@@ -69,6 +69,36 @@ public class VilleRefletsTests
         }
         """;
 
+    /// <summary>Un nombre de 0 à 1 dans les trois couleurs, à seize millions de niveaux.</summary>
+    private const string PackShader = """
+
+        float4 Packed(float value)
+        {
+            float3 parts = frac(saturate(value) * 0.9999 * float3(1.0, 255.0, 65025.0));
+            return float4(parts - float3(parts.yz / 255.0, 0.0), 1.0);
+        }
+        """;
+
+    /// <summary>
+    /// Une source à 2,2 m d'un mur noir et mouillé, vu de 3 m : son éclat sur trois mètres de mur. Moitié gauche, un point ; moitié droite,
+    /// une enseigne de même force, de 0,42 m de rayon.
+    /// </summary>
+    private const string GlossShader = PackShader + """
+
+        float4 CheckPS(FullscreenOut input) : SV_Target
+        {
+            bool panel = input.UV.x > 0.5;
+            float3 p = float3((frac(input.UV.x * 2.0) - 0.5) * 3.0, (input.UV.y - 0.5) * 3.0, 0.0);
+            VilleLight light = (VilleLight)0;
+            light.PositionRadius = float4(0.0, 0.0, 2.2, 12.0);
+            light.Kind = float4(panel ? 1.0 : 0.0, -1.0, 0.42, 0.0);
+            float3 l = normalize(light.PositionRadius.xyz - p);
+            float3 v = normalize(float3(0.0, 0.0, 3.0) - p);
+            float gloss = PanelRoughness(light, p, 0.24);
+            return Packed(ShadeDirectKeep(0.0, 0.0, gloss, float3(0.0, 0.0, 1.0), v, l, 1.0, 1.0).x * 0.5);
+        }
+        """;
+
     [Fact]
     public void The_streak_levels_grow_by_the_same_ratio_as_read_by_the_ground_shader()
     {
@@ -107,6 +137,26 @@ public class VilleRefletsTests
         {
             Assert.True(pixels[x * 4] == 0 && pixels[(x * 4) + 3] == 255, $"cas {x}");
         }
+    }
+
+    [WarpFact]
+    public void A_sign_close_by_leaves_a_soft_gleam_and_never_a_white_spot()
+    {
+        const int Size = 128;
+        var pixels = Warp.Draw(ShaderLibrary.Resolve("ville_lights.hlsli", 0) + GlossShader, Size * 2, Size);
+        var (peaks, sums) = (new float[2], new float[2]);
+        for (var i = 0; i < Size * 2 * Size; i++)
+        {
+            var half = i % (Size * 2) / Size;
+            var value = (pixels[i * 4] / 255f) + (pixels[(i * 4) + 1] / 65025f) + (pixels[(i * 4) + 2] / 16581375f);
+            peaks[half] = MathF.Max(peaks[half], value);
+            sums[half] += value;
+        }
+
+        // Même lumière, étalée : le pic tombe au tiers au plus.
+        Assert.InRange(peaks[0], 0.05f, 0.99f);
+        Assert.InRange(peaks[1] / peaks[0], 0.1f, 0.33f);
+        Assert.InRange(sums[1] / sums[0], 0.75f, 1.1f);
     }
 
     [WarpTheory]
