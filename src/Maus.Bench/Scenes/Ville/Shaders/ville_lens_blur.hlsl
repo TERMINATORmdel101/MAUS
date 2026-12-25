@@ -516,9 +516,10 @@ float4 StreetPS(FullscreenOut input) : SV_Target
             most = max(most, max(max(share.x, share.y), max(share.z, share.w)));
         }
 
-        // Le reste du passage suit la part couverte, sur toute la largeur du bord : plus court, il dessinerait un trait fin le long du contour.
+        // Autour, le passage du net au flou est long, sinon il dessine un trait fin le long du contour. Il finit quelques pixels avant lui :
+        // derrière un poteau qui file, l'anticrénelage y laisse des points de sa couleur.
         float covered = NearImage.SampleLevel(LinearClamp, input.UV, 0).a;
-        hidden = max(min(touch, most), NearShare(block.xxxx).x * smoothstep(0.0, 0.5, covered));
+        hidden = max(min(touch, most), NearShare(block.xxxx).x * smoothstep(0.0, 0.35, covered));
         color = Blurred.SampleLevel(LinearClamp, input.UV, 0).rgb;
     }
 

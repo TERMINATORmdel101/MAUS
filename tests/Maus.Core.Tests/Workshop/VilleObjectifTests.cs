@@ -146,8 +146,11 @@ public class VilleObjectifTests
 
         for (var x = 48; x < 88; x++)
         {
-            Assert.True(left[x] - left[x + 1] < 0.14f, $"colonne {x} : il reste {left[x]:F2} du damier, puis {left[x + 1]:F2}");
+            Assert.True(left[x] - left[x + 1] < 0.16f, $"colonne {x} : il reste {left[x]:F2} du damier, puis {left[x + 1]:F2}");
         }
+
+        // Tout contre un poteau qui file, l'anticrénelage laisse des points de sa couleur : l'image nette n'y sert plus.
+        Assert.True(left[85] < 0.1f, $"il reste {left[85]:F2} du damier à cinq pixels du contour");
     }
 
     [WarpTheory]
