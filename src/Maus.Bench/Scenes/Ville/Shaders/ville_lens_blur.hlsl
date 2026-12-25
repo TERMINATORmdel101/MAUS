@@ -15,9 +15,17 @@ cbuffer LensConstants : register(b1)
 Texture2D<float4> Sharp : register(t0);
 Texture2D<float4> Blurred : register(t1);
 Texture2D<float4> Prefiltered : register(t2);
+Texture2D<float4> NearImage : register(t3);     // objets proches et flous : couleur multipliée par la part couverte, part couverte
+Texture2D<float2> NearBlocks : register(t4);    // par bloc : plus grand rayon proche des alentours (0 : aucun), 1 / distance du plus proche
 Texture2D<float> SceneDepth : register(t8);
 
 static const float GoldenAngle = 2.39996323;
+
+// Plus long filé, en pixels : un objet qui frôle l'objectif reste flou sans s'étaler sur tout l'écran.
+#define LONGEST_SMEAR 48.0
+
+// Vrai pendant que StreetPS compose le décor près d'un objet proche et flou : cet objet est posé à part, le filé du décor ne le reprend pas.
+static bool WithoutNear = false;
 
 float LinearDepth(float depth)
 {
@@ -38,6 +46,19 @@ float BlurRadius(float z)
     float air = AirRadius(z);
     float radius = lens < 0.0 ? lens : sqrt(lens * lens + air * air);
     return clamp(radius, -Sizes.x, Sizes.x);
+}
+
+// Rayon du flou devant le plan net (pixels de la demi-image), d'après la profondeur, pour quatre points : l'air ne floute rien d'aussi proche.
+float4 NearRadius(float4 depth)
+{
+    return Lens.y * (Lens.x * (Lens.w - depth * (Lens.w - Lens.z)) / (Lens.z * Lens.w) - 1.0);
+}
+
+// Part d'un point qui revient aux objets proches et flous, d'après ce rayon : elle monte peu à peu quand un objet approche.
+float4 NearShare(float4 radius)
+{
+    float start = 1.0 + Sizes.x / 6.0;
+    return smoothstep(start, start + 1.0, radius);
 }
 
 // Demi-image : couleur moyenne, rayon signé du flou d'après le point le plus proche.
@@ -236,10 +257,9 @@ float4 ComposePS(FullscreenOut input) : SV_Target
         delta = (close.xy / close.w - open.xy / open.w) * float2(0.5, -0.5);
     }
 
-    // Longueur plafonnée : un objet qui frôle l'objectif reste flou sans s'étaler sur tout l'écran.
     float2 inPixels = delta * Resolution;
     float pixels = length(inPixels);
-    delta *= min(1.0, 48.0 / max(pixels, 1e-3));
+    delta *= min(1.0, LONGEST_SMEAR / max(pixels, 1e-3));
     float z = LinearDepth(depth);
     if (pixels < 0.75)
     {
@@ -262,9 +282,248 @@ float4 ComposePS(FullscreenOut input) : SV_Target
 
         // Le fond ne vient pas se mêler à un objet plus proche : celui-ci garde ses bords.
         float w = sampleZ > z * 1.15 ? 0.0 : 1.0;
+        if (WithoutNear)
+        {
+            w *= 1.0 - saturate(NearShare(-BlurRadius(sampleZ)).x - NearShare(-BlurRadius(z)).x);
+        }
+
         sum += ThroughLensMoving(uv) * w;
         weight += w;
     }
 
     return float4(weight > 0.0 ? sum / weight : ThroughLens(input.UV, z), 1.0);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Objets proches et flous, ville seulement. Leur bord fond dans le décor des deux côtés du contour, comme sur une photo : ôtés de la
+// demi-image, où le décor voisin prend leur place, ils sont rassemblés à part avec la part qu'ils couvrent, puis posés par-dessus.
+// ---------------------------------------------------------------------------------------------------------------
+
+#define BLOCK_SIZE 16
+
+// Jusqu'où un objet proche déborde de son contour (pixels de la demi-image) : son flou, et la moitié de son plus long filé.
+float NearReach()
+{
+    return Sizes.x + LONGEST_SMEAR * 0.25 + 1.0;
+}
+
+// Demi-image de la ville : comme PrefilterPS, sauf au contour d'un objet proche et flou. Là, chaque point ne garde que les pixels de son
+// côté, surtout ceux qui ne touchent pas l'autre, et les plus vifs comptent moins : une lampe derrière un poteau ne déteint pas sur lui.
+float4 StreetPrefilterPS(FullscreenOut input) : SV_Target
+{
+    float3 color = 0.0;
+    float4 square[4];
+    [unroll]
+    for (int i = 0; i < 4; i++)
+    {
+        float2 at = input.UV + InvResolution * float2((i & 1) * 2 - 1, (i >> 1) * 2 - 1);
+        color += Sharp.SampleLevel(LinearClamp, at, 0).rgb;
+        square[i] = SceneDepth.GatherRed(PointClamp, at);
+    }
+
+    // Seize pixels, ligne par ligne ; le point de la demi-image couvre les quatre du milieu.
+    float4 rows[4] =
+    {
+        float4(square[0].wz, square[1].wz), float4(square[0].xy, square[1].xy),
+        float4(square[2].wz, square[3].wz), float4(square[2].xy, square[3].xy)
+    };
+    float nearest = min(min(rows[1].y, rows[1].z), min(rows[2].y, rows[2].z));
+    float radius = NearRadius(nearest.xxxx).x;
+    float own = NearShare(radius.xxxx).x;
+    float4 whole = float4(color * 0.25, own > 0.0 ? -radius : BlurRadius(LinearDepth(nearest)));
+
+    float4 other[4];
+    float4 beside[4];
+    float4 most = 0.0;
+    [unroll]
+    for (int k = 0; k < 4; k++)
+    {
+        other[k] = abs(NearShare(NearRadius(rows[k])) - own);
+        beside[k] = max(other[k], max(other[k].xxyz, other[k].yzww));
+        most = max(most, other[k]);
+    }
+
+    [branch]
+    if (max(max(most.x, most.y), max(most.z, most.w)) > 0.5)
+    {
+        int2 corner = int2(input.Position.xy) * 2 - 1;
+        float4 sum = 0.0;
+        [unroll]
+        for (int j = 0; j < 16; j++)
+        {
+            int row = j >> 2;
+            float touching = max(beside[row], max(beside[max(row - 1, 0)], beside[min(row + 1, 3)]))[j & 3];
+            float3 c = Sharp.Load(int3(clamp(corner + int2(j & 3, row), int2(0, 0), int2(Resolution) - 1), 0)).rgb;
+            sum += float4(c, 1.0) * ((1.0 - other[row][j & 3]) * (1.02 - touching) / (1.0 + Luminance(c)));
+        }
+
+        whole.rgb = sum.a > 0.0 ? sum.rgb / sum.a : whole.rgb;
+    }
+
+    return whole;
+}
+
+// Par bloc : l'objet proche qui peut l'atteindre. Partout ailleurs, l'image ne paie rien.
+float2 NearBlockPS(FullscreenOut input) : SV_Target
+{
+    int reach = int(ceil(NearReach()));
+    int2 from = int2(input.Position.xy) * BLOCK_SIZE - reach + 1;
+    float most = 0.0;
+    [loop]
+    for (int y = 0; y < BLOCK_SIZE + 2 * reach; y += 2)
+    {
+        [loop]
+        for (int x = 0; x < BLOCK_SIZE + 2 * reach; x += 2)
+        {
+            float4 radius = -Prefiltered.GatherAlpha(PointClamp, float2(from + int2(x, y)) * Sizes.zw);
+            most = max(most, max(max(radius.x, radius.y), max(radius.z, radius.w)));
+        }
+    }
+
+    return NearShare(most.xxxx).x > 0.0 ? float2(min(most, Sizes.x), (1.0 + most / Lens.y) / Lens.x) : 0.0;
+}
+
+struct NearOut
+{
+    float4 Near : SV_Target0;
+    float4 Behind : SV_Target1;     // demi-image préparée, sans les objets proches et flous
+};
+
+NearOut NearPS(FullscreenOut input)
+{
+#ifdef MAUS_LIGHT
+    static const int Samples = 24;
+    static const int Around = 12;
+#else
+    static const int Samples = 48;
+    static const int Around = 24;
+#endif
+    int2 pixel = int2(input.Position.xy);
+    int2 last = int2(1.0 / Sizes.zw + 0.5) - 1;
+    NearOut o;
+    o.Near = 0.0;
+    o.Behind = Prefiltered.Load(int3(pixel, 0));
+    float most = NearBlocks.Load(int3(uint2(pixel) / BLOCK_SIZE, 0)).x;
+    [branch]
+    if (most > 0.0)
+    {
+        float turn = TAU * frac(52.9829189 * frac(dot(input.Position.xy, float2(0.06711056, 0.00583715))));
+        float4 near = 0.0;
+        float open = 0.0;
+        [loop]
+        for (int i = 0; i < Samples; i++)
+        {
+            float distance = most * sqrt((i + 0.5) / Samples);
+            float angle = turn + i * GoldenAngle;
+
+            // Le contour vient de la profondeur en pleine définition, dont on retire le décalage de l'anticrénelage : il avance sans trembler.
+            float2 at = input.UV + float2(cos(angle), sin(angle)) * distance * Sizes.zw;
+            int2 spot = clamp(int2(at * Resolution + Jitter), int2(0, 0), int2(Resolution) - 1);
+            float radius = NearRadius(SceneDepth.Load(int3(spot, 0)).xxxx).x;
+            float share = NearShare(radius.xxxx).x;
+
+            // Un point étale sa lumière sur son propre disque : plus il est petit, plus elle y est dense.
+            radius = clamp(radius, 1.0, Sizes.x);
+            float w = share * saturate(radius - distance + 1.0) * most * most / (radius * radius);
+            near += float4(Prefiltered.Load(int3(min(spot >> 1, last), 0)).rgb, 1.0) * w;
+            open += 1.0 - share;
+        }
+
+        o.Near = float4(near.rgb / max(near.a, 1e-4), 1.0) * (near.a / max(near.a + open, 1e-4));
+
+        // Le décor caché, d'après celui des alentours : le plus près compte le plus, le plus vif le moins.
+        float own = NearShare(-o.Behind.aaaa).x;
+        [branch]
+        if (own > 0.0)
+        {
+            float4 behind = 0.0;
+            float total = 0.0;
+            float farthest = log2(NearReach());
+            [loop]
+            for (int j = 0; j < Around; j++)
+            {
+                float distance = exp2(farthest * (j + 0.5) / Around);
+                float angle = turn + j * GoldenAngle;
+                int2 beside = pixel + int2(round(float2(cos(angle), sin(angle)) * distance));
+                float4 s = Prefiltered.Load(int3(clamp(beside, int2(0, 0), last), 0));
+                float dim = 1.0 / (1.0 + Luminance(s.rgb));
+                float w = (1.0 - NearShare(-s.aaaa).x) * dim * dim / (distance * distance * distance * distance);
+                behind += s * w;
+                total += w;
+            }
+
+            o.Behind = total > 0.0 ? lerp(o.Behind, behind / total, own) : o.Behind;
+        }
+    }
+
+    return o;
+}
+
+// Trajet à l'écran, pendant la pose, d'un point à la distance 1 / nearness ; plafonné comme dans ComposePS.
+float2 Smear(float2 uv, float nearness)
+{
+    float3 world = WorldFromDepth(uv, Lens.w * (1.0 - Lens.z * nearness) / (Lens.w - Lens.z));
+    float4 open = mul(float4(world, 1.0), ShutterOpen);
+    float4 close = mul(float4(world, 1.0), ShutterClose);
+    float2 delta = open.w > 0.01 && close.w > 0.01 ? (close.xy / close.w - open.xy / open.w) * float2(0.5, -0.5) : 0.0;
+    return delta * min(1.0, LONGEST_SMEAR / max(length(delta * Resolution), 1e-3));
+}
+
+// Composition de la ville : le décor vu à travers l'objectif, puis les objets proches et flous par-dessus, étalés le long de leur filé.
+float4 StreetPS(FullscreenOut input) : SV_Target
+{
+    int2 pixel = int2(input.Position.xy);
+    float2 block = NearBlocks.Load(int3(uint2(pixel) / (BLOCK_SIZE * 2), 0));
+    bool near = block.x > 0.0;
+    float hidden = 0.0;
+    float3 color = 0.0;
+    [branch]
+    if (near)
+    {
+        // Sous l'objet et tout contre son contour, où l'image mêle encore les deux, le décor vient de la demi-image.
+        float touch = 0.0;
+        [unroll]
+        for (int k = 0; k < 4; k++)
+        {
+            float2 at = input.UV + InvResolution * (Jitter + float2((k & 1) - 0.5, (k >> 1) - 0.5));
+            touch += dot(NearShare(NearRadius(SceneDepth.GatherRed(PointClamp, at))), 0.25);
+        }
+
+        hidden = max(saturate(touch), smoothstep(0.3, 0.5, NearImage.SampleLevel(LinearClamp, input.UV, 0).a));
+        color = Blurred.SampleLevel(LinearClamp, input.UV, 0).rgb;
+    }
+
+    [branch]
+    if (hidden < 1.0)
+    {
+        WithoutNear = near;
+        color = lerp(ComposePS(input).rgb, color, hidden);
+    }
+
+    [branch]
+    if (near)
+    {
+#ifdef MAUS_LIGHT
+        static const uint Taps = 5;
+#else
+        static const uint Taps = 9;
+#endif
+        float depth = SceneDepth.Load(int3(pixel, 0));
+        float own = NearShare(NearRadius(depth.xxxx)).x;
+        float2 delta = Smear(input.UV, lerp(block.y, 1.0 / LinearDepth(depth), own));
+        float2 around = Sizes.zw * block.x / 9.0;
+        float4 over = 0.0;
+        [loop]
+        for (uint i = 0; i < Taps; i++)
+        {
+            // Lectures réparties le long du filé, et tout autour du point : elles effacent le grain de la spirale.
+            float2 at = delta * (frac(i * 0.618034) - 0.5) + around * (float2(i % 3, i / 3) - 1.0);
+            over += NearImage.SampleLevel(LinearClamp, input.UV + at, 0);
+        }
+
+        over /= Taps;
+        color = color * (1.0 - over.a) + over.rgb;
+    }
+
+    return float4(color, 1.0);
 }
