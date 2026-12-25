@@ -11,19 +11,28 @@ Texture2D<float4> GNormal : register(t5);
 Texture2D<float4> FlowTile : register(t6);
 Texture2D<float> StreakTile : register(t7);
 
-// Réduction de l'image (cinq lectures). Module0.xy = taille d'un pixel de la source. L'alpha porte la part d'eau libre, pour l'eau des trous
-// (WaterRings) : lue sur la surface dessinée, quatre pixels sur seize, là où Module0.z vaut 1, puis réduite comme la couleur.
+// Réduction de l'image (cinq lectures). Module0.xy = taille d'un pixel de la source. L'alpha sert à l'eau des trous (WaterRings). Module0.z :
+// 1, part d'eau dormante, lue sur la surface dessinée, quatre pixels sur seize ; 0, la même, réduite comme la couleur ; 2, le point le plus
+// sombre de la source ; 3, le plus sombre de son alpha.
 float4 DownPS(FullscreenOut input) : SV_Target
 {
-    float2 d = Module0.xy;
-    float4 sum = DownSource.SampleLevel(LinearClamp, input.UV, 0.0) * 4.0;
-    sum += DownSource.SampleLevel(LinearClamp, input.UV + float2(-d.x, -d.y), 0.0);
-    sum += DownSource.SampleLevel(LinearClamp, input.UV + float2(d.x, -d.y), 0.0);
-    sum += DownSource.SampleLevel(LinearClamp, input.UV + float2(-d.x, d.y), 0.0);
-    sum += DownSource.SampleLevel(LinearClamp, input.UV + float2(d.x, d.y), 0.0);
-    sum /= 8.0;
+    const float2 taps[5] = { float2(0.0, 0.0), float2(-1.0, -1.0), float2(1.0, -1.0), float2(-1.0, 1.0), float2(1.0, 1.0) };
+    float4 sum = 0.0;
+    float dark = 1.0;
+    [unroll]
+    for (uint k = 0u; k < 5u; k++)
+    {
+        float4 tap = DownSource.SampleLevel(LinearClamp, input.UV + Module0.xy * taps[k], 0.0);
+        sum += tap * (k == 0u ? 0.5 : 0.125);
+        dark = min(dark, Module0.z > 2.0 ? tap.a : min(tap.r, min(tap.g, tap.b)));
+    }
+
     [branch]
-    if (Module0.z > 0.0)
+    if (Module0.z > 1.0)
+    {
+        sum.a = dark;
+    }
+    else if (Module0.z > 0.0)
     {
         int2 corner = int2(input.UV / InvResolution) - 2;
         const int2 spots[4] = { int2(0, 1), int2(2, 0), int2(1, 3), int2(3, 2) };
@@ -32,7 +41,7 @@ float4 DownPS(FullscreenOut input) : SV_Target
         for (uint i = 0u; i < 4u; i++)
         {
             int3 pixel = int3(corner + spots[i], 0);
-            sum.a += OpenWater(GNormal.Load(pixel).z, GAlbedo.Load(pixel).a) * 0.25;
+            sum.a += StillWater(GNormal.Load(pixel).z, GAlbedo.Load(pixel).a) * 0.25;
         }
     }
 

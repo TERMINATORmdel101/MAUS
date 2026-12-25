@@ -29,6 +29,16 @@ float OpenWater(float wet, float roughness)
     return smoothstep(0.95, 1.0, wet) * (1.0 - smoothstep(0.28, 0.34, roughness));
 }
 
+// La même, dormante seulement : un trou, une dalle affaissée. L'eau qui court dans un caniveau est plus rugueuse (MatAsphaltPainted), celle d'un
+// trou n'y arrive qu'à 40 m.
+static const float StillWaterFrom = 0.078;
+static const float StillWaterTo = 0.09;
+
+float StillWater(float wet, float roughness)
+{
+    return OpenWater(wet, roughness) * (1.0 - smoothstep(StillWaterFrom, StillWaterTo, roughness));
+}
+
 float2 AirUV(float3 world, float slice)
 {
     float x = clamp((world.x - AirXMin) / AirXStep, 0.0, AirXCount - 1.0);
