@@ -16,7 +16,7 @@ public class VilleProcesseurTests(ITestOutputHelper output)
     public void The_water_stays_bounded_over_a_long_run()
     {
         // Une capture ne voit que quelques pas : ici, vingt secondes continues après la fin du remplissage.
-        using var pool = new VilleCpuPool(4, new VilleCpuLoad());
+        using var pool = new VilleCpuPool(4, new VilleCpuLoad()) { LimitSeconds = 60 };
         var workload = new VilleCpuWorkload();
         workload.Prepare(pool);
         const long First = 96 * VilleCpuThread.TicksPerSecond;
@@ -49,7 +49,7 @@ public class VilleProcesseurTests(ITestOutputHelper output)
     [Fact]
     public void The_ground_has_puddles_film_and_rings_in_believable_amounts()
     {
-        using var pool = new VilleCpuPool(4, new VilleCpuLoad());
+        using var pool = new VilleCpuPool(4, new VilleCpuLoad()) { LimitSeconds = 60 };
         var workload = new VilleCpuWorkload();
         var frame = new VilleCpuFrame();
         workload.Prepare(pool);
@@ -102,7 +102,7 @@ public class VilleProcesseurTests(ITestOutputHelper output)
     {
         // Une rue mouillée, pas inondée : l'eau libre (celle que le dessin montre comme une flaque) court au pied des bordures, le milieu de la
         // chaussée et les trottoirs s'égouttent et ne gardent que quelques flaques.
-        using var pool = new VilleCpuPool(4, new VilleCpuLoad());
+        using var pool = new VilleCpuPool(4, new VilleCpuLoad()) { LimitSeconds = 60 };
         var water = new VilleCpuStreetWater();
         var frame = new VilleCpuFrame();
         water.Prepare(pool);
@@ -149,7 +149,7 @@ public class VilleProcesseurTests(ITestOutputHelper output)
     [Fact]
     public void The_crowns_fall_on_the_ground_in_front_of_the_camera()
     {
-        using var pool = new VilleCpuPool(2, new VilleCpuLoad());
+        using var pool = new VilleCpuPool(2, new VilleCpuLoad()) { LimitSeconds = 60 };
         var workload = new VilleCpuWorkload();
         var frame = new VilleCpuFrame();
         workload.Prepare(pool);
@@ -170,7 +170,7 @@ public class VilleProcesseurTests(ITestOutputHelper output)
     [Fact]
     public void Steps_and_publications_allocate_nothing()
     {
-        using var pool = new VilleCpuPool(3, new VilleCpuLoad());
+        using var pool = new VilleCpuPool(3, new VilleCpuLoad()) { LimitSeconds = 60 };
         var workload = new VilleCpuWorkload();
         var frame = new VilleCpuFrame();
         workload.Prepare(pool);
@@ -201,7 +201,7 @@ public class VilleProcesseurTests(ITestOutputHelper output)
     {
         foreach (var workers in new[] { 1, 2, 4, VilleCpuThread.DefaultWorkers(light: false) })
         {
-            using var pool = new VilleCpuPool(workers, new VilleCpuLoad());
+            using var pool = new VilleCpuPool(workers, new VilleCpuLoad()) { LimitSeconds = 60 };
             var workload = new VilleCpuWorkload();
             var frame = new VilleCpuFrame();
             var watch = Stopwatch.StartNew();
