@@ -8,7 +8,7 @@ namespace Maus.Bench.Scenes.Ville;
 /// Route de rendu de la ville, dans l'ordre d'une image :
 /// 0 reprise du résultat du processeur (jamais d'attente), 1 champs d'eau puis calculs sur la carte, 2 ombres, 3 image dans le
 /// sol (objets, puis ciel et brume, puis niveaux flous), 4 G-buffer, 5 lumières, 6 reflets, 7 atmosphère ; puis l'anticrénelage
-/// commun ; 8 pluie et effets transparents ; puis halo et image finale communs. Les registres de textures sont vidés entre les
+/// commun ; 8 eau au sol, puis objectif, pluie et film ; puis halo et image finale communs. Les registres de textures sont vidés entre les
 /// passes, sauf t14 et t15 (champs d'eau), reposés par la route : un module n'a rien à défaire.
 /// </summary>
 internal sealed class VilleRoute
@@ -25,6 +25,7 @@ internal sealed class VilleRoute
     private readonly IVilleMirrored[] _mirrored;
     private readonly IVilleOpaque[] _opaque;
     private readonly IVilleResolve[] _resolve;
+    private readonly IVilleGroundOverlay[] _groundOverlay;
     private readonly IVilleOverlay[] _overlay;
     private readonly bool _withMirror;
 
@@ -45,6 +46,7 @@ internal sealed class VilleRoute
         _mirrored = [.. modules.OfType<IVilleMirrored>()];
         _opaque = [.. modules.OfType<IVilleOpaque>()];
         _resolve = [.. modules.OfType<IVilleResolve>()];
+        _groundOverlay = [.. modules.OfType<IVilleGroundOverlay>()];
         _overlay = [.. modules.OfType<IVilleOverlay>()];
         _withMirror = frame.Light;
         BuildRays(frame, modules);
@@ -116,15 +118,27 @@ internal sealed class VilleRoute
         var cmd = frame.Commands;
         cmd.SetConstants(0, frame.Constants);
         _water.Bind(cmd);
+        foreach (var module in _groundOverlay)
+        {
+            Prepare();
+            module.DrawGroundOverlay(frame, target);
+            ClearBindings(cmd);
+        }
+
         foreach (var module in _overlay)
         {
-            cmd.SetRenderTarget(target, frame.Post.Depth);
-            _lightSource?.BindLights(frame);
+            Prepare();
             module.DrawOverlay(frame, target);
             ClearBindings(cmd);
         }
 
         VilleWaterFields.Unbind(cmd);
+
+        void Prepare()
+        {
+            cmd.SetRenderTarget(target, frame.Post.Depth);
+            _lightSource?.BindLights(frame);
+        }
     }
 
     private void Shadows(VilleFrame frame, ICommandList cmd)

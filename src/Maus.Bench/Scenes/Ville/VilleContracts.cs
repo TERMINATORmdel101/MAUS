@@ -93,7 +93,16 @@ internal interface IVilleTraced
     IEnumerable<VilleKitBatch> TracedBatches { get; }
 }
 
-/// <summary>Passe 8 : après l'anticrénelage, dans l'image HDR (pluie, éclaboussures, gouttes) : pas de traînée dans l'historique.</summary>
+/// <summary>
+/// Passe 8, d'abord : l'eau posée sur le sol et sur les murs. Avant le flou de l'objectif, qui la floute avec ce qui la porte : dessinée
+/// après lui, elle s'arrêtait net au contour d'un poteau proche, au milieu de son bord doux.
+/// </summary>
+internal interface IVilleGroundOverlay
+{
+    void DrawGroundOverlay(VilleFrame frame, ITexture target);
+}
+
+/// <summary>Passe 8, ensuite : après l'anticrénelage, dans l'image HDR (objectif, pluie, film) : pas de traînée dans l'historique.</summary>
 internal interface IVilleOverlay
 {
     void DrawOverlay(VilleFrame frame, ITexture target);

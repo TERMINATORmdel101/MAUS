@@ -12,9 +12,9 @@ namespace Maus.Bench.Scenes.Ville;
 /// sol, filets sur les façades. L'eau est un miroir que les ondulations du processeur bercent (ville_water.hlsli) ; ses ronds sont posés ici,
 /// après l'anticrénelage, qui les effaçait (WaterRings). Les couronnes viennent des impacts tirés par la carte et, près de la caméra, de
 /// ceux que publie le processeur (<see cref="VilleCpuFrame"/>) ; sans lui, l'image reste juste. L'eau au sol passe avant l'objectif
-/// (<see cref="Water"/>), tout ce qui tombe après lui.
+/// (<see cref="DrawGroundOverlay"/>), tout ce qui tombe après lui (<see cref="DrawOverlay"/>).
 /// </summary>
-internal sealed class VilleRain : IVilleModule, IVilleCompute, IVilleOverlay
+internal sealed class VilleRain : IVilleModule, IVilleCompute, IVilleGroundOverlay, IVilleOverlay
 {
     private const int DropStride = 48;
     private const int HitStride = 16;
@@ -76,15 +76,7 @@ internal sealed class VilleRain : IVilleModule, IVilleCompute, IVilleOverlay
     private IPipeline? _veil;
     private IPipeline? _veilUp;
 
-    public VilleRain() => Water = new GroundWater(this);
-
     public string Name => "pluie";
-
-    /// <summary>
-    /// L'eau au sol et sur les murs, à ranger avant l'objectif : il la floute avec ce qui la porte. Dessinée après lui, elle s'arrêtait net au
-    /// contour d'un poteau proche, au milieu de son bord doux.
-    /// </summary>
-    public IVilleModule Water { get; }
 
     public void Load(VilleLoad load)
     {
@@ -164,7 +156,8 @@ internal sealed class VilleRain : IVilleModule, IVilleCompute, IVilleOverlay
         _cameraVelocity = CameraVelocity(time);
     }
 
-    private void DrawWater(VilleFrame frame, ITexture target)
+    /// <summary>L'eau au sol et sur les murs, avant l'objectif : il la floute avec ce qui la porte.</summary>
+    public void DrawGroundOverlay(VilleFrame frame, ITexture target)
     {
         var cmd = frame.Commands;
         var depth = frame.Post.Depth;
@@ -438,21 +431,5 @@ internal sealed class VilleRain : IVilleModule, IVilleCompute, IVilleOverlay
         var b = VilleCamera.At(time + span).Position;
         var delta = (b - a) / (2f * span);
         return new Vector2(delta.X, delta.Z);
-    }
-
-    /// <summary>Le premier temps de la pluie, rangé avant l'objectif. Tout lui vient de <see cref="VilleRain"/>, qui charge et libère.</summary>
-    private sealed class GroundWater(VilleRain rain) : IVilleModule, IVilleOverlay
-    {
-        public string Name => rain.Name;
-
-        public void Load(VilleLoad load)
-        {
-        }
-
-        public void DrawOverlay(VilleFrame frame, ITexture target) => rain.DrawWater(frame, target);
-
-        public void Dispose()
-        {
-        }
     }
 }
