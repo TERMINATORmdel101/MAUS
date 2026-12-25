@@ -13,6 +13,9 @@ static const float StreetDrainX = 4.25;
 static const float StreetDrainFirst = 6.0;
 static const float StreetDrainStep = 24.0;
 
+// La ruelle, derrière la façade du côté x positif : son milieu et sa demi-largeur en z (VilleAlley.ZMin et ZMax, vérifié par VilleRayonsTests).
+static const float2 StreetAlley = float2(121.275, 2.175);
+
 static const float3 StreetPaintWhite = float3(0.6, 0.59, 0.55);
 
 // Bande peinte d'après sa distance au bord (m), adoucie sur la taille d'un pixel.
@@ -142,8 +145,9 @@ float StreetWarmth(float2 p)
 #endif
 }
 
-// Le sol en un point quelconque, d'après sa hauteur et sa normale : bordure, trottoir ou chaussée. Pour un rayon, qui ne connaît pas les
-// boîtes de la rue ; registres t2 à t7 de VilleMaterialBank et ceux de l'eau (VilleWaterFields).
+// Le sol en un point quelconque, d'après sa place, sa hauteur et sa normale : bordure, trottoir ou chaussée. Pour un rayon, qui ne connaît pas
+// les boîtes de la rue ; registres t2 à t7 de VilleMaterialBank et ceux de l'eau (VilleWaterFields). La ruelle est au niveau de la chaussée,
+// mais en ciment : un rayon y voit les dalles du trottoir, sans le caniveau ni les trous de ville_alley.hlsl.
 VilleMaterial StreetMaterial(float3 world, float3 normal)
 {
     if (normal.y < 0.5)
@@ -152,7 +156,7 @@ VilleMaterial StreetMaterial(float3 world, float3 normal)
     }
 
     float warmth = StreetWarmth(world.xz);
-    if (world.y > 0.05)
+    if (world.y > 0.05 || (world.x > StreetShape.w && abs(world.z - StreetAlley.x) < StreetAlley.y))
     {
         return MatSidewalk(world, Time, warmth);
     }

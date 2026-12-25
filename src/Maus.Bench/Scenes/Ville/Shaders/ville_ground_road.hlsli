@@ -221,15 +221,15 @@ VilleMaterial MatAsphaltPainted(float3 world, float time, float4 paint, float2 c
     // Huile : le film fait des anneaux de couleur, à peine, là où il s'amincit.
     m.Albedo += GroundIridescence(oil.y * 1.1 + small * 0.4) * 0.026 * oil.x * smoothstep(0.02, 0.35, oil.y) * (1.0 - flood);
 
-    // Eau : trouble dans un trou, avec les anneaux de pluie. Dans le caniveau, que VilleCpuGround creuse vers chaque grille, elle court vers la
-    // grille la plus proche à la vitesse que donne le processeur : rides couchées par le courant, emportées, et les anneaux moins nets.
+    // Eau : trouble dans un trou ; les ronds de la pluie sont posés plus tard (WaterRings). Dans le caniveau, que VilleCpuGround creuse vers
+    // chaque grille, elle court vers la grille la plus proche à la vitesse que donne le processeur : rides couchées par le courant, emportées.
     float3 water = float3(0.0, 1.0, 0.0);
     float waterRoughness = 0.06;
     [branch]
     if (flood > 0.0)
     {
         m.Albedo = lerp(m.Albedo, GroundMurk(m.Albedo, max(held, 0.0) + max(depth, 0.0)), flood);
-        water = MatWaterNormal(p, world, time, max(depth, held), grad, waterRoughness);
+        water = MatWaterNormal(p, world, grad, waterRoughness);
 
         // Dans un trou, les ondes n'ont pas la place de grandir : son miroir est plus calme que celui d'une grande flaque.
         water = normalize(lerp(water, float3(0.0, 1.0, 0.0), 0.5 * pool));
@@ -250,12 +250,6 @@ VilleMaterial MatAsphaltPainted(float3 world, float time, float4 paint, float2 c
     m.Roughness = lerp(m.Roughness, waterRoughness, flood);
     GroundFlood = flood;
     return m;
-}
-
-// La même chaussée, sans marquage ni caniveau.
-VilleMaterial MatAsphalt(float3 world, float time)
-{
-    return MatAsphaltPainted(world, time, 0.0, float2(-1.0, 0.0), 0.0);
 }
 
 #endif

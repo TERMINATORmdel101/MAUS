@@ -1,5 +1,5 @@
 // Benchmark MAUS, ville : outils communs des reflets (module VilleReflections) : sol mouillé, traînées, vitres. Règles dans PLAN.md,
-// « Le sol mouillé ». Fonctions sans état autant que possible : les tests les exécutent sur la carte (VilleRefletsTests).
+// « Les reflets ». Fonctions sans état autant que possible : les tests les exécutent sur la carte (VilleRefletsTests).
 #ifndef MAUS_VILLE_REFLECTIONS_COMMON_HLSLI
 #define MAUS_VILLE_REFLECTIONS_COMMON_HLSLI
 #include "ville_water.hlsli"

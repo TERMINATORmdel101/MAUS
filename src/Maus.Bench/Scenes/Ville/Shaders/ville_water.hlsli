@@ -52,14 +52,6 @@ float ShoreAmount(float depth)
     return smoothstep(ShoreStart, PuddleStart, depth);
 }
 
-// Part des ronds de pluie que les ondes du processeur remplacent dans une flaque : aucune. Il y laisse tomber 150 gouttes par mètre carré et
-// par seconde : leurs ondes se croisent en un clapot serré, lu dans des cases de 2 cm, qui hachait le reflet d'un trou en petites briques.
-// Elles bercent l'eau (RippleSlopeAniso) ; les ronds sont dessinés un à un (WaterRings, ville_rain_ground.hlsl).
-float RippleLive(float depth)
-{
-    return 0.0;
-}
-
 // Vitesse d'écoulement en m/s (0 à 0,4 dans les caniveaux, jusqu'à 2 près des grilles) : 0 sans processeur ou hors de la grille.
 float WaterSpeed(float2 xz)
 {
@@ -73,7 +65,7 @@ float WaterSpeed(float2 xz)
     return WaterGrid.SampleLevel(LinearClamp, uv, 0).y * inside;
 }
 
-// Part du champ d'ondulations du processeur en ce point (0 hors de sa fenêtre et sans processeur) : le reste reçoit les anneaux procéduraux.
+// Part du champ d'ondulations du processeur en ce point : elle s'efface au bord de sa fenêtre ; 0 au-delà, et sans processeur.
 float RippleWindowWeight(float2 xz)
 {
     if (CpuInfo.z < 0.5)
@@ -84,13 +76,13 @@ float RippleWindowWeight(float2 xz)
     return 1.0 - smoothstep(0.7, 1.0, length(xz - RippleWindow.xy) / RippleWindow.z);
 }
 
-// Ce que la pluie fait à une eau calme, en plus de la houle : pente (xy), et ce que le pixel ne montre plus (z, de 0 à 1), à changer en
-// rugosité. Pente nulle : ses ronds courent trop vite pour l'anticrénelage, qui les effaçait, et sont posés après lui (WaterRings,
-// ville_rain_ground.hlsl). Au loin, ils ne se dessinent plus : l'eau y devient un peu plus rugueuse, sans cesser d'être un miroir.
+// Ce que le pixel ne montre plus des ronds de pluie (de 0 à 0,25), à changer en rugosité. Ils ne sont pas dans la pente de l'eau : ils courent
+// trop vite pour l'anticrénelage, qui les effaçait, et sont posés après lui (WaterRings, ville_rain_ground.hlsl). Au loin, ils ne se
+// dessinent plus : l'eau y devient un peu plus rugueuse, sans cesser d'être un miroir.
 // footprint : taille du pixel au sol (m), moyenne géométrique de son petit et de son grand côté.
-float3 RainRingSlope(float2 xz, float time, float footprint)
+float RainRingsHidden(float footprint)
 {
-    return float3(0.0, 0.0, 0.25 * smoothstep(0.008, 0.024, footprint));
+    return 0.25 * smoothstep(0.008, 0.024, footprint);
 }
 
 // Pentes de l'eau en un point du sol vu à cette distance : nulles hors de la fenêtre et sans processeur. Le niveau suit la taille
@@ -120,6 +112,9 @@ float2 RippleSlope(float2 xz, float distance)
 // Houle d'une flaque : le même champ, dont on ne garde que les ondes de plus de 30 cm. Vent et pluie font respirer le reflet, une enseigne y
 // ondule sans se défaire. Lu au niveau des cases de 16 cm, où la pente vaut 0,011 en moyenne ; le passage d'une case à l'autre est adouci,
 // sinon leur grille se voit dans une ligne droite. Un tiers seulement : vu de si bas, la moitié coupait déjà les lettres en morceaux.
+// Ces ondes bercent l'eau, elles ne dessinent pas les ronds de pluie : le processeur laisse tomber 150 gouttes par mètre carré et par
+// seconde, et leurs ondes se croisent en un clapot serré, lu dans des cases de 2 cm, qui hachait le reflet d'un trou en petites briques.
+// Les ronds sont dessinés un à un (WaterRings, ville_rain_ground.hlsl).
 // dx, dy : dérivées de xz à l'écran.
 float2 RippleSlopeAniso(float2 xz, float2 dx, float2 dy)
 {

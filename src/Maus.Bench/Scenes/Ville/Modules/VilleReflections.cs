@@ -10,7 +10,7 @@ namespace Maus.Bench.Scenes.Ville;
 /// Puis, dans les deux, le reflet des petites sources vives sur le sol, calculé source par source : vasques des lampadaires et feux des
 /// voitures. Vues dans le sol, elles tiennent dans moins d'un pixel : tirées au hasard ou lues dans une image, elles clignoteraient. En mode
 /// normal, un rayon vérifie que rien ne les cache.
-/// Règles : « Le sol mouillé » dans PLAN.md.
+/// Règles : « Les reflets » dans PLAN.md.
 /// </summary>
 internal sealed class VilleReflections : IVilleModule, IVilleCompute, IVilleResolve, IVilleRayTracer
 {

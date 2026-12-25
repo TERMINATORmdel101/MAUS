@@ -131,6 +131,35 @@ public sealed class VilleRayonsTests
         }
         """;
 
+    /// <summary>
+    /// La marche des shaders : un rayon par pixel d'un carré de 64, et cinq carrés l'un sous l'autre, un nombre de quatre octets par pixel :
+    /// distance, triangle, poids de ses deux derniers sommets, puis 1 si un obstacle quelconque arrête le rayon.
+    /// </summary>
+    private const string MarchShader = """
+
+        StructuredBuffer<float4> Shots : register(t1);      // départ d'un rayon et sa portée, puis sa direction
+
+        float4 CheckPS(FullscreenOut input) : SV_Target
+        {
+            uint2 at = (uint2)input.Position.xy;
+            uint i = 2u * (at.x + 64u * (at.y % 64u));
+            uint square = at.y / 64u;
+            uint bits;
+            [branch]
+            if (square == 4u)
+            {
+                bits = RayBlocked(Shots[i].xyz, Shots[i + 1u].xyz, Shots[i].w) ? 1u : 0u;
+            }
+            else
+            {
+                RayHit hit = RayMarch(Shots[i].xyz, Shots[i + 1u].xyz, Shots[i].w, true);
+                bits = square == 0u ? asuint(hit.Distance) : square == 1u ? hit.Triangle : asuint(square == 2u ? hit.Weight.x : hit.Weight.y);
+            }
+
+            return float4(bits & 255u, (bits >> 8) & 255u, (bits >> 16) & 255u, bits >> 24) / 255.0;
+        }
+        """;
+
     private const float Far = 600f;
 
     private static readonly Lazy<Street> Loaded = new(Street.Load);
@@ -231,6 +260,97 @@ public sealed class VilleRayonsTests
         Assert.InRange(visited / rays.Length, 5, 150);
     }
 
+    /// <summary>
+    /// La marche des shaders, sur le tampon que la carte reçoit et par les deux interfaces, trouve ce que trouve la même marche en C#, que
+    /// l'essai précédent compare à tous les triangles : distance, poids des sommets, et réponse d'un rayon qu'un obstacle quelconque arrête.
+    /// </summary>
+    [WarpFact]
+    public void The_march_of_the_shaders_finds_what_the_march_in_csharp_finds()
+    {
+        const int Side = 64;
+        const int Count = Side * Side;
+        var street = Loaded.Value;
+        var random = new Random(20261225);
+        var shots = new Vector4[2 * Count];
+        for (var i = 0; i < Count; i++)
+        {
+            Vector3 d;
+            do
+            {
+                d = new Vector3((random.NextSingle() * 2f) - 1f, (random.NextSingle() * 2f) - 1f, (random.NextSingle() * 2f) - 1f);
+            }
+            while (d.LengthSquared() is < 0.01f or > 1f);
+
+            d = i % 60 == 0 ? new Vector3(i % 180 == 0 ? 1f : 0f, i % 180 == 60 ? 1f : 0f, i % 180 == 120 ? 1f : 0f) : Vector3.Normalize(d);
+            var start = new Vector3((random.NextSingle() * 14f) - 7f, 0.05f + (random.NextSingle() * 14f), random.NextSingle() * 300f);
+
+            // Un rayon sur quatre porte moins loin : ce qui est au-delà ne compte pas, comme la façade derrière une lampe.
+            shots[2 * i] = new Vector4(start, i % 4 == 0 ? random.NextSingle() * 30f : Far);
+            shots[(2 * i) + 1] = new Vector4(d, 0f);
+        }
+
+        var expected = new VilleRayHit[Count];
+        Parallel.For(0, Count, i =>
+            expected[i] = street.Tree.Cast(street.Ordered, shots[2 * i].AsVector3(), shots[(2 * i) + 1].AsVector3(), shots[2 * i].W));
+        Assert.InRange(expected.Count(hit => hit.Triangle >= 0), Count / 2, Count * 9 / 10);
+
+        var data = street.Bytes();
+        var tree = new BufferDesc(data.Length, BufferUsage.Structured, 16, "Essai : arbre");
+        var rays = new BufferDesc(shots.Length * 16L, BufferUsage.Structured, 16, "Essai : rayons");
+        Warp.Run(() =>
+        {
+            var source = ShaderLibrary.Resolve("ville_rays.hlsli", 0) + MarchShader;
+            var vs = Warp.Compile(source, "FullscreenVS", "vs_5_0");
+            var ps = Warp.Compile(source, "CheckPS", "ps_5_0");
+            foreach (var api in new[] { GpuApi.Direct3D11, GpuApi.Direct3D12 })
+            {
+                using var device = Warp.Device(api, Side, 5 * Side);
+                using var pipeline = device.CreatePipeline(PostProcess.Fullscreen("Essai", vs, ps, PixelFormat.Rgba8Unorm, BlendMode.Opaque));
+                using var treeBuffer = device.CreateBuffer(tree, data);
+                using var rayBuffer = device.CreateBuffer(rays, MemoryMarshal.AsBytes(shots.AsSpan()));
+                device.BeginFrame();
+                var cmd = device.Commands;
+                cmd.SetRenderTarget(device.BackBuffer);
+                cmd.SetPipeline(pipeline);
+                cmd.SetBuffer(0, treeBuffer);
+                cmd.SetBuffer(1, rayBuffer);
+                cmd.Draw(3);
+                var found = MemoryMarshal.Cast<byte, uint>(device.ReadTexture(device.BackBuffer)).ToArray();
+                device.Present();
+                device.WaitIdle();
+                Compare(api, found);
+            }
+        });
+
+        void Compare(GpuApi api, uint[] found)
+        {
+            Assert.Equal(5 * Count, found.Length);
+            var same = 0;
+            for (var i = 0; i < Count; i++)
+            {
+                var hit = expected[i];
+                var distance = Number(i);
+                var triangle = (int)found[Count + i];
+                var weights = new Vector2(Number((2 * Count) + i), Number((3 * Count) + i));
+                var ray = $"{api}, rayon {i}, triangle {hit.Triangle} à {hit.Distance} m en C#, {triangle} à {distance} m dans le shader";
+                Assert.True(MathF.Abs(distance - hit.Distance) <= 1e-4f * hit.Distance, ray);
+                Assert.True((triangle >= 0) == (hit.Triangle >= 0), ray);
+                Assert.True((found[(4 * Count) + i] != 0) == (hit.Triangle >= 0), ray + ", mauvaise réponse du rayon qu'un obstacle arrête");
+                if (triangle == hit.Triangle)
+                {
+                    same++;
+                    var gap = Vector2.Distance(weights, new Vector2(hit.U, hit.V));
+                    Assert.True(gap <= 1e-3f, $"{ray}, poids {hit.U} et {hit.V} en C#, {weights.X} et {weights.Y} dans le shader");
+                }
+            }
+
+            // Là où deux triangles se touchent, un arrondi suffit à changer de triangle, à la même distance.
+            Assert.InRange(same, Count - (Count / 100), Count);
+
+            float Number(int place) => BitConverter.UInt32BitsToSingle(found[place]);
+        }
+    }
+
     /// <summary>Deux chargements donnent les mêmes octets, sous les tailles promises : un million de triangles, 128 Mo.</summary>
     [Fact]
     public void Two_loadings_send_the_same_bytes()
@@ -319,7 +439,7 @@ public sealed class VilleRayonsTests
 
     /// <summary>
     /// Les rayons s'arrêtent aux murs de la ruelle, et son shader lit ses néons et ses traces avec les bonnes places : ses murs y sont recopiés,
-    /// comme la table que son lot emporte.
+    /// comme la table que son lot emporte. Celui du sol recopie la place de la ruelle, pour y voir du ciment.
     /// </summary>
     [Fact]
     public void A_ray_that_enters_the_alley_stops_at_its_walls()
@@ -339,6 +459,9 @@ public sealed class VilleRayonsTests
 
         var walls = string.Create(CultureInfo.InvariantCulture, $"static const float4 AlleyWalls = float4(0.0, {VilleAlley.ZMin}, {VilleAlley.ZMax}, {VilleAlley.XEnd:F1});");
         Assert.Contains(walls, ShaderLibrary.Resolve("ville_rays_alley.hlsl", 0), StringComparison.Ordinal);
+        const float Half = (VilleAlley.ZMax - VilleAlley.ZMin) / 2f;
+        var ground = string.Create(CultureInfo.InvariantCulture, $"static const float2 StreetAlley = float2({Middle:0.0##}, {Half:0.0##});");
+        Assert.Contains(ground, ShaderLibrary.Resolve("ville_rays_ground.hlsl", 0), StringComparison.Ordinal);
         var alley = VilleAlley.Build(light: false);
         Assert.Equal(alley.Data, alley.Kit.Shape().Table);
     }

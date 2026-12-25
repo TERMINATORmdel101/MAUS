@@ -2,7 +2,7 @@
 // commune (KitMaterial) ; ici, ce qui n'est qu'à elle : son sol de ciment défoncé, ses enseignes, ses verres allumés, et les traces que chaque
 // pièce accrochée a laissées sur son mur.
 // Hors du mode léger, ses lumières sont dans le tampon du module Lumières (t9, fin du tampon) : la passe 5 de ce module les éclaire avec
-// leurs ombres, et MirrorShade dans l'image du sol. En mode léger, LightAt, MirrorPS et ResolvePS les éclairent ici, sans ombre portée.
+// leurs ombres. En mode léger, LightAt, MirrorPS et ResolvePS les éclairent ici, sans ombre portée.
 #include "ville_rooms.hlsli"
 #include "ville_contact.hlsli"
 
@@ -617,16 +617,15 @@ VilleMaterial AlleyGround(float3 world, float3 n, out float flood)
     [branch]
     if (flood > 0.0)
     {
-        float3 rings = RainRingSlope(p, Time, s.Pixel);
-        float2 ripple = rings.xy * Weather.x;
+        float hidden = RainRingsHidden(s.Pixel);
+        float2 ripple = 0.0;
         if (running > 0.0)
         {
             float toGrate = p.x < 18.0 ? 13.25 - p.x : 22.85 - p.x;
-            ripple += MatFlowSlope(p.yx, Time, 0.32, toGrate > 0.0 ? 1.0 : -1.0).yx * running * 0.3 * saturate(1.5 - s.Pixel / 0.014);
+            ripple = MatFlowSlope(p.yx, Time, 0.32, toGrate > 0.0 ? 1.0 : -1.0).yx * running * 0.3 * saturate(1.5 - s.Pixel / 0.014);
         }
 
         surface3 = normalize(float3(-ripple.x, 1.0, -ripple.y));
-        float hidden = rings.z;
         float agitation = hidden + saturate(length(ripple) * 2.0) * 0.3;
         surfaceRoughness = 0.035 + Weather.x * (0.01 + 0.045 * saturate(agitation) + 0.05 * hidden) + saturate((length(CameraPos - world) - 8.0) / 60.0) * 0.04;
     }
@@ -670,14 +669,11 @@ float3 LightAt(AlleyLight light, float3 world, out float3 toLight)
     return light.ColorIntensity.rgb * light.ColorIntensity.a * Flicker(light.Info.y) * falloff * falloff / (d2 + 1.0);
 }
 
-// Image dans le sol : une lumière simple suffit, l'eau la brouille. Hors du mode léger, celle du tampon des lumières (rue et ruelle).
+// Image dans le sol, en mode léger : une lumière simple suffit, l'eau la brouille.
 float4 MirrorPS(KitPixel p) : SV_Target
 {
     WallLite = 1.0;
     VilleMaterial m = AlleyMaterial(p);
-#ifndef MAUS_LIGHT
-    return float4(KitMirrorColor(m, p.World), 1.0);
-#else
     float3 color = m.Emissive + m.Albedo * float3(0.02, 0.022, 0.03);
     uint count = (uint)Module0.x;
     [loop]
@@ -689,7 +685,6 @@ float4 MirrorPS(KitPixel p) : SV_Target
     }
 
     return float4(color, 1.0);
-#endif
 }
 
 float4 ResolvePS(FullscreenOut input) : SV_Target
