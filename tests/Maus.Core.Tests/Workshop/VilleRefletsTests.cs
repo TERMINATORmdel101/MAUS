@@ -179,6 +179,22 @@ public class VilleRefletsTests
         }
         """;
 
+    /// <summary>
+    /// Une lettre pleine de 0,3 m (aucune carte posée : distance nulle dans toute sa case), et l'air autour d'elle, sur 1,2 m : rouge, la
+    /// distance que lit sa lueur ; vert, 1 si la lettre elle-même déborde de sa case ; bleu, 1 si le signe est connu.
+    /// </summary>
+    private const string AroundShader = """
+
+        float4 CheckPS(FullscreenOut input) : SV_Target
+        {
+            float2 p = float2((input.UV.x - 0.5) * 1.2, 0.0);
+            float4 row = float4(0.0, 0.0, 0.3, 0.3);
+            TextHit hit = TextDistance(GlyphMap, p, row, uint4(65u, 0u, 0u, 0u), 1.0, false, 0.0, float2(0.002, 0.0), float2(0.0, 0.002));
+            bool spills = abs(p.x) > 0.151 && hit.Distance < 1.0;
+            return float4(saturate(hit.Around), spills ? 1.0 : 0.0, hit.Index == 0.0 ? 1.0 : 0.0, 1.0);
+        }
+        """;
+
     [Fact]
     public void The_streak_levels_grow_by_the_same_ratio_as_read_by_the_ground_shader()
     {
@@ -318,6 +334,25 @@ public class VilleRefletsTests
             var cell = VilleLightGrid.CellOf(door.X * 1.06f, door.Y);
             var (start, count) = ((int)grid.Cells[cell * 2], (int)grid.Cells[(cell * 2) + 1]);
             Assert.Contains((uint)lamp, grid.Indices.Skip(start).Take(count));
+        }
+    }
+
+    [WarpFact]
+    public void The_glow_of_a_neon_letter_does_not_stop_at_its_box()
+    {
+        const int Width = 256;
+        var pixels = Warp.Draw(ShaderLibrary.Resolve("ville_signs.hlsl", 0) + AroundShader, Width, 4);
+        for (var x = 0; x < Width; x++)
+        {
+            // Dans sa case (0,15 m de chaque côté), zéro ; dehors, la distance à la case, sans marche, jusqu'à 0,35 m.
+            var beyond = MathF.Abs(((x + 0.5f) / Width) - 0.5f) * 1.2f - 0.15f;
+            if (beyond < 0.345f)
+            {
+                Assert.InRange(pixels[x * 4] / 255f, MathF.Max(beyond, 0f) - 0.003f, MathF.Max(beyond, 0f) + 0.003f);
+                Assert.Equal(255, pixels[(x * 4) + 2]);
+            }
+
+            Assert.Equal(0, pixels[(x * 4) + 1]);
         }
     }
 

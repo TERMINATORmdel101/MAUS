@@ -124,13 +124,13 @@ float3 SignNeonRadiance(float3 color, float power, float distance01)
 // peine. Assez pour qu'on lise la lettre morte, pas assez pour la croire allumée.
 static const float SignGhost = 0.035;
 
-// Un tube peint sur la face, d'après sa distance d (m) : lumière sur la tôle tout autour, et le tube lui-même quand il n'est plus en
-// relief (paintCore), élargi au pixel avec la même énergie au loin pour ne pas scintiller.
-void PaintTube(float d, float radius, float3 color, float power, float on, float lit, float meter, float paintCore, inout float3 light, inout float dead)
+// Un tube peint sur la face, d'après sa distance d (m) : lumière sur la tôle tout autour (d'après around, qui ne s'arrête pas à la case du
+// texte), et le tube lui-même quand il n'est plus en relief (paintCore), élargi au pixel avec la même énergie au loin pour ne pas scintiller.
+void PaintTube(float d, float around, float radius, float3 color, float power, float on, float lit, float meter, float paintCore, inout float3 light, inout float dead)
 {
     float3 gas = pow(max(color, 1e-3), 1.3);
     float reach = max(0.014, meter);
-    light += gas * power * on * (0.07 * exp(-max(d - radius, 0.0) / reach) * (0.014 / reach) + 0.008 * exp(-d / 0.06));
+    light += gas * power * on * (0.07 * exp(-max(around - radius, 0.0) / reach) * (0.014 / reach) + 0.008 * exp(-around / 0.06));
 
     float width = max(radius, meter * 0.7);
     float x = d / width;
@@ -262,12 +262,13 @@ VilleMaterial NeonFace(KitPixel p, SignInfo s, float2 dx, float2 dy, float flick
     float dead = 0.0;
 
     TextHit main = TextDistance(GlyphMap, uv, s.Main, s.Text, s.Style.x, s.Style.z > 0.5, s.Style.w, dx, dy);
-    PaintTube(main.Distance, s.Stroke.x, s.Ink.rgb, s.Ink.a, on * LetterLight(s, main.Index, Time), s.Band.w, meter, paintCore, light, dead);
+    PaintTube(main.Distance, main.Around, s.Stroke.x, s.Ink.rgb, s.Ink.a, on * LetterLight(s, main.Index, Time), s.Band.w, meter, paintCore, light, dead);
     TextHit sub = TextDistance(GlyphMap, uv, s.SubLine, s.Sub, s.Style.y, false, 0.0, dx, dy);
-    PaintTube(sub.Distance, min(s.Stroke.x, 0.0045), s.Accent.rgb, s.Accent.a, on, s.Band.w, meter, paintCore, light, dead);
+    PaintTube(sub.Distance, sub.Around, min(s.Stroke.x, 0.0045), s.Accent.rgb, s.Accent.a, on, s.Band.w, meter, paintCore, light, dead);
     if (s.Band.z > 0.0)
     {
-        PaintTube(FrameDistance(uv, s.Face.xy, s.Band.z), min(s.Stroke.x, 0.005), s.Accent.rgb, s.Accent.a, on, s.Band.w, meter, paintCore, light, dead);
+        float frame = FrameDistance(uv, s.Face.xy, s.Band.z);
+        PaintTube(frame, frame, min(s.Stroke.x, 0.005), s.Accent.rgb, s.Accent.a, on, s.Band.w, meter, paintCore, light, dead);
     }
 
     m.Albedo = lerp(m.Albedo, 0.22.xxx, dead * 0.6);
