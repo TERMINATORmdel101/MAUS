@@ -52,15 +52,12 @@ float ShoreAmount(float depth)
     return smoothstep(ShoreStart, PuddleStart, depth);
 }
 
-// Part des ondulations que le processeur fait vivre à cette hauteur d'eau : même courbe que l'amortissement de VilleCpuRipples
-// (DampLine), nappe mince en dessous, flaque au-dessus. Ailleurs dans une flaque vue, les anneaux procéduraux prennent le relais.
-static const float RippleLiveStart = 0.0002;
-static const float RippleLiveRange = 0.0004;
-
+// Part des ronds de pluie que les ondes du processeur remplacent dans une flaque : aucune. Il y laisse tomber 150 gouttes par mètre carré et
+// par seconde : leurs ondes se croisent en un clapot serré, lu dans des cases de 2 cm, qui hachait le reflet d'un trou en petites briques.
+// Elles bercent l'eau (RippleSlopeAniso) ; les ronds sont dessinés un à un (WaterRings, ville_rain_ground.hlsl).
 float RippleLive(float depth)
 {
-    float t = saturate((depth - RippleLiveStart) / RippleLiveRange);
-    return t * t * (3.0 - 2.0 * t);
+    return 0.0;
 }
 
 // Vitesse d'écoulement en m/s (0 à 0,4 dans les caniveaux, jusqu'à 2 près des grilles) : 0 sans processeur ou hors de la grille.
@@ -87,40 +84,13 @@ float RippleWindowWeight(float2 xz)
     return 1.0 - smoothstep(0.7, 1.0, length(xz - RippleWindow.xy) / RippleWindow.z);
 }
 
-// Une couche d'anneaux de pluie : un impact par case et par cycle, à une place nouvelle à chaque cycle. Rend la pente (xy) et
-// l'agitation que le pixel ne peut plus montrer (z, de 0 à 1), à changer en rugosité. cell : côté d'une case (m) ; footprint : taille
-// du pixel au sol (m), moyenne géométrique de son petit et de son grand côté (MatWaterNormal) : plus fin que lui, un anneau ne se dessine plus.
-float3 RainRingLayer(float2 xz, float time, float cell, float salt, float footprint)
-{
-    float2 q = xz / cell;
-    float2 id = floor(q);
-    float2 f = frac(q) - 0.5;
-    float3 h = Hash33(float3(id, salt));
-    float t = time * (0.9 + 0.7 * h.z) + h.x * 7.0;
-    float phase = frac(t);
-    float3 place = Hash33(float3(id.x + floor(t) * 131.0, id.y, salt + 3.0));
-    float2 d = f - (place.xy - 0.5) * 0.36;
-    float r = length(d);
-
-    // Un train de deux crêtes qui s'élargit et s'amortit, la seconde plus faible, derrière la première ; profil en dérivée de bosse.
-    float width = 0.05 + 0.05 * phase;
-    float front = phase * 0.34;
-    float x = (r - front) / width;
-    float x2 = (r - front * 0.62) / (width * 0.8);
-    float amplitude = (1.0 - phase) * (1.0 - phase) * step(0.25, place.z) * lerp(0.6, 1.0, place.z);
-    float seen = saturate(1.4 - footprint / (width * cell));
-    // Pente au plus d'environ 0,3 sur la crête : une ride de pluie, pas une vague.
-    float slope = (-2.0 * x * exp(-x * x) - 0.9 * x2 * exp(-x2 * x2)) * amplitude * 0.34;
-    return float3(d / max(r, 1e-4) * slope * seen, amplitude * (1.0 - seen));
-}
-
-// Anneaux procéduraux : trois tailles de gouttes, des grosses espacées aux fines serrées. footprint : voir RainRingLayer.
+// Ce que la pluie fait à une eau calme, en plus de la houle : pente (xy), et ce que le pixel ne montre plus (z, de 0 à 1), à changer en
+// rugosité. Pente nulle : ses ronds courent trop vite pour l'anticrénelage, qui les effaçait, et sont posés après lui (WaterRings,
+// ville_rain_ground.hlsl). Au loin, ils ne se dessinent plus : l'eau y devient un peu plus rugueuse, sans cesser d'être un miroir.
+// footprint : taille du pixel au sol (m), moyenne géométrique de son petit et de son grand côté.
 float3 RainRingSlope(float2 xz, float time, float footprint)
 {
-    float3 a = RainRingLayer(xz, time, 0.29, 1.0, footprint);
-    float3 b = RainRingLayer(xz + 0.11, time * 1.13, 0.19, 2.0, footprint);
-    float3 c = RainRingLayer(xz + 0.37, time * 1.31, 0.13, 3.0, footprint);
-    return float3(a.xy + b.xy + c.xy * 0.7, saturate(a.z + b.z + c.z * 0.7));
+    return float3(0.0, 0.0, 0.25 * smoothstep(0.008, 0.024, footprint));
 }
 
 // Pentes de l'eau en un point du sol vu à cette distance : nulles hors de la fenêtre et sans processeur. Le niveau suit la taille
@@ -147,22 +117,26 @@ float2 RippleSlope(float2 xz, float distance)
     return RippleField.SampleLevel(LinearWrap, xz * RippleWindow.w, lod) * fade;
 }
 
-// Les mêmes pentes, lues avec le filtrage anisotrope d'après les dérivées de xz à l'écran (dx, dy, prises hors de toute branche) : en
-// rasant, un anneau reste lisible en travers du regard, là où RippleSlope, qui suit la taille du pixel dans le sens du regard, l'efface.
+// Houle d'une flaque : le même champ, dont on ne garde que les ondes de plus de 30 cm. Vent et pluie font respirer le reflet, une enseigne y
+// ondule sans se défaire. Lu au niveau des cases de 16 cm, où la pente vaut 0,011 en moyenne ; le passage d'une case à l'autre est adouci,
+// sinon leur grille se voit dans une ligne droite. Un tiers seulement : vu de si bas, la moitié coupait déjà les lettres en morceaux.
+// dx, dy : dérivées de xz à l'écran.
 float2 RippleSlopeAniso(float2 xz, float2 dx, float2 dy)
 {
-    if (CpuInfo.z < 0.5)
-    {
-        return 0.0;
-    }
-
+    const float cells = 128.0;
+    const float share = 0.32;
     float fade = RippleWindowWeight(xz);
     if (fade <= 0.0)
     {
         return 0.0;
     }
 
-    return RippleField.SampleGrad(AnisoWrap, xz * RippleWindow.w, dx * RippleWindow.w, dy * RippleWindow.w) * fade;
+    float2 at = xz * RippleWindow.w * cells - 0.5;
+    float2 cell = floor(at);
+    float2 f = at - cell;
+    f = f * f * (3.0 - 2.0 * f);
+    float2 pixel = max(abs(dx), abs(dy)) * RippleWindow.w * cells;
+    return RippleField.SampleLevel(LinearWrap, (cell + f + 0.5) / cells, 3.0 + max(log2(max(pixel.x, pixel.y)), 0.0)) * fade * share;
 }
 
 #endif

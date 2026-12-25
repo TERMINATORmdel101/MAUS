@@ -81,18 +81,6 @@ float GroundHeight(float x)
     return abs(x) > StreetShape.x && abs(x) < StreetShape.w ? StreetShape.y : 0.0;
 }
 
-// Part des ondulations du processeur en un point (même fondu que RippleSlope) : 1 au centre de leur fenêtre, 0 hors d'elle ou sans
-// processeur. Les anneaux tirés par la carte prennent le reste.
-float RippleShare(float2 xz)
-{
-    if (CpuInfo.z < 0.5)
-    {
-        return 0.0;
-    }
-
-    return 1.0 - smoothstep(0.7, 1.0, length(xz - RippleWindow.xy) / RippleWindow.z);
-}
-
 // Luminance qu'une goutte d'eau renvoie vers l'objectif, par unité d'éclairement reçu d'une source (optique géométrique d'une sphère
 // d'eau, n = 1,33, section efficace comprise). Une goutte est une lentille : elle transmet 90 % de la lumière qui la traverse dans un
 // large cône de 82 degrés autour du sens où va la lumière (deux réfractions), et n'en réfléchit que 2 à 4 % ailleurs. Lobe plat, sans
