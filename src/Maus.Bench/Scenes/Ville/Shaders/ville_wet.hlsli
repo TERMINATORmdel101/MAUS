@@ -296,7 +296,8 @@ void MatRainOnFace(inout VilleMaterial m, MatFrame f, float4 grad, float3 world,
 
 // Grille des baies d'une façade, telle que VilleBuildings la donne à ses pièces (même codage que la façade peinte de ville_buildings.hlsl) :
 // trim = pas, hauteur d'étage, travées × 10 + rez-de-chaussée ; extra.x = origine le long du mur (+10 000 si le sens est inverse) ;
-// |extra.y| = 100 + largeur × 10 + hauteur / 10. Un extra.y négatif donne la grille seule, sans peindre de baies.
+// |extra.y| = 100 + largeur × 10 + hauteur / 10 ; ses dernières décimales portent le retrait de la vitre et son montant, que rien ici ne lit.
+// Un extra.y négatif donne la grille seule, sans peindre de baies.
 struct MatOpenings
 {
     float Pitch;
