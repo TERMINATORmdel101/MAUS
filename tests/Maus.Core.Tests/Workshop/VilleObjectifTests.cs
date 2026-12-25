@@ -99,6 +99,29 @@ public class VilleObjectifTests
         }
     }
 
+    [WarpFact]
+    public void The_inside_of_a_near_post_does_not_follow_the_antialiasing_offset()
+    {
+        // Un poteau rayé : seule la profondeur change d'une image à l'autre, et seulement au contour.
+        float[] Striped(Vector2 jitter)
+        {
+            var (image, depth) = Post(90f, 1.6f, jitter);
+            for (var i = 0; i < image.Length; i++)
+            {
+                image[i] *= (i % Width / 5 % 2) + (i / Width / 7 % 2);
+            }
+
+            return Draw(GpuApi.Direct3D11, false, 0f, 1.6f, jitter, image, depth, common: false);
+        }
+
+        var (first, second) = (Striped(new Vector2(0.45f, -0.4f)), Striped(new Vector2(-0.45f, 0.3f)));
+        for (var i = 32 * Width; i < 64 * Width; i++)
+        {
+            var same = i % Width is <= 110 or >= 140 || MathF.Abs(first[i] - second[i]) < 0.001f;
+            Assert.True(same, $"pixel ({i % Width}, {i / Width}) : {first[i]:F3}, puis {second[i]:F3}");
+        }
+    }
+
     [WarpTheory]
     [InlineData(false)]
     [InlineData(true)]

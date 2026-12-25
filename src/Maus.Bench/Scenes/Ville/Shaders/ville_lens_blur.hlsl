@@ -430,10 +430,19 @@ NearOut NearPS(FullscreenOut input)
             float radius = NearRadius(SceneDepth.Load(int3(spot, 0)).xxxx).x;
             float share = NearShare(radius.xxxx).x;
 
+            // La couleur, elle, ne porte pas ce décalage : lue là où elle est, le dedans de l'objet ne tremble pas. Sauf si le contour passe
+            // entre les deux : ce point est alors au décor, et l'objet, juste à côté.
+            float4 color = Prefiltered.Load(int3(clamp(int2(at / Sizes.zw), int2(0, 0), last), 0));
+            [branch]
+            if (share > 0.0 && NearShare(-color.aaaa).x <= 0.0)
+            {
+                color = Prefiltered.Load(int3(min(spot >> 1, last), 0));
+            }
+
             // Un point étale sa lumière sur son propre disque : plus il est petit, plus elle y est dense.
             radius = clamp(radius, 1.0, Sizes.x);
             float w = share * saturate(radius - distance + 1.0) * most * most / (radius * radius);
-            near += float4(Prefiltered.Load(int3(min(spot >> 1, last), 0)).rgb, 1.0) * w;
+            near += float4(color.rgb, 1.0) * w;
             open += 1.0 - share;
         }
 
