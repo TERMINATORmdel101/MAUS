@@ -8,7 +8,7 @@ namespace Maus.Bench.Scenes.Ville;
 /// Textures communes des matériaux (ville_materials.hlsli), aux registres t2 à t7. Fabriquées une seule fois par chargement de la
 /// scène, quel que soit le nombre de modules qui s'en servent : chaque module appelle <see cref="Acquire"/> dans son Load,
 /// <see cref="Bind"/> avant de dessiner, et <see cref="Dispose"/> à sa libération. Mémoire vidéo : environ 1 Go, dont 715 Mo pour les photos
-/// (<see cref="VilleScans"/>) ; 90 Mo en mode léger. Leur contenu se calcule à côté pendant que les modules se chargent : la scène l'envoie au
+/// (<see cref="VilleScans"/>) ; 75 Mo en mode léger. Leur contenu se calcule à côté pendant que les modules se chargent : la scène l'envoie au
 /// fur et à mesure (<see cref="Send"/>), et attend le reste à la fin de son chargement.
 /// </summary>
 internal sealed class VilleMaterialBank : IDisposable

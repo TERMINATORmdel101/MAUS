@@ -63,7 +63,7 @@ static const float AlleyZMax = 123.45;
 static const float SkyDistance = 700.0;
 static const float CloudBase = 300.0;
 
-// Lumière de la ville renvoyée par les nuages bas, plus claire près des toits (échelle de PLAN.md : 0,01 à 0,05). Sous la pluie, le
+// Lumière de la ville renvoyée par les nuages bas, plus claire près des toits (échelle de PLAN.md : 0,01 à 0,08). Sous la pluie, le
 // plafond de nuages prend la lumière des rues : brun-mauve sombre, jamais noir d'encre, pour que les arêtes des toits se lisent en
 // sombre dessus. Les nuages y font des masses plus claires et des trouées.
 static const float3 SkyHorizon = float3(0.050, 0.044, 0.050);

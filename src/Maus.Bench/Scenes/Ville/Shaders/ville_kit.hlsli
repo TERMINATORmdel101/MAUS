@@ -211,7 +211,8 @@ float3 RoomTone(float pick)
     return pick < 0.45 ? float3(1.0, 0.66, 0.38) : (pick < 0.65 ? float3(1.0, 0.8, 0.6) : (pick < 0.85 ? float3(0.8, 0.95, 0.74) : float3(0.78, 0.88, 1.0)));
 }
 
-// Lumière d'une pièce vue de loin : la moyenne de ce que montre RoomRadiance.
+// Lumière d'une pièce vue de loin : environ deux fois ce que montre RoomRadiance en moyenne. PaintedRoom (ville_buildings.hlsl) la ramène à
+// celle des vraies baies : ne pas changer l'une sans revoir l'autre (test).
 float3 RoomAverage(float4 state)
 {
     float curtain = state.z == 2.0 ? 0.8 : 1.0;

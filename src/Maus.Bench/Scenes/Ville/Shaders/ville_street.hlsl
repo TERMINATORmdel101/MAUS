@@ -18,7 +18,7 @@ GBufferOut OpaquePS(BoxPixel input)
     float warmth = StreetWarmth(input.World.xz);
     if (input.Seed > 0.5)
     {
-        VilleMaterial walk = MatSidewalk(input.World, Time, warmth);
+        VilleMaterial walk = MatSidewalk(input.World, warmth);
         return MatPackGround(walk, input.World, GroundFlood);
     }
 

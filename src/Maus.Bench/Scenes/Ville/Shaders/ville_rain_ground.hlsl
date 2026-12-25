@@ -164,7 +164,7 @@ float3 RingLayer(float2 xz, float cell, float cycle, float life, float share, fl
     return sum;
 }
 
-// Clapot entre les ronds : le champ d'ondes du processeur, fait de toutes ses gouttes, lu au moins à 4 cm par case et adouci (B-spline cubique,
+// Clapot entre les ronds : le champ d'ondes du processeur, fait de toutes ses gouttes, lu au moins à 8 cm par case et adouci (B-spline cubique,
 // quatre lectures) ; nu, ses cases coupaient le reflet en briques. long : grand côté du pixel au sol (m).
 static const float WaterChopForce = 8.0;
 

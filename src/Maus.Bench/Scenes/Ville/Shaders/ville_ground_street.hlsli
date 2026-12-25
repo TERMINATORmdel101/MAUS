@@ -158,7 +158,7 @@ VilleMaterial StreetMaterial(float3 world, float3 normal)
     float warmth = StreetWarmth(world.xz);
     if (world.y > 0.05 || (world.x > StreetShape.w && abs(world.z - StreetAlley.x) < StreetAlley.y))
     {
-        return MatSidewalk(world, Time, warmth);
+        return MatSidewalk(world, warmth);
     }
 
     VilleMaterial m = MatAsphaltPainted(world, Time, StreetPaint(world.xz), StreetChannel(world.xz), warmth);

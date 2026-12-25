@@ -96,7 +96,7 @@ public class VilleMateriauxTests
         var street = ShaderLibrary.Resolve("ville_street.hlsl", 0);
         Assert.Contains("float warmth = StreetWarmth(input.World.xz);", street, StringComparison.Ordinal);
         Assert.Matches(@"MatAsphaltPainted\(input\.World, Time, [^;]*, warmth\);", street);
-        Assert.Contains("MatSidewalk(input.World, Time, warmth);", street, StringComparison.Ordinal);
+        Assert.Contains("MatSidewalk(input.World, warmth);", street, StringComparison.Ordinal);
         Assert.Contains("{ Module0, Module1, Module2, Module3 }", Body(street, "float StreetWarmth("), StringComparison.Ordinal);
         Assert.InRange(Constant(street, "WarmEnd"), 1.2f, 1.7f);
     }

@@ -198,7 +198,7 @@ GBufferOut PackMaterial(VilleMaterial m, float3 world)
 }
 
 // Le sol : sur une flaque, les rides déforment le reflet (le module des reflets relit la normale) au lieu de le flouter ; la variation
-// de la normale n'y ajoute donc presque rien à la rugosité, sinon les anneaux effaceraient le miroir. flood : part de flaque (0-1).
+// de la normale n'y ajoute donc presque rien à la rugosité, sinon les ondes effaceraient le miroir. flood : part de flaque (0-1).
 GBufferOut MatPackGround(VilleMaterial m, float3 world, float flood)
 {
     float roughness = MatStableRoughnessLimited(m.Normal, m.Roughness, lerp(0.18, 0.006, saturate(flood)));

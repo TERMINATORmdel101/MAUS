@@ -45,7 +45,7 @@ float2 GroundGum(float2 p, float density, float pixel)
 
 // Trottoir. warmth : voir MatDry. Le trottoir penche vers la bordure et s'égoutte : mouillé, pas noyé ; l'eau reste dans les dalles
 // affaissées ou manquantes, et le long des joints où celle du processeur bute.
-VilleMaterial MatSidewalk(float3 world, float time, float warmth)
+VilleMaterial MatSidewalk(float3 world, float warmth)
 {
     float wet;
     float soaked;

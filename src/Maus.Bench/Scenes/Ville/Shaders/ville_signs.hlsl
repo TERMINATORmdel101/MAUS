@@ -1,8 +1,8 @@
 // Benchmark MAUS, ville : enseignes et néons (module VilleSigns). Caissons rétroéclairés et panneaux de néon ; textes inventés, lus dans
 // une carte de distance au tracé des signes (VilleSignFont), sans police reprise. Une enseigne est une ligne de SignTable (VilleSignGpu en
 // C#, même ordre). Matière d'un sommet : partie + 8 × source + 512 × enseigne (VilleSigns.Material).
-// Échelle de lumière (PLAN.md) : caisson de 1,5 à 5 de luminance pour un fond blanc chaud, un fond coloré reste sous 1,2 pour garder sa
-// couleur ; tube de 6 à 16, jamais sous 1,4. Le clignotement est celui de VilleSignFlicker : le panneau, sa lumière et son reflet ensemble.
+// Échelle de lumière (PLAN.md) : caisson de 1 à 2,4 de luminance pour un fond blanc chaud, un fond coloré reste sous 1,2 pour garder sa
+// couleur ; tube de 6 à 14, jamais sous 1,4. Le clignotement est celui de VilleSignFlicker : le panneau, sa lumière et son reflet ensemble.
 #include "ville_kit.hlsli"
 #include "ville_enseignes_texte.hlsli"
 

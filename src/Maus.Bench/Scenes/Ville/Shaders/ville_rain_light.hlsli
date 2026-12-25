@@ -46,7 +46,7 @@ float3 RainLight(float3 world, uint alleyCount)
         {
             float cosine = dot(-l, toCamera);
             // Une face lumineuse (caisson, distributeur) éclaire la pluie devant elle, mais sa force dans le tampon des lumières
-            // (luminance 7 à 8 fois sa surface) dépasse ce qu'elle montre (1,5 à 5) : ramenée à 0,4 pour la pluie, sinon toute
+            // (luminance 7 à 8 fois sa surface) dépasse ce qu'elle montre (1 à 2,4 pour un caisson) : ramenée à 0,4 pour la pluie, sinon toute
             // façade qui porte un caisson se zèbre de traits gris.
             float share = light.Kind.x > 0.5 && light.Kind.x < 1.5 ? 0.4 : 1.0;
             sum += reach * share * RainPhase(cosine);

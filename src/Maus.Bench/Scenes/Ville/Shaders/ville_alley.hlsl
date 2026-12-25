@@ -2,7 +2,7 @@
 // commune (KitMaterial) ; ici, ce qui n'est qu'à elle : son sol de ciment défoncé, ses enseignes, ses verres allumés, et les traces que chaque
 // pièce accrochée a laissées sur son mur.
 // Hors du mode léger, ses lumières sont dans le tampon du module Lumières (t9, fin du tampon) : la passe 5 de ce module les éclaire avec
-// leurs ombres. En mode léger, LightAt, MirrorPS et ResolvePS les éclairent ici, sans ombre portée.
+// leurs ombres. En mode léger, LightAt, MirrorPS et ResolvePS les éclairent ici ; seule la benne y porte une ombre.
 #include "ville_rooms.hlsli"
 #include "ville_contact.hlsli"
 

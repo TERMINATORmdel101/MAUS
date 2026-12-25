@@ -382,11 +382,11 @@ internal static class VilleLightList
                 new Vector4(VilleLightKind.Opening, -1f, 0.15f, 0f)));
         }
 
-        // Enseignes : un caisson ou des tubes, à l'échelle de PLAN.md. Le blanc chaud est un caisson (luminance 3), la couleur un néon
-        // (tubes de 6 à 16 sur environ un sixième de la face) : même ordre d'intensité. Elles clignotent avec leur panneau, et suivent
+        // Enseignes : un caisson ou des tubes, à l'échelle de PLAN.md. Le blanc chaud est un caisson (luminance 1 à 2,4), la couleur un néon
+        // (tubes de 6 à 14 sur environ un sixième de la face) : même ordre d'intensité. Elles clignotent avec leur panneau, et suivent
         // le dessin du module des enseignes : éteinte, aucune lumière ; lettres mortes, moins ; néon, la teinte de ses tubes.
         // La source est 0,3 m sous l'enseigne, tournée vers le trottoir : elle n'éclaire pas sa propre face. Plus forte que la face seule
-        // (luminance 8 et 7 au lieu de 3 et 2,4) : le caisson rayonne aussi par ses côtés et ses tubes nus, et une enseigne doit teinter
+        // (luminance 8 et 7, contre 2,4 au plus pour une face) : le caisson rayonne aussi par ses côtés et ses tubes nus, et une enseigne doit teinter
         // nettement le trottoir mouillé, le distributeur et le mur sous elle (un caisson de 3 m² vaut environ la moitié d'un lampadaire).
         foreach (var (sign, color, scale) in LitSigns(layout))
         {
