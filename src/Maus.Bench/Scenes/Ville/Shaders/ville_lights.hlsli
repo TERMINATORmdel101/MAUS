@@ -35,6 +35,9 @@ static const float2 LightCrossStreets = float2(168.0, 340.0);
 static const float LightCrossHalf = 8.0;
 static const float2 LightAlley = float2(119.1, 123.45);
 
+// Face des piles entre les vitrines et de chaque côté des portes, 3 cm devant l'alignement.
+static const float OpeningFaceX = 7.97;
+
 // Ambiance de la ville la nuit : ciel bas éclairé par la ville au-dessus (brun-mauve, comme le ciel), rebond du sol mouillé et des
 // néons en dessous. Assez pour qu'une façade loin des lampes garde sa matière, pas assez pour relever les noirs.
 static const float3 CityAbove = float3(0.013, 0.0135, 0.018);
@@ -73,24 +76,21 @@ float StreetGate(float3 source, float3 world)
     return open;
 }
 
-// Part de la lumière d'intérieur qui passe par l'ouverture (vitrine, renfoncement) : le rayon coupe le plan de la vitre dans le rectangle,
-// avec une pénombre qui s'élargit en s'éloignant, comme celle d'une boutique éclairée par tout son plafond.
+// Part de la lumière d'intérieur qui passe par l'ouverture (vitrine, renfoncement), avec une pénombre qui s'élargit en s'éloignant, comme
+// celle d'une boutique éclairée par tout son plafond. En hauteur, le rayon passe le plan de la vitre entre son bas et son haut. En largeur, les
+// piles l'arrêtent jusqu'à la face de la façade : un point resté derrière elle n'est éclairé que s'il est lui-même entre les piles.
 float OpeningPass(VilleLight light, float3 world)
 {
     float3 p = light.PositionRadius.xyz;
-    float plane = light.Shape.x;
-    float before = p.x - plane;
-    float after = world.x - plane;
-    if (before * after >= 0.0)
-    {
-        return 1.0;
-    }
-
-    float t = before / (before - after);
-    float3 hit = lerp(p, world, t);
-    float spread = 0.06 + length(world - hit) * light.Direction.w;
-    float across = saturate((light.Shape.y - abs(hit.z - p.z)) / spread + 0.5);
-    float rise = saturate((hit.y - light.Shape.z) / spread + 0.5) * saturate((light.Shape.w - hit.y) / spread + 0.5);
+    float3 way = world - p;
+    float ahead = max(-way.x * sign(p.x), 1e-3);  // vers la rue
+    float run = length(way);
+    float face = min((abs(p.x) - OpeningFaceX) / ahead, 1.0);
+    float glass = min((abs(p.x) - abs(light.Shape.x)) / ahead, 1.0);
+    float2 spread = 0.06 + run * (1.0 - float2(face, glass)) * light.Direction.w;
+    float across = saturate((light.Shape.y + 0.05 - abs(way.z) * face) / spread.x + 0.5);
+    float hit = p.y + way.y * glass;
+    float rise = glass < 1.0 ? saturate((hit - light.Shape.z) / spread.y + 0.5) * saturate((light.Shape.w - hit) / spread.y + 0.5) : 1.0;
     return across * rise;
 }
 
@@ -349,6 +349,21 @@ void WetSpecular(float roughness, float wet, float normalY, out float baseRoughn
     keep = lerp(1.0, lerp(0.55, 0.12, smoothstep(0.9, 1.0, wet)), w * ground);
 }
 
+// Rugosité de l'éclat d'une face lumineuse (enseigne, distributeur, lanterne) sur la surface en world : vue de près, ce n'est pas un point.
+// L'éclat s'étale selon sa taille vue de là, et son pic baisse d'autant, à lumière égale, comme pour les ronds de la pluie (WaterRings) :
+// une lueur douce, jamais un rond blanc.
+float PanelRoughness(VilleLight light, float3 world, float roughness)
+{
+    if (light.Kind.x < 0.5 || light.Kind.x > 1.5)
+    {
+        return roughness;
+    }
+
+    float3 toLight = light.PositionRadius.xyz - world;
+    float alpha = roughness * roughness;
+    return min(sqrt(sqrt(alpha * alpha + 0.25 * light.Kind.z * light.Kind.z / max(dot(toLight, toLight), 0.01))), 1.0);
+}
+
 // Comme ShadeDirect, avec une part de la brillance seulement (specularKeep, de 0 à 1).
 float3 ShadeDirectKeep(float3 albedo, float metallic, float roughness, float3 n, float3 v, float3 l, float3 lightColor, float specularKeep)
 {
@@ -390,7 +405,7 @@ float3 ShadeLightsFull(float3 albedo, float roughness, float metallic, float3 n,
 
         // Même part de brillance pour toutes les sortes (WetSpecular) : le reflet net de la vasque, des tubes et des vitrines est celui
         // de la passe 6.
-        direct += ShadeDirectKeep(albedo, metallic, roughness, n, v, l, reach, specularKeep);
+        direct += ShadeDirectKeep(albedo, metallic, PanelRoughness(light, world, roughness), n, v, l, reach, specularKeep);
     }
 
     if (NearAlley(world))

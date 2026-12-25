@@ -292,8 +292,14 @@ internal static class VilleLightList
 
     private const float ShopLightHeight = 2.1f;
 
-    /// <summary>Plafonnier des portes d'immeuble (VilleBuildings : 2,56 à 2,62 m, 0,45 à 0,6 m derrière la façade, luminance 7).</summary>
-    private const float DoorIntensity = 1.3f;
+    /// <summary>
+    /// Plafonnier des portes d'immeuble (VilleBuildings : 2,56 à 2,62 m, 0,45 à 0,6 m derrière la façade, luminance 7) : de quoi voir la porte,
+    /// les joues et le seuil ; un mètre devant, sur le trottoir, un vingtième de ce que donne un lampadaire à son pied.
+    /// </summary>
+    private const float DoorIntensity = 2.6f;
+
+    /// <summary>Demi-largeur du renfoncement d'une porte, entre ses piles (VilleBuildings).</summary>
+    private const float DoorHalfWidth = 0.72f;
 
     /// <summary>Taille de la vasque d'un lampadaire, pour la pénombre de ses ombres.</summary>
     public const float LampShadowSize = 0.32f;
@@ -370,21 +376,28 @@ internal static class VilleLightList
                 new Vector4(VilleLightKind.Opening, shadow, 0.6f, Math.Clamp(shop.Size.X * 0.25f, 0.4f, 1.2f))));
         }
 
-        // Plafonnier de chaque porte d'immeuble : il éclaire le renfoncement, et un peu le trottoir devant.
+        // Plafonnier de chaque porte d'immeuble, tourné vers le bas et un peu vers la rue : il éclaire la porte, les joues et le seuil, et un peu
+        // le trottoir devant.
         foreach (var door in Doors(layout))
         {
+            // Mode léger : seulement le long du trajet de la caméra.
+            if (light && door.Y is < -10f or > 140f)
+            {
+                continue;
+            }
+
             var side = MathF.Sign(door.X);
             lights.Add(new VilleLightData(
                 new Vector4(side * (VilleLayout.FacadeX + 0.5f), 2.52f, door.Y, 6f),
                 new Vector4(new Vector3(1f, 0.8f, 0.58f) * DoorIntensity, -1f),
-                new Vector4(-side, 0f, 0f, 1.2f / 0.5f),
-                new Vector4(side * VilleLayout.FacadeX, 0.66f, 0f, 2.62f),
+                new Vector4(Vector3.Normalize(new Vector3(-side * 0.35f, -0.94f, 0f)), 1.2f / 0.5f),
+                new Vector4(side * VilleLayout.FacadeX, DoorHalfWidth, 0f, 2.62f),
                 new Vector4(VilleLightKind.Opening, -1f, 0.15f, 0f)));
         }
 
-        // Enseignes : un caisson ou des tubes, à l'échelle de PLAN.md. Le blanc chaud est un caisson (luminance 1 à 2,4), la couleur un néon
-        // (tubes de 6 à 14 sur environ un sixième de la face) : même ordre d'intensité. Elles clignotent avec leur panneau, et suivent
-        // le dessin du module des enseignes : éteinte, aucune lumière ; lettres mortes, moins ; néon, la teinte de ses tubes.
+        // Enseignes : un caisson (luminance 1 à 2,4) ou des tubes (6 à 14 sur environ un sixième de la face), à l'échelle de PLAN.md : même
+        // ordre d'intensité. Elles clignotent avec leur panneau, et suivent le dessin du module des enseignes : éteinte, aucune lumière ;
+        // lettres mortes, moins ; la teinte de leurs tubes ou de leur face.
         // La source est 0,3 m sous l'enseigne, tournée vers le trottoir : elle n'éclaire pas sa propre face. Plus forte que la face seule
         // (luminance 8 et 7, contre 2,4 au plus pour une face) : le caisson rayonne aussi par ses côtés et ses tubes nus, et une enseigne doit teinter
         // nettement le trottoir mouillé, le distributeur et le mur sous elle (un caisson de 3 m² vaut environ la moitié d'un lampadaire).
@@ -446,12 +459,6 @@ internal static class VilleLightList
                 new Vector4(VilleLightKind.Panel, -1f, 0.2f, 0f)));
         }
 
-        // Mode léger : les sources faibles et lointaines du centre de la rue disparaissent en premier, les lampadaires restent.
-        if (light)
-        {
-            lights.RemoveAll(l => l.Kind.X == VilleLightKind.Opening && l.Strength < 2f);
-        }
-
         return ([.. lights], [.. eyes]);
     }
 
@@ -477,7 +484,7 @@ internal static class VilleLightList
 
     /// <summary>
     /// Centres des portes d'immeuble (x = côté de la façade, y = z) : même règle que VilleBuildings, la porte prend le plus large des deux
-    /// bouts de la parcelle laissés par les boutiques, s'il fait plus de 1,7 m.
+    /// bouts de la parcelle laissés par les boutiques, s'il fait plus de 1,7 m. Sans boutique, elle est au milieu de la parcelle.
     /// </summary>
     public static IEnumerable<Vector2> Doors(VilleLayout layout)
     {
@@ -485,14 +492,10 @@ internal static class VilleLightList
         {
             var lot = layout.Lots[i];
             var shops = layout.Shops.Where(s => s.Lot == i).Select(s => (Min: s.Center.Z - (s.Size.X / 2f), Max: s.Center.Z + (s.Size.X / 2f))).OrderBy(s => s.Min).ToArray();
-            if (shops.Length == 0)
-            {
-                continue;
-            }
 
             // Ordre de la façade (VilleFacadeFrame) : z croissant côté x positif, décroissant de l'autre côté. À largeur égale, le premier gagne.
-            var low = (A: lot.ZMin, B: shops[0].Min);
-            var high = (A: shops[^1].Max, B: lot.ZMax);
+            var low = (A: lot.ZMin, B: shops.Length > 0 ? shops[0].Min : lot.ZMax);
+            var high = (A: shops.Length > 0 ? shops[^1].Max : lot.ZMin, B: lot.ZMax);
             var first = lot.Side > 0f ? low : high;
             var last = lot.Side > 0f ? high : low;
             var door = last.B - last.A > first.B - first.A ? last : first;
@@ -505,7 +508,8 @@ internal static class VilleLightList
 
     /// <summary>
     /// Enseignes qui éclairent, avec la couleur de leur lumière et sa part (<see cref="VilleSignDesign.LightScale"/>) : une enseigne
-    /// éteinte n'y est pas ; un néon prend la teinte de ses tubes. Une seule règle pour les lumières de la rue, la brume et la pluie.
+    /// éteinte n'y est pas ; un néon prend la teinte de ses tubes, un caisson celle de sa face, le film et environ un dixième de lettres.
+    /// Une seule règle pour les lumières de la rue, la brume et la pluie.
     /// </summary>
     internal static IEnumerable<(VilleSignSlot Sign, Vector3 Color, float Scale)> LitSigns(VilleLayout layout)
     {
@@ -516,16 +520,17 @@ internal static class VilleLightList
             if (design.LightScale > 0f)
             {
                 var sign = layout.Signs[i];
-                yield return (sign, design.Kind == VilleSignKind.Neon ? Retint(design.Ink, sign.Color) : sign.Color, design.LightScale);
+                var face = design.Kind == VilleSignKind.Neon ? design.Ink : Vector3.Lerp(design.Ground, design.Ink, 0.1f);
+                yield return (sign, Retint(face, sign.Color), design.LightScale);
             }
         }
     }
 
-    /// <summary>Teinte des tubes ramenée à la force de la couleur de l'emplacement (même plus forte composante).</summary>
-    private static Vector3 Retint(Vector3 ink, Vector3 slot)
+    /// <summary>Teinte de l'enseigne ramenée à la force de la couleur de l'emplacement (même plus forte composante).</summary>
+    private static Vector3 Retint(Vector3 tint, Vector3 slot)
     {
-        var top = MathF.Max(ink.X, MathF.Max(ink.Y, ink.Z));
-        return top <= 1e-4f ? slot : ink * (MathF.Max(slot.X, MathF.Max(slot.Y, slot.Z)) / top);
+        var top = MathF.Max(tint.X, MathF.Max(tint.Y, tint.Z));
+        return top <= 1e-4f ? slot : tint * (MathF.Max(slot.X, MathF.Max(slot.Y, slot.Z)) / top);
     }
 
     /// <summary>Âge de la lampe du mât donné : à peine plus ou moins forte d'un mât à l'autre. Lu aussi par la brume.</summary>

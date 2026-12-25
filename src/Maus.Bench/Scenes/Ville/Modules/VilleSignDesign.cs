@@ -51,7 +51,8 @@ internal struct VilleSignGpu
 
 /// <summary>
 /// Ce qu'une enseigne montre, tiré de son emplacement seul, ou choisi avec lui (<see cref="VilleSignChoice"/>) : genre, texte inventé,
-/// couleurs, usure, pannes. Mêmes valeurs à chaque lancement. Les couleurs restent dans la famille de <see cref="VilleSignSlot.Color"/>, que lit l'éclairage.
+/// couleurs, usure, pannes. Mêmes valeurs à chaque lancement. L'éclairage lit ces couleurs-là (VilleLightList.LitSigns), pas celle de
+/// l'emplacement : la rue prend la teinte de ce qu'on voit.
 /// </summary>
 internal sealed class VilleSignDesign
 {
@@ -210,7 +211,7 @@ internal sealed class VilleSignDesign
 
     public float Slant { get; private set; }
 
-    /// <summary>Lumière que l'enseigne verse sur la rue, en part de celle de <see cref="VilleSignSlot.Color"/> (pour le module des lumières).</summary>
+    /// <summary>Lumière que l'enseigne verse sur la rue, en part de la force de son emplacement (pour le module des lumières).</summary>
     public float LightScale => !Lit ? 0f : Kind == VilleSignKind.Lightbox ? 1f : 0.65f * (1f - (0.5f * BitCount(DeadLetters) / MathF.Max(1f, Main.Text.Length)));
 
     /// <summary>Tirage de l'enseigne, le même que son clignotement (VilleSignFlicker).</summary>
