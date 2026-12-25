@@ -66,6 +66,45 @@ public class VilleMursTests
         }
         """;
 
+    /// <summary>
+    /// Un aménagement de magasin par colonne ; par ligne, le même rayon avec des pixels de 2 mm, puis de 12 cm. Rouge : sa lumière moyenne ; vert :
+    /// de combien elle change d'un pas de 5 cm au suivant, le long des planches.
+    /// </summary>
+    private const string ShelfShader = """
+
+        float4 CheckPS(FullscreenOut input) : SV_Target
+        {
+            int2 at = (int2)input.Position.xy;
+            float mean = 0.0;
+            float change = 0.0;
+            [loop]
+            for (int j = 0; j < 40; j++)
+            {
+                float before = 0.0;
+                [loop]
+                for (int i = 0; i < 120; i++)
+                {
+                    float2 here = float2(i * 0.05, 0.12 + 1.93 * (j + 0.5) / 40.0);
+                    float light = Luminance(ShelfAlbedo(here, float2(0.3, 0.05), at.y % 2 == 0 ? 0.002 : 0.12, at.x, 1000.0 + 77.0 * (at.y / 2)));
+                    mean += light / 4800.0;
+                    change += i > 0 ? abs(light - before) / 4760.0 : 0.0;
+                    before = light;
+                }
+            }
+
+            return float4(mean, change, 0.0, 1.0);
+        }
+        """;
+
+    /// <summary>L'aménagement que chaque magasin tire de sa graine.</summary>
+    private const string ArrangementShader = """
+
+        float4 CheckPS(FullscreenOut input) : SV_Target
+        {
+            return float4(ShelfArrangement(Seeds[(int)input.Position.x]) / 255.0, 0.0, 0.0, 1.0);
+        }
+        """;
+
     /// <summary>Cinq panneaux très vieux côte à côte : leur encre, et ce que l'âge en laisse (alpha).</summary>
     private const string SignShader = """
 
@@ -261,6 +300,39 @@ public class VilleMursTests
         static bool Red(ReadOnlySpan<byte> c) => c[0] > 70 && c[2] < 30;
 
         static bool Blue(ReadOnlySpan<byte> c) => c[2] > 70 && c[0] < 30;
+    }
+
+    [WarpFact]
+    public void Shop_shelves_keep_their_light_far_away_and_lose_their_detail()
+    {
+        const int Arrangements = 5;
+        const int Seeds = 4;
+        var pixels = Warp.Draw(ShaderLibrary.Resolve("ville_buildings.hlsl", 0) + ShelfShader, Arrangements, Seeds * 2);
+        for (var i = 0; i < Arrangements * Seeds; i++)
+        {
+            var (style, row) = (i % Arrangements, i / Arrangements * 2);
+            var near = pixels.AsSpan(((row * Arrangements) + style) * 4, 2);
+            var far = pixels.AsSpan((((row + 1) * Arrangements) + style) * 4, 2);
+
+            // La même lumière à un cinquième près : la vitrine ne change pas d'éclat quand la caméra avance. Et plus de quoi scintiller.
+            Assert.InRange(near[0], 15, 120);
+            Assert.InRange(far[0], near[0] * 0.8f, near[0] * 1.2f);
+            Assert.True(far[1] * 3 < near[1], $"aménagement {style}, tirage {row / 2} : {far[1]} contre {near[1]}");
+        }
+    }
+
+    [WarpFact]
+    public void Shops_of_the_street_do_not_all_sell_from_the_same_shelves()
+    {
+        var shops = VilleLayout.Create(light: false).Shops.Where(s => s.Open && s.Kind is 0 or 2 && s.Center.Z is > 0f and < 125f).ToArray();
+        var table = $"\nstatic const float Seeds[{shops.Length}] = {List(shops.Select(s => s.Seed + ".0"))};\n";
+        var pixels = Warp.Draw(ShaderLibrary.Resolve("ville_buildings.hlsl", 0) + table + ArrangementShader, shops.Length, 2);
+        var chosen = shops.Select((shop, i) => (shop.Center.X, Kind: pixels[i * 4])).ToArray();
+        Assert.Equal(4, chosen.Select(c => c.Kind).Distinct().Count());
+
+        // Du trottoir où marche la caméra, deux vitrines de suite ne se ressemblent pas.
+        var near = chosen.Where(c => c.X > 0f).Select(c => c.Kind).ToArray();
+        Assert.All(near.Zip(near.Skip(1)), pair => Assert.NotEqual(pair.First, pair.Second));
     }
 
     [WarpFact]
