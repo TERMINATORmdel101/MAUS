@@ -53,7 +53,7 @@ internal static class VilleCamera
         (96, new CameraPose(new Vector3(19.5f, 1.56f, 121.0f), new Vector3(31f, 2.5f, 122.7f), 38f)));
 
     // Mise au point du pointeur (temps, distance en mètres) : elle suit ce que le plan regarde, sans jamais pomper. Sur le trottoir,
-    // l'enseigne en drapeau qui vient (13 m vers t = 60) : le distributeur, au bord du cadre, reste flou devant elle. Au coin, le bandeau
+    // l'enseigne en drapeau qui vient (environ 12,5 m vers t = 61) : le distributeur, au bord du cadre, reste flou devant elle. Au coin, le bandeau
     // de l'entrée (6 m) ; dans la ruelle, l'enseigne du fond, que le pointeur rattrape à mesure que la caméra avance (11,5 m à la fin).
     private static readonly (double Time, float Value)[] Focus =
     [
