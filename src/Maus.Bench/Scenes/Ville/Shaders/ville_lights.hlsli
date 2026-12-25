@@ -143,8 +143,9 @@ float3 LightReach(VilleLight light, float3 world, out float3 l)
 }
 
 // Lumières de la ruelle (VilleAlleyLighting en C#) : les AlleyLightCount dernières du tampon, hors du mode léger, hors des zones du
-// sol. Seuls les shaders du module Lumières les lisent, quand le point est dans la boîte où elles portent (AlleyReachX, AlleyReachZ) ;
-// la pluie et la brume les ont déjà par VilleAlley.Lights. Shape : x = 1 si elle n'éclaire que la ruelle, y = tirage du scintillement.
+// sol. Le module Lumières, les rayons et la vapeur les lisent à part, quand le point est dans la boîte où elles portent (AlleyReachX,
+// AlleyReachZ) ; la pluie et la brume les ont déjà par VilleAlley.Lights. Shape : x = 1 si elle n'éclaire que la ruelle, y = tirage du
+// scintillement.
 static const uint AlleyLightCount = 11;
 static const float AlleyReachX = -1.5;
 static const float2 AlleyReachZ = float2(109.5, 133.0);
@@ -418,15 +419,9 @@ float3 ShadeLightsFull(float3 albedo, float roughness, float metallic, float3 n,
     return color + direct * lerp(1.0, occlusion, 0.6);
 }
 
-// Lumière reçue en un point, sans ombre ni occlusion : pour un module qui éclaire hors de la passe 5.
-float3 ShadeLights(float3 albedo, float roughness, float metallic, float3 n, float3 world)
-{
-    return ShadeLightsFull(albedo, roughness, metallic, n, world, 1.0, 0.0, 1.0);
-}
-
 // Passe 3, en mode léger seulement : éclairage direct d'un objet vu dans le sol. world et n sont ceux de l'objet réel ; CameraPos est déjà
-// la caméra symétrique, donc la brillance suit le vrai trajet de la lumière. Moins cher que ShadeLights : les huit plus fortes sources de
-// la zone, sans ombre, diffus et brillance de Blinn ; l'eau la brouille.
+// la caméra symétrique, donc la brillance suit le vrai trajet de la lumière. Moins cher que la passe 5 : les huit plus fortes sources de la
+// zone, sans ombre, diffus et brillance de Blinn ; l'eau la brouille.
 float3 MirrorShade(float3 albedo, float roughness, float metallic, float3 n, float3 world)
 {
     float3 v = normalize(CameraPos - world);

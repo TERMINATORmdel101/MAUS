@@ -709,9 +709,10 @@ internal readonly record struct VilleShadowView(Vector3 Eye, Matrix4x4 ViewProj,
 
 /// <summary>
 /// Les lumières de la ruelle (<see cref="VilleAlley.Lights"/>) dans le tampon t9, hors du mode léger : après les sources de la rue, hors
-/// des zones du sol. Les shaders de ce module les lisent à part, quand le point est près de la ruelle (AlleyLightReach de
-/// ville_lights.hlsli) ; la pluie et la brume, qui les prennent déjà dans <see cref="VilleAlley.Lights"/>, ne les voient pas : rien
-/// n'y est compté deux fois. Une lumière enfermée n'éclaire que la ruelle ; les murs arrêtent les autres comme ceux de la rue.
+/// des zones du sol. Les shaders de ce module, les rayons et la vapeur les lisent à part, quand le point est près de la ruelle
+/// (AlleyLightReach de ville_lights.hlsli) ; la pluie et la brume, qui les prennent déjà dans <see cref="VilleAlley.Lights"/>, ne les
+/// voient pas : rien n'y est compté deux fois. Une lumière enfermée n'éclaire que la ruelle ; les murs arrêtent les autres comme ceux de
+/// la rue.
 /// Ombres : une grande case par lampe murale ; une petite pour l'imposte, la fenêtre de cuisine et l'enseigne du fond. Les enseignes en
 /// drapeau et le bandeau de l'entrée, lumineux des deux faces, n'ont que les ombres de contact, comme les enseignes de la rue.
 /// </summary>

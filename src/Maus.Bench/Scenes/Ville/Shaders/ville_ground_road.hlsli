@@ -221,8 +221,8 @@ VilleMaterial MatAsphaltPainted(float3 world, float time, float4 paint, float2 c
     // Huile : le film fait des anneaux de couleur, à peine, là où il s'amincit.
     m.Albedo += GroundIridescence(oil.y * 1.1 + small * 0.4) * 0.026 * oil.x * smoothstep(0.02, 0.35, oil.y) * (1.0 - flood);
 
-    // Eau : trouble dans un trou, avec les anneaux de pluie. Dans le caniveau, que VilleCpuGround creuse vers chaque grille, elle court vers la
-    // grille la plus proche à la vitesse que donne le processeur : rides couchées par le courant, emportées, et les anneaux moins nets.
+    // Eau : trouble dans un trou ; les ronds de la pluie sont posés plus tard (WaterRings). Dans le caniveau, que VilleCpuGround creuse vers
+    // chaque grille, elle court vers la grille la plus proche à la vitesse que donne le processeur : rides couchées par le courant, emportées.
     float3 water = float3(0.0, 1.0, 0.0);
     float waterRoughness = 0.06;
     [branch]

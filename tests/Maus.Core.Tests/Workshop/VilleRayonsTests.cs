@@ -137,7 +137,7 @@ public sealed class VilleRayonsTests
     /// </summary>
     private const string MarchShader = """
 
-        StructuredBuffer<float4> Shots : register(t1);      // départ d'un rayon, puis sa direction
+        StructuredBuffer<float4> Shots : register(t1);      // départ d'un rayon et sa portée, puis sa direction
 
         float4 CheckPS(FullscreenOut input) : SV_Target
         {
@@ -148,11 +148,11 @@ public sealed class VilleRayonsTests
             [branch]
             if (square == 4u)
             {
-                bits = RayBlocked(Shots[i].xyz, Shots[i + 1u].xyz, RayFar) ? 1u : 0u;
+                bits = RayBlocked(Shots[i].xyz, Shots[i + 1u].xyz, Shots[i].w) ? 1u : 0u;
             }
             else
             {
-                RayHit hit = RayMarch(Shots[i].xyz, Shots[i + 1u].xyz, RayFar, true);
+                RayHit hit = RayMarch(Shots[i].xyz, Shots[i + 1u].xyz, Shots[i].w, true);
                 bits = square == 0u ? asuint(hit.Distance) : square == 1u ? hit.Triangle : asuint(square == 2u ? hit.Weight.x : hit.Weight.y);
             }
 
@@ -282,12 +282,16 @@ public sealed class VilleRayonsTests
             while (d.LengthSquared() is < 0.01f or > 1f);
 
             d = i % 60 == 0 ? new Vector3(i % 180 == 0 ? 1f : 0f, i % 180 == 60 ? 1f : 0f, i % 180 == 120 ? 1f : 0f) : Vector3.Normalize(d);
-            shots[2 * i] = new Vector4((random.NextSingle() * 14f) - 7f, 0.05f + (random.NextSingle() * 14f), random.NextSingle() * 300f, 0f);
+            var start = new Vector3((random.NextSingle() * 14f) - 7f, 0.05f + (random.NextSingle() * 14f), random.NextSingle() * 300f);
+
+            // Un rayon sur quatre porte moins loin : ce qui est au-delà ne compte pas, comme la façade derrière une lampe.
+            shots[2 * i] = new Vector4(start, i % 4 == 0 ? random.NextSingle() * 30f : Far);
             shots[(2 * i) + 1] = new Vector4(d, 0f);
         }
 
         var expected = new VilleRayHit[Count];
-        Parallel.For(0, Count, i => expected[i] = street.Tree.Cast(street.Ordered, shots[2 * i].AsVector3(), shots[(2 * i) + 1].AsVector3(), Far));
+        Parallel.For(0, Count, i =>
+            expected[i] = street.Tree.Cast(street.Ordered, shots[2 * i].AsVector3(), shots[(2 * i) + 1].AsVector3(), shots[2 * i].W));
         Assert.InRange(expected.Count(hit => hit.Triangle >= 0), Count / 2, Count * 9 / 10);
 
         var data = street.Bytes();
@@ -435,7 +439,7 @@ public sealed class VilleRayonsTests
 
     /// <summary>
     /// Les rayons s'arrêtent aux murs de la ruelle, et son shader lit ses néons et ses traces avec les bonnes places : ses murs y sont recopiés,
-    /// comme la table que son lot emporte.
+    /// comme la table que son lot emporte. Celui du sol recopie la place de la ruelle, pour y voir du ciment.
     /// </summary>
     [Fact]
     public void A_ray_that_enters_the_alley_stops_at_its_walls()
