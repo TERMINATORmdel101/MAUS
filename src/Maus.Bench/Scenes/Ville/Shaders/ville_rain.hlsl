@@ -473,9 +473,9 @@ struct SplashPixel
 // Éclaboussures. Module0 : x = durée de vie d'un impact (s), y = force, z = nombre d'impacts tirés avant les filets (0 : aucun filet),
 // w = lumières de la ruelle.
 
-// Une couronne d'eau est translucide : elle renvoie la lumière des sources qui la touchent, et un peu de ce que l'eau renvoie déjà à cet
-// endroit (la traînée d'un néon ou d'une lampe dans le sol). Nette sous une lampe, teintée près d'une enseigne, presque rien sur le bitume
-// sombre : du sel blanc partout se lisait comme de petits caractères.
+// Une couronne d'eau est translucide : elle renvoie la lumière des sources qui la touchent, à moitié teintée par le sol qu'on voit au
+// travers, et un peu de ce que l'eau renvoie déjà à cet endroit (la traînée d'un néon ou d'une lampe). Nette sous une lampe, colorée près
+// d'une enseigne, presque rien sur le bitume sombre : du sel blanc partout se lisait comme de petits caractères.
 static const float SplashLightScale = 0.32;
 static const float SplashReflected = 1.2;
 
@@ -484,7 +484,8 @@ float3 SplashLight(float3 world, float4 clip)
     float2 uv = clip.xy / clip.w * float2(0.5, -0.5) + 0.5;
     float3 here = BlurNear.SampleLevel(LinearClamp, uv, 0.0).rgb;
     here /= 1.0 + Luminance(here) * 0.5;
-    float3 light = RainLight(world + float3(0.0, 0.05, 0.0), (uint)Module0.w) * SplashLightScale;
+    float3 through = clamp(here / max(Luminance(here), 1e-3), 0.3, 2.0);
+    float3 light = RainLight(world + float3(0.0, 0.05, 0.0), (uint)Module0.w) * lerp(1.0, through, 0.5) * SplashLightScale;
     light /= 1.0 + Luminance(light) * 0.4;
     return light + here * SplashReflected + SurroundLight(uv) * 0.05;
 }
@@ -528,8 +529,8 @@ SplashPixel CrownVS(uint vertex : SV_VertexID, uint instance : SV_InstanceID)
     }
 
     uint seed = HashU(asuint(hit.x) ^ asuint(hit.z));
-    // Tailles très inégales (beaucoup de petites, quelques grosses, au carré du tirage) et éclat propre à chaque couronne : deux
-    // impacts voisins ne se ressemblent pas.
+    // Tailles très inégales (beaucoup de petites, quelques grosses), éclat propre à chaque couronne : deux impacts voisins ne se
+    // ressemblent pas.
     float size = drip ? lerp(0.030, 0.055, RainRandom(seed, 1u)) : lerp(0.010, 0.030, pow(RainRandom(seed, 1u), 1.7));
     float pixel = 1.0 / (size * PixelsPerMeter(distance));
 
@@ -542,8 +543,10 @@ SplashPixel CrownVS(uint vertex : SV_VertexID, uint instance : SV_InstanceID)
     o.Local = local;
     float4 foot = mul(float4(hit.xyz, 1.0), ViewProjNoJitter);
 
-    // Au-delà d'une quinzaine de mètres, une couronne de deux centimètres ne se voit plus : seuls les filets des stores vont plus loin.
-    float fade = (1.0 - age * age) * (1.0 - smoothstep(reach * 0.45, reach, distance)) * lerp(0.5, 1.4, RainRandom(seed, 2u));
+    // Au-delà d'une quinzaine de mètres, une couronne de deux centimètres ne se voit plus : seuls les filets des stores vont plus loin. La
+    // plupart se devinent à peine, quelques-unes attrapent la lumière : toutes du même éclat, elles semaient le trottoir de grains de sel.
+    float glow = drip ? lerp(0.5, 1.4, RainRandom(seed, 2u)) : lerp(0.12, 1.5, pow(RainRandom(seed, 2u), 2.2));
+    float fade = (1.0 - age * age) * (1.0 - smoothstep(reach * 0.45, reach, distance)) * glow;
     o.Color = float4(SplashLight(hit.xyz, foot) * fade * Module0.y, clamp(toCamera.y / distance, 0.12, 1.0));
     // Elle s'ouvre vite, monte, puis retombe en s'évasant.
     o.Shape = float4(lerp(0.22, 0.8, sqrt(age)), 0.8 * sin(3.14159 * pow(age, 0.6)) + 0.05, pixel, (float)(seed & 0xFFFFu));
