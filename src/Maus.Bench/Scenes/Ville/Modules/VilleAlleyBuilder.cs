@@ -177,8 +177,9 @@ internal sealed class VilleAlleyBuilder
         var face = _kit.Mesh(b => VilleAlleyMeshes.WallPanel(b, width, top, openings));
         var returns = _kit.Mesh(b => VilleAlleyMeshes.WallReturns(b, width, top, 0.1f, openings));
         var placed = VilleInstance.Place(frame.At(u0, 0f, front), frame.Along, Vector3.UnitY, frame.Out, wall, trim, own);
-        _kit.Add(_kit.Kind(face, face, -1), _groups[group], placed);
-        _kit.Add(_kit.Kind(returns, returns, -1, casts: true), _groups[group], placed);
+        // De loin, on ne voit que le premier mètre des murs de l'entrée, entre deux immeubles : eux seuls restent.
+        _kit.Add(_kit.Kind(face, face, group == 0 ? face : -1), _groups[group], placed);
+        _kit.Add(_kit.Kind(returns, returns, group == 0 ? returns : -1, casts: true), _groups[group], placed);
     }
 
     // Bornes le long de la façade d'un tronçon donné en coordonnées du monde (x, ou z au fond), dans l'ordre de la façade.
@@ -394,7 +395,7 @@ internal sealed class VilleAlleyBuilder
     private void Machines()
     {
         // Climatiseurs : chacun sa tôle, blanche passée, crème, grise, et son âge.
-        (Vector3 Paint, float Age)[] shells = [(new(0.42f, 0.4f, 0.34f), 0.5f), (new(0.4f, 0.41f, 0.4f), 0.32f), (new(0.32f, 0.31f, 0.28f), 0.68f), (new(0.45f, 0.44f, 0.4f), 0.4f)];
+        (Vector3 Paint, float Age)[] shells = [(new(0.42f, 0.4f, 0.34f), 0.21f), (new(0.4f, 0.41f, 0.4f), 0.14f), (new(0.32f, 0.31f, 0.28f), 0.3f), (new(0.45f, 0.44f, 0.4f), 0.17f)];
         const float gap = 0.17f;
         var unit = _kit.Kind(_kit.Mesh(b => VilleAlleyMeshes.AirUnit(b, 0.84f, 0.66f, 0.35f, gap, true)), _kit.Mesh(b => VilleAlleyMeshes.AirUnit(b, 0.84f, 0.66f, 0.35f, gap, false)), -1, casts: true);
         for (var k = 0; k < VilleAlley.AirConditioners.Length; k++)
@@ -485,7 +486,9 @@ internal sealed class VilleAlleyBuilder
         {
             var strokes = VilleAlleySigns.Strokes(sign).ToArray();
             var group = GroupAt(sign.Center.X);
-            var box = _kit.Kind(_kit.Mesh(b => VilleAlleyMeshes.SignCase(b, sign.Half, true)), _kit.Mesh(b => VilleAlleyMeshes.SignCase(b, sign.Half, false)), -1, casts: true);
+            var entrance = sign.Center.X < XStart + 1f;
+            var plain = _kit.Mesh(b => VilleAlleyMeshes.SignCase(b, sign.Half, false));
+            var box = _kit.Kind(_kit.Mesh(b => VilleAlleyMeshes.SignCase(b, sign.Half, true)), plain, entrance ? plain : -1, casts: true);
             _kit.Add(box, group, VilleInstance.Place(sign.Center, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, DarkIron, new Vector4(0.05f, 0.052f, 0.055f, 0.75f), new Vector4(sign.Seed * 100f, VilleMat.Trim, 0f, 0f)));
 
             // Color : ce qu'un reflet lointain voit de la face, sa lumière moyenne ; puis la couleur du tube et son tirage. Trim : demi-largeur et
@@ -494,7 +497,7 @@ internal sealed class VilleAlleyBuilder
             var length = strokes.Sum(s => (new Vector2(s.Z, s.W) - new Vector2(s.X, s.Y)).Length());
             var mean = VilleAlleySigns.Palette[sign.Color] * ((length * 0.032f * 11f / (4f * face.X * face.Y)) + 0.2f);
             var faces = _kit.Mesh(b => VilleAlleyMeshes.SignFaces(b, sign.Half));
-            _kit.Add(_kit.Kind(faces, faces, -1), group, VilleInstance.Place(sign.Center, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ,
+            _kit.Add(_kit.Kind(faces, faces, entrance ? faces : -1), group, VilleInstance.Place(sign.Center, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ,
                 new Vector4(mean, sign.Color + sign.Seed), new Vector4(face, 0f, 0f), new Vector4(sign.Seed, VilleMat.Emissive, data.Count + 1, strokes.Length)));
             data.AddRange(strokes);
         }

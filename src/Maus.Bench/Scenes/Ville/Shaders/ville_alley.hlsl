@@ -262,8 +262,12 @@ VilleMaterial AlleyMaterial(KitPixel p)
     }
     else if (sign)
     {
-        // Le fond du caisson : une tôle sombre, empoussiérée.
+        // Le fond du caisson : une tôle sombre, empoussiérée. Mate et sans eau : une perle y attraperait la lampe d'en face en plein milieu
+        // d'une lettre.
         m.Albedo = lerp(float3(0.022, 0.022, 0.026), float3(0.05, 0.045, 0.043), MatConcreteMap.SampleLevel(AnisoWrap, p.World.zy / 0.9, 2.0).a);
+        m.Normal = p.Normal;
+        m.Roughness = 0.7;
+        m.Wet = 0.0;
     }
 
     return m;

@@ -8,8 +8,8 @@ using Vortice.D3DCompiler;
 namespace Maus.Core.Tests.Workshop;
 
 /// <summary>
-/// Murs et métal de la ville : deux voisins ne se ressemblent jamais, le shader relit exactement ce que le programme lui écrit, et la ruelle
-/// tient dans ses boîtes.
+/// Murs et métal de la ville : deux voisins ne se ressemblent jamais, le shader relit exactement ce que le programme lui écrit, un panneau
+/// reste lisible, et la ruelle tient dans ses boîtes.
 /// </summary>
 [Collection(WarpAlone.Name)]
 public class VilleMursTests
@@ -64,6 +64,26 @@ public class VilleMursTests
         }
         """;
 
+    /// <summary>Cinq panneaux très vieux côte à côte : leur encre, et ce que l'âge en laisse (alpha).</summary>
+    private const string SignShader = """
+
+        float4 CheckPS(FullscreenOut input) : SV_Target
+        {
+            static const float Kinds[5] = { 0.0, 1.0, 2.0, 30.0, 40.0 };
+            float2 at = input.Position.xy / 48.0;
+            KitPixel p = (KitPixel)0;
+            p.World = float3(at.x, 2.5 - at.y, 3.0);
+            p.Normal = float3(0.0, 0.0, -1.0);
+            p.UV = float2(frac(at.x), 1.0 - at.y);
+            p.Material = MAT_ROADSIGN;
+            p.Seed = 5.0 + floor(at.x);
+            p.Trim = 0.97;
+            p.Extra = float2(PaintSign, Kinds[(int)at.x]);
+            PropSheet s = PaintedSheet(p);
+            return float4(s.Coat, s.Kept);
+        }
+        """;
+
     /// <summary>Toute la table des matières dans une unité de calcul, sans écran : la moindre dérivée ou lecture ordinaire y est une erreur.</summary>
     private const string RayShader = """
 
@@ -82,21 +102,42 @@ public class VilleMursTests
         }
         """;
 
-    [Fact]
-    public void Two_neighbours_never_share_a_wall_and_the_street_has_every_age()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void No_wall_looks_like_one_already_built_near_it(bool light)
     {
-        var layout = VilleLayout.Create(light: false);
-        var walls = VilleBuildings.StreetWalls(layout);
-        Assert.True(walls.Count > 20, $"{walls.Count} murs seulement");
-        Assert.Equal(walls, VilleBuildings.StreetWalls(layout));
-        foreach (var row in walls.GroupBy(w => w.Side))
+        // Le choix d'un mur s'arrête après soixante-quatre tirages et garde le dernier : c'est ici qu'un échec se voit.
+        var layout = VilleLayout.Create(light);
+        var rows = VilleBuildings.WallRows(layout);
+        Assert.True(rows.Count > 2 && rows.Sum(r => r.Count) > 40, $"{rows.Count} rangées, {rows.Sum(r => r.Count)} murs");
+        Assert.Equal(rows.SelectMany(r => r), VilleBuildings.WallRows(layout).SelectMany(r => r));
+        for (var r = 0; r < rows.Count; r++)
         {
-            var street = row.OrderBy(w => w.ZMin).ToArray();
-            for (var i = 1; i < street.Length; i++)
+            for (var i = 1; i < rows[r].Count; i++)
             {
-                Assert.False(street[i].Wall.SameWall(street[i - 1].Wall), $"même mur des deux côtés de z = {street[i].ZMin}");
+                var wall = rows[r][i];
+                for (var k = Math.Max(0, i - 3); k < i; k++)
+                {
+                    Assert.False(wall.SameWall(rows[r][k]) || wall.SameTint(rows[r][k]), $"rangée {r} : les murs {k} et {i} se ressemblent");
+                }
+
+                Assert.True(Math.Abs(wall.Wear - rows[r][i - 1].Wear) >= 2, $"rangée {r} : les murs {i - 1} et {i} ont le même âge");
+                Assert.DoesNotContain(rows[r].Take(i), other => wall.SameWall(other) && wall.SameTint(other));
             }
         }
+
+        // Des briques rapportées de la même photo ne se verraient pas : le shader ramène ces deux nombres à cinq photos (WallAmong).
+        Assert.All(rows.SelectMany(r => r).Where(w => w.Material == VilleMat.Brick), w => Assert.NotEqual(w.Skin % 5, w.Other % 5));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_street_has_walls_of_every_kind_and_every_age(bool light)
+    {
+        var walls = VilleBuildings.StreetWalls(VilleLayout.Create(light));
+        Assert.True(walls.Count > 20, $"{walls.Count} murs seulement");
 
         // Des murs presque sains, d'autres en ruine ; et assez de photos et de coffrages pour ne pas s'y retrouver.
         Assert.Contains(walls, w => w.Wall.Wear <= 2);
@@ -104,6 +145,66 @@ public class VilleMursTests
         Assert.All(walls, w => Assert.InRange(w.Wall.Wear, 1, 7));
         Assert.True(walls.Select(w => (w.Wall.Material, w.Wall.Skin)).Distinct().Count() >= 10);
         Assert.Equal(4, walls.Select(w => w.Wall.Material).Distinct().Count());
+    }
+
+    [Fact]
+    public void A_course_of_bricks_is_as_high_as_a_real_one()
+    {
+        // À l'échelle de leur photo, certaines briques auraient neuf centimètres de haut : la rue en paraîtrait plus petite.
+        var source = ShaderLibrary.Resolve("ville_materials.hlsli", 0);
+        var courses = Table(source, "WallCourse");
+        var rows = Table(source, "WallRows");
+        var sizes = Table(source, "ScanSize");
+        Assert.Equal(5, courses.Length);
+        Assert.Equal(5, rows.Length);
+        for (var i = 0; i < courses.Length; i++)
+        {
+            Assert.InRange(courses[i], 0.065f, 0.08f);
+
+            // Une photo trop agrandie serait floue, trop réduite elle se répéterait plus vite.
+            Assert.InRange(courses[i] / (sizes[i] / rows[i]), 0.75f, 1.35f);
+        }
+    }
+
+    [WarpFact]
+    public void A_road_sign_stays_readable_however_old_it_is()
+    {
+        const int Side = 48;
+        float[] kinds = [0f, 1f, 2f, 30f, 40f];
+        var pixels = Warp.Draw(ShaderLibrary.Resolve("ville_props.hlsl", 0) + SignShader, Side * kinds.Length, Side);
+        for (var k = 0; k < kinds.Length; k++)
+        {
+            // Loin du bord et des deux boulons, rien n'efface plus de quatre dixièmes de l'encre.
+            for (var y = 0; y < Side; y++)
+            {
+                for (var x = 0; x < Side; x++)
+                {
+                    var at = new Vector2((x + 0.5f) / Side - 0.5f, 0.5f - ((y + 0.5f) / Side)) * 0.6f;
+                    if (at.Length() < 0.255f && new Vector2(at.X, MathF.Abs(at.Y) - 0.252f).Length() > 0.03f)
+                    {
+                        Assert.True(Read(k, at)[3] >= 152, $"panneau {kinds[k]}, {at} : {Read(k, at)[3]}");
+                    }
+                }
+            }
+
+            Assert.True(Red(Read(k, new(0.252f, 0f))) || k == 0, $"l'anneau du panneau {kinds[k]} n'est pas rouge");
+        }
+
+        // La barre blanche du sens interdit ; la croix de l'arrêt interdit, la barre seule du stationnement, qui descend vers la droite.
+        Assert.True(Read(0, Vector2.Zero)[2] > 150 && Red(Read(0, new(0.1f, 0.12f))));
+        Assert.True(Red(Read(1, new(0.1f, 0.1f))) && Red(Read(1, new(-0.1f, 0.1f))) && Blue(Read(1, new(0.13f, 0f))));
+        Assert.True(Blue(Read(2, new(0.1f, 0.1f))) && Red(Read(2, new(-0.1f, 0.1f))) && Blue(Read(2, new(0.13f, 0f))));
+
+        ReadOnlySpan<byte> Read(int sign, Vector2 at)
+        {
+            var x = (int)(((at.X / 0.6f) + 0.5f) * Side) + (sign * Side);
+            var y = (int)((0.5f - (at.Y / 0.6f)) * Side);
+            return pixels.AsSpan(((y * Side * kinds.Length) + x) * 4, 4);
+        }
+
+        static bool Red(ReadOnlySpan<byte> c) => c[0] > 70 && c[2] < 30;
+
+        static bool Blue(ReadOnlySpan<byte> c) => c[2] > 70 && c[0] < 30;
     }
 
     [WarpFact]
@@ -186,6 +287,18 @@ public class VilleMursTests
     }
 
     [Fact]
+    public void From_afar_in_light_mode_only_the_entrance_of_the_alley_remains()
+    {
+        // Passé quarante-cinq mètres, la ruelle ne se voit plus que par l'arête de ses deux murs et l'enseigne qui en dépasse.
+        var kit = VilleAlley.Build(light: true).Kit;
+        var far = kit.Pending().Where(p => kit.Positions(p.Kind, 2).Any()).ToArray();
+        Assert.Single(far.Select(p => p.Group).Where(g => kit.GroupBounds(g).Max.X > 12f).Distinct());
+        Assert.InRange(far.Length, 4, 24);
+        Assert.Contains(far, p => p.Instance.AxisZ.W < VilleAlley.ZMin + 1.2f && p.Instance.Params.Y <= VilleMat.Tile);
+        Assert.Contains(far, p => p.Instance.AxisZ.W > VilleAlley.ZMax - 1.2f && p.Instance.Params.Y <= VilleMat.Tile);
+    }
+
+    [Fact]
     public void Numbers_written_in_both_languages_agree()
     {
         var walls = ShaderLibrary.Resolve("ville_materials.hlsli", 0);
@@ -205,11 +318,10 @@ public class VilleMursTests
         Assert.Equal(VilleAlley.TraceCell, VilleMateriauxTests.Constant(alley, "AlleyTraceCell"));
 
         var props = ShaderLibrary.Resolve("ville_props.hlsl", 0);
-        Assert.Equal(VilleProps.Face.Speed, VilleMateriauxTests.Constant(props, "PaintSpeed"));
+        Assert.Equal(VilleProps.Face.Sign, VilleMateriauxTests.Constant(props, "PaintSign"));
         Assert.Equal(VilleProps.Face.Hours, VilleMateriauxTests.Constant(props, "PaintHours"));
         Assert.Equal(VilleProps.Face.Menu, VilleMateriauxTests.Constant(props, "PaintMenu"));
         Assert.Equal(VilleProps.Face.Guard, VilleMateriauxTests.Constant(props, "PaintGuard"));
-        Assert.Equal(VilleProps.Face.Disc, VilleMateriauxTests.Constant(props, "PaintDisc"));
     }
 
     [Theory]
@@ -223,6 +335,7 @@ public class VilleMursTests
         Assert.Equal(ground.Pending().ToArray(), again.Ground.Pending().ToArray());
         Assert.Equal(data, again.Data);
         Assert.NotEmpty(VilleAlley.Clutter);
+        Assert.Equal(VilleAlley.Clutter, again.Builder.Clutter);
         Assert.All(VilleAlley.Clutter, box => Assert.True(box.Min.X >= 8f && box.Max.X <= VilleAlley.XEnd && box.Min.Z >= VilleAlley.ZMin - 0.01f && box.Max.Z <= VilleAlley.ZMax + 0.01f, $"{box}"));
 
         // Sous y = 0, l'image du sol le verrait ; hors de la boîte de son groupe, une pièce disparaîtrait au bord de l'image.
@@ -311,6 +424,9 @@ public class VilleMursTests
 
         Assert.True(skipped > 5, $"{skipped} instants seulement");
     }
+
+    private static float[] Table(string source, string name) =>
+        [.. Regex.Match(source, $@"static const float {name}\[\d+\] = \{{([^}}]*)\}}").Groups[1].Value.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture))];
 
     private static string List(IEnumerable<string> values) => "{ " + string.Join(", ", values) + " }";
 
