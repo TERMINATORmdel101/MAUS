@@ -516,8 +516,9 @@ float4 StreetPS(FullscreenOut input) : SV_Target
             most = max(most, max(max(share.x, share.y), max(share.z, share.w)));
         }
 
+        // Le reste du passage suit la part couverte, sur toute la largeur du bord : plus court, il dessinerait un trait fin le long du contour.
         float covered = NearImage.SampleLevel(LinearClamp, input.UV, 0).a;
-        hidden = max(min(touch, most), NearShare(block.xxxx).x * smoothstep(0.3, 0.5, covered));
+        hidden = max(min(touch, most), NearShare(block.xxxx).x * smoothstep(0.0, 0.5, covered));
         color = Blurred.SampleLevel(LinearClamp, input.UV, 0).rgb;
     }
 

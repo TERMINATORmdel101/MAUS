@@ -122,6 +122,34 @@ public class VilleObjectifTests
         }
     }
 
+    [WarpFact]
+    public void The_wall_seen_through_a_blurred_edge_fades_without_a_line()
+    {
+        // Un damier d'un pixel sur le mur : l'image nette le montre, la demi-image n'en garde que la moyenne.
+        var (image, depth) = Post(90f, 1.6f, Vector2.Zero);
+        for (var i = 0; i < image.Length; i++)
+        {
+            image[i] = i % Width < 88 ? ((i % Width) + (i / Width)) % 2 * 2f * WallLight : image[i];
+        }
+
+        // Ce qu'il reste du damier, colonne par colonne, jusqu'à deux pixels du contour ; plus rien ensuite.
+        var pixels = Draw(GpuApi.Direct3D11, false, 0f, 1.6f, Vector2.Zero, image, depth, common: false);
+        var left = new float[89];
+        for (var i = 32 * Width; i < 64 * Width; i++)
+        {
+            var x = i % Width;
+            if (x < 88)
+            {
+                left[x] += ((x + (i / Width)) % 2 == 0 ? -pixels[i] : pixels[i]) / (32f * WallLight);
+            }
+        }
+
+        for (var x = 48; x < 88; x++)
+        {
+            Assert.True(left[x] - left[x + 1] < 0.14f, $"colonne {x} : il reste {left[x]:F2} du damier, puis {left[x + 1]:F2}");
+        }
+    }
+
     [WarpTheory]
     [InlineData(false)]
     [InlineData(true)]
