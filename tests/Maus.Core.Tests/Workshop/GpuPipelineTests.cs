@@ -105,6 +105,28 @@ public class GpuPipelineTests
         }
     });
 
+    /// <summary>Tant qu'une préparation n'est pas finie, un fil du pilote se sert de la carte : elle ne se ferme qu'après.</summary>
+    [WarpFact]
+    public void A_card_is_never_closed_under_a_preparation() => Warp.Run(() =>
+    {
+        var device = (D3D12GpuDevice)Warp.Device(GpuApi.Direct3D12, Side, Side);
+        using var started = new ManualResetEventSlim();
+        var ended = false;
+        device.BeginFrame();
+        device.Prepare("Long", 1, () =>
+        {
+            started.Set();
+            Thread.Sleep(300);
+            Volatile.Write(ref ended, true);
+            throw new SharpGenException(Result.Fail);
+        });
+        Assert.True(started.Wait(TimeSpan.FromSeconds(30)));
+
+        device.Dispose();
+
+        Assert.True(Volatile.Read(ref ended));
+    });
+
     /// <summary>
     /// Une carte perdue pendant une préparation se reconnaît comme partout ailleurs, pour que le benchmark dise la bonne phrase. Le code est donné à la
     /// main : retirer vraiment la carte logicielle la retirerait aussi aux essais suivants, Direct3D 12 n'en garde qu'une par programme.

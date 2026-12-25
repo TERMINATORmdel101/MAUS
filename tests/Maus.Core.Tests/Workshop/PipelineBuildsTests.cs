@@ -82,6 +82,30 @@ public class PipelineBuildsTests
         Assert.Empty(problems);
     }
 
+    /// <summary>Un gros programme tient seul toute la mémoire permise. Une fois fini, sa place va à plusieurs petits à la fois, pas à un seul.</summary>
+    [Fact]
+    public void The_room_left_by_a_big_program_goes_to_several_small_ones()
+    {
+        const int Threads = 3;
+        using var builds = new D3D12PipelineBuilds<Fake>(Threads, 1000L * D3D12PipelineBuilds<Fake>.MemoryPerByte);
+        using var open = new ManualResetEventSlim();
+        using var together = new CountdownEvent(Threads);
+        builds.Start(1000, () => Wait(open));
+        for (var i = 0; i < Threads; i++)
+        {
+            builds.Start(10, () =>
+            {
+                together.Signal();
+                return together.Wait(Limit) ? new Fake() : throw new TimeoutException("jamais ensemble");
+            });
+        }
+
+        open.Set();
+
+        Assert.True(together.Wait(Limit));
+        Assert.Null(builds.Finish());
+    }
+
     [Fact]
     public void The_biggest_programs_start_first()
     {

@@ -98,7 +98,7 @@ internal sealed class VilleMaterialBank : IDisposable
         var texture = _device.CreateTexture(TextureDesc.Image(width, height, PixelFormat.Rgba8Unorm, name, 1 + int.Log2(Math.Max(width, height))));
         _queue.Add(loops =>
         {
-            var levels = ImageAssets.MipChain(pixels(width, height, loops), width, height, ImageRole.Data);
+            var levels = ImageAssets.MipChain(pixels(width, height, loops), width, height, ImageRole.Data, loops);
             return () =>
             {
                 for (var i = 0; i < levels.Count; i++)
@@ -116,7 +116,8 @@ internal sealed class VilleMaterialBank : IDisposable
 /// lui parler, et il le fait quand il en a le temps. Au plus <c>together</c> calculs à la fois, ceux qui attendent leur envoi compris : même si le
 /// rendu tarde, la mémoire reste bornée. Tout s'appelle sur le fil du rendu.
 /// Ces calculs ont leurs propres fils, au dernier rang : ils prennent les cœurs que le chargement laisse, et jamais les fils que les boucles des
-/// modules partagent. Un calcul reçoit de quoi garder ses propres boucles sur ces fils, et les arrêter si la scène est quittée.
+/// modules partagent. Ce rang ne va pas sans <see cref="VilleLoadRank"/>, qui les garde à égalité avec les autres programmes. Un calcul reçoit de
+/// quoi garder ses propres boucles sur ces fils, et les arrêter si la scène est quittée.
 /// </summary>
 internal sealed class VilleLoadQueue : TaskScheduler, IDisposable
 {
@@ -163,6 +164,7 @@ internal sealed class VilleLoadQueue : TaskScheduler, IDisposable
     /// <summary>Ajoute un calcul, et le lance s'il y a de la place.</summary>
     public void Add(Func<ParallelOptions, Action> work)
     {
+        ObjectDisposedException.ThrowIf(_closed, this);
         _waiting.Enqueue(work);
         Launch();
     }
