@@ -236,9 +236,11 @@ VilleMaterial MatAsphaltPainted(float3 world, float time, float4 paint, float2 c
         float gutter = max(stream, (1.0 - smoothstep(MatGutterWidth, MatGutterWidth + 0.45, curb)) * channel.y) * (1.0 - pool);
         if (gutter > 0.0)
         {
-            // Une lame de quelques millimètres amortit les ondes de la pluie : le courant y dessine surtout de longues rides douces.
+            // Une lame de quelques millimètres amortit les ondes de la pluie : le courant y dessine surtout de longues rides douces, deux fois et
+            // demie plus longues qu'ailleurs. Plus courtes ou plus hautes, elles froissent la traînée d'un réverbère comme du papier.
+            const float2 along = float2(1.0, 0.4);
             float speed = max(WaterSpeed(p), 0.12);
-            float2 flow = MatFlowSlope(p, time, speed, channel.x, grad) * lerp(0.04, 0.11, saturate(speed / 0.5));
+            float2 flow = MatFlowSlope(p * along, time, speed * along.y, channel.x, grad * along.xyxy) * lerp(0.02, 0.055, saturate(speed / 0.5));
             float seen = saturate(1.5 - hit.Pixel / 0.05);
             water = normalize(lerp(water, float3(0.0, 1.0, 0.0), gutter * 0.9) + float3(-flow.x, 0.0, -flow.y) * gutter * seen);
             waterRoughness = lerp(waterRoughness, max(waterRoughness, 0.09 + 0.06 * (1.0 - seen)), gutter);
