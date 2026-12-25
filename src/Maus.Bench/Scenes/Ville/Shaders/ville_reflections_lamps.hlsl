@@ -103,21 +103,30 @@ LampPixel LampVS(uint vertex : SV_VertexID, uint instance : SV_InstanceID)
     return o;
 }
 
-float4 LampPS(LampPixel input) : SV_Target
+struct LampOut
 {
+    float4 Color : SV_Target0;
+#ifndef MAUS_LIGHT
+    float4 Motion : SV_Target1;     // mouvement du reflet x sa lumière, puis cette lumière : ComposePS (ville_rays_resolve.hlsl) en fait la moyenne
+#endif
+};
+
+LampOut LampPS(LampPixel input)
+{
+    LampOut o = (LampOut)0;
     int3 pixel = int3(input.Position.xy, 0);
     float2 uv = input.Position.xy * InvResolution;
     WetGround ground;
     if (!ReadWetGround(GAlbedo, GNormal, pixel, uv, ground))
     {
-        return 0.0;
+        return o;
     }
 
 #ifdef MAUS_LIGHT
     // Rien ne vérifie ici qu'un mur cache la source : un sol au-delà des façades (la ruelle) ne reflète pas une source de la rue.
     if (abs(ground.World.x) > StreetShape.w + 0.05 && abs(input.Lamp.x) < StreetShape.w)
     {
-        return 0.0;
+        return o;
     }
 #endif
 
@@ -150,10 +159,14 @@ float4 LampPS(LampPixel input) : SV_Target
         float away = length(toLamp);
         if (RayBlocked(from, toLamp / away, away - 0.4))
         {
-            return 0.0;
+            return o;
         }
     }
+
+    // L'anticrénelage cherche la traînée où elle était, comme le reste du reflet : dans une flaque avec la source, sur le bitume avec lui.
+    o.Motion = float4(ReflectedVelocity(ground.World, ground.View, reach, ground.Roughness), 1.0, 0.0) * Luminance(color);
 #endif
 
-    return float4(color, 0.0);
+    o.Color = float4(color, 0.0);
+    return o;
 }

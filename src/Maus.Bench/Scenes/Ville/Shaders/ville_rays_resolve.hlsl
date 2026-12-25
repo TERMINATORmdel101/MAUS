@@ -1,5 +1,6 @@
-// Benchmark MAUS, ville : des rayons au reflet (module VilleRayReflections). Chaque pixel relit les points touchés par ses 144 voisins,
-// chacun pesé par son propre lobe (T. Stachowiak, 2015) ; puis la pose dans l'image, avec le Fresnel du pixel et le mouvement du reflet.
+// Benchmark MAUS, ville : des rayons au reflet (module VilleRayReflections). Chaque pixel relit les points touchés par 127 pixels, lui
+// compris, chacun pesé par son propre lobe (T. Stachowiak, 2015) ; puis la pose dans l'image, avec le Fresnel du pixel et le mouvement du
+// reflet.
 #include "ville_rays_surface.hlsli"
 
 Texture2D<float4> GAlbedo : register(t0);
@@ -9,6 +10,7 @@ Texture2D<float4> Lights : register(t3);        // sa lumière
 Texture2D<float4> Gathered : register(t2);      // somme des lumières pesées, somme des poids
 Texture2D<float> GatheredFar : register(t3);    // somme pesée de l'inverse des distances
 Texture2D<float4> Lit : register(t4);           // image éclairée avant tout reflet (a : luminance)
+Texture2D<float4> LampMotion : register(t5);    // feux et vasques reflétés à part (LampPS) : mouvement x lumière, puis cette lumière
 
 struct GatherOut
 {
@@ -50,7 +52,7 @@ GatherOut GatherPS(FullscreenOut input)
     float3 sum = 0.0;
     float weights = 0.0;
     float far = 0.0;
-    float3 lone = 0.0;          // ce que le rayon le plus lumineux a apporté, et la luminance des deux plus lumineux
+    float3 lone = 0.0;          // le rayon qui a apporté le plus de lumière, et ce qu'ont apporté les deux premiers
     float2 most = 0.0;
     [loop]
     for (int y = 0; y < count; y++)
@@ -82,21 +84,22 @@ GatherOut GatherPS(FullscreenOut input)
             }
 
             w *= window;
-            float3 light = Lights.Load(q).rgb;
-            sum += light * w;
+            float3 light = Lights.Load(q).rgb * w;
+            sum += light;
             weights += w;
             far += w * near;
             float shine = Luminance(light);
-            lone = shine > most.x ? light * w : lone;
+            lone = shine > most.x ? light : lone;
             most = shine > most.x ? float2(shine, most.x) : float2(most.x, max(most.y, shine));
         }
     }
 
     // Un rayon parmi cent touche un tube, loin de toute traînée : relu par tous ses voisins, il y ferait une pastille de lumière. Il ne
-    // compte que pour deux fois le suivant ; dans une traînée, plusieurs rayons se valent et rien ne change.
+    // compte que pour quatre fois le suivant ; dans une traînée, plusieurs rayons se valent et rien ne change. Jugé sur ce qu'il apporte, son
+    // poids compris : sur l'arête d'une bordure, un rayon peu brillant qui pèse seul faisait la même pastille.
     if (!calm)
     {
-        sum -= lone * saturate(1.0 - 2.0 * most.y / max(most.x, 1e-6));
+        sum -= lone * saturate(1.0 - 4.0 * most.y / max(most.x, 1e-6));
     }
 
     o.Light = float4(sum, weights);
@@ -105,23 +108,26 @@ GatherOut GatherPS(FullscreenOut input)
 }
 
 // La pose : lumière reflétée x part réfléchie par ce pixel. Pas d'historique propre aux reflets : ce qu'il calmait, les voisins le calment
-// déjà, et il étalait les traînées de côté dès que la caméra bougeait. L'anticrénelage, lui, garde une dizaine d'images : là où le reflet
-// fait la lumière du pixel, il doit la chercher où le point reflété était, image derrière la surface, et non où était le sol.
+// déjà, et il étalait les traînées de côté dès que la caméra bougeait. L'anticrénelage, lui, garde une dizaine d'images : là où un reflet net
+// fait la lumière du pixel, il doit la chercher où le point reflété était, image derrière la surface (ReflectedVelocity). Le mouvement d'un
+// pixel est donc la moyenne de tous ceux qui l'éclairent, pesés par leur lumière : la surface, les rayons, les feux reflétés à part.
 SceneOut ComposePS(FullscreenOut input)
 {
     SceneOut o = (SceneOut)0;
     int3 pixel = int3(input.Position.xy, 0);
     float4 sum = Gathered.Load(pixel);
+    float3 motion = LampMotion.Load(pixel).xyz;
     RaySurface s;
-    if (sum.a <= 0.0 || !ReadRaySurface(GAlbedo, GNormal, pixel, input.UV, s))
+    if (sum.a > 0.0 && ReadRaySurface(GAlbedo, GNormal, pixel, input.UV, s))
     {
-        return o;
+        float3 color = sum.rgb / sum.a * s.Reflectance;
+        o.Color = float4(color, 1.0);
+        float behind = min(sum.a / max(GatheredFar.Load(pixel), 1e-6), 1000.0);
+        // Une vitre reste un miroir malgré la rugosité qu'elle déclare : c'est son lobe qui dit si elle est dépolie.
+        float roughness = s.Ground ? s.Roughness : sqrt(s.Alpha.x);
+        motion += float3(ReflectedVelocity(s.World, s.View, behind, roughness), 1.0) * Luminance(color);
     }
 
-    float3 color = sum.rgb / sum.a * s.Reflectance;
-    o.Color = float4(color, 1.0);
-    float behind = min(sum.a / max(GatheredFar.Load(pixel), 1e-6), 1000.0);
-    float share = Luminance(color) / (Luminance(color) + Lit.Load(pixel).a + 1e-3);
-    o.Velocity = (ScreenVelocity(s.World - s.View * behind) - ScreenVelocity(s.World)) * share;
+    o.Velocity = motion.xy / (motion.z + Lit.Load(pixel).a + 1e-3);
     return o;
 }

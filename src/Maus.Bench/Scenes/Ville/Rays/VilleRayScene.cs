@@ -25,9 +25,13 @@ internal sealed class VilleRayScene : IDisposable
     /// <summary>Un tampon structuré de Direct3D 11 est garanti jusqu'à 128 Mo.</summary>
     public const long SizeMost = 128L * 1024 * 1024;
 
+    /// <summary>Un point touché range le numéro de son triangle dans un flottant (PackHit) : au-delà, deux voisins auraient le même.</summary>
+    public const int TrianglesMost = (1 << 20) - 2;
+
     /// <summary>
-    /// Distances au trajet de la caméra jusqu'où une pièce garde son maillage de près, puis celui de moyenne distance. De près, les mêmes
-    /// que les modules (48 m et 40 m) : un rayon voit la même pièce que l'image.
+    /// Distances au trajet de la caméra jusqu'où une pièce garde son maillage de près, puis celui de moyenne distance. Celles des immeubles,
+    /// les plus longues ; le mobilier et les enseignes changent plus tôt à l'image (40 m) : entre les deux, un reflet lu dans l'arbre montre
+    /// le maillage le plus fin, et un point que l'image montre garde sa lumière à quelques centimètres près (ReadOnScreen).
     /// </summary>
     public const float NearDistance = 48f;
 
@@ -83,10 +87,7 @@ internal sealed class VilleRayScene : IDisposable
         var pieces = faces + (geometry.Faces.Length * (VilleRayFace.Stride / Stride));
         var table = pieces + (geometry.Pieces.Length * (VilleInstance.Stride / Stride));
         var size = (table * (long)Stride) + (signs.Count * (long)VilleSignGpu.Stride);
-        if (size > SizeMost)
-        {
-            throw new InvalidOperationException($"Géométrie des rayons trop grosse : {size >> 20} Mo.");
-        }
+        Check(geometry.Triangles.Length, size);
 
         var data = new byte[size];
         var header = MemoryMarshal.Cast<byte, uint>(data.AsSpan(0, HeaderElements * Stride));
@@ -108,6 +109,16 @@ internal sealed class VilleRayScene : IDisposable
         geometry.Pieces.CopyTo(MemoryMarshal.Cast<byte, VilleInstance>(data.AsSpan(pieces * Stride)));
         signs.ToArray().CopyTo(MemoryMarshal.Cast<byte, VilleSignGpu>(data.AsSpan(table * Stride)));
         return data;
+    }
+
+    /// <summary>Refuse, au chargement, une rue que les shaders liraient de travers.</summary>
+    internal static void Check(int triangles, long size)
+    {
+        if (triangles > TrianglesMost || size > SizeMost)
+        {
+            throw new InvalidOperationException(
+                $"Géométrie des rayons trop grosse : {triangles} triangles ({TrianglesMost} au plus), {size >> 20} Mo ({SizeMost >> 20} au plus).");
+        }
     }
 
     public void Bind(ICommandList commands) => commands.SetBuffer(0, _buffer);

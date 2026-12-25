@@ -22,6 +22,17 @@
 #define COUNT_START 16u
 #define COUNT_NEXT 32u
 
+// Un calcul sur une liste part en bandes (VilleRayReflections.OverList). code : numéro de la bande + 16 x leur nombre. Seule la carte sait
+// combien la liste a de lignes : chaque bande en prend la même part, sinon la première ferait tout le travail. place : la ligne de ce fil ;
+// faux quand il n'en reste plus pour lui.
+bool BandLine(uint thread, uint lines, float code, out uint place)
+{
+    uint band = (uint)code & 15u;
+    uint bands = (uint)code >> 4;
+    place = lines * band / bands + thread;
+    return place < lines * (band + 1u) / bands;
+}
+
 // Place d'un point du sol : 14 bits en travers de la rue (4 mm), 18 bits en long (2,5 mm).
 static const float2 GroundOrigin = float2(-32.0, -100.0);
 static const float2 GroundSpan = float2(64.0, 650.0);

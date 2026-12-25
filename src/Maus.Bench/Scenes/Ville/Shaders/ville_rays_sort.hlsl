@@ -12,7 +12,7 @@ RWStructuredBuffer<uint> Bounces : register(u0);    // pixels dont le rayon repa
 RWStructuredBuffer<uint> Counts : register(u1);
 RWStructuredBuffer<uint> Shaded : register(u2);     // lumière rendue à chaque rayon
 
-// Module0 : largeur et hauteur des images de rayons, lignes de la liste, premier groupe de cette bande (calculs sur une liste).
+// Module0 : largeur et hauteur des images de rayons, lignes que la liste peut contenir, bande (BandLine, calculs sur une liste).
 
 // Une case de plus que les sortes : les rayons qui repartent.
 groupshared uint GroupCount[SORT_COUNT + 1u];
@@ -136,8 +136,8 @@ void ListBounceCS(uint3 id : SV_DispatchThreadID, uint local : SV_GroupIndex)
     uint sort = SORT_COUNT;
     uint place = 0u;
     uint4 row = 0u;
-    uint i = id.x + (uint)Module0.w * 64u;
-    if (i < Counts[COUNT_BOUNCES])
+    uint i;
+    if (BandLine(id.x, Counts[COUNT_BOUNCES], Module0.w, i))
     {
         row = BounceRows[i];
         sort = LineSort(row);

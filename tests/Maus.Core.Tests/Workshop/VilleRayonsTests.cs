@@ -32,7 +32,7 @@ public sealed class VilleRayonsTests
             float3 error = abs(UnpackLight(PackLight(light)) - light);
             bool lit = all(error <= max(light.r, max(light.g, light.b)) / 500.0) && all(UnpackLight(PackLight(0.0)) < 1e-4);
 
-            uint what = 2u + i * 15873u;
+            uint what = 2u + i * 49932u + (j & 1u);     // jusqu'au dernier triangle permis (VilleRayScene.TrianglesMost)
             float width = RayWidthLeast * exp2((float)(1u + j % 15u));
             float code = PackHit(what, width, false);
             float known = PackHit(what, width, true);
@@ -42,6 +42,54 @@ public sealed class VilleRayonsTests
             int2 stored = RayOfPixel(pixel);
             bool place = all(PixelOfRay(stored) == pixel) && all(stored >= 0) && all(stored < RayTile() * 4);
             return float4(unit && lit ? 0.0 : 1.0, hit && place ? 1.0 : 0.0, 0.0, 1.0);
+        }
+        """;
+
+    /// <summary>
+    /// Des listes de 0 à 203 lignes, une par rangée de pixels, coupées en deux à quatre bandes : un pixel par ligne, vert si un seul fil d'une
+    /// seule bande la prend, ou aucun au-delà de la dernière.
+    /// </summary>
+    private const string BandShader = """
+
+        float4 CheckPS(FullscreenOut input) : SV_Target
+        {
+            uint wanted = (uint)input.Position.x;
+            uint kind = (uint)input.Position.y;
+            uint lines = kind * 29u;
+            uint bands = 2u + kind % 3u;
+            uint found = 0u;
+            [loop]
+            for (uint band = 0u; band < bands; band++)
+            {
+                [loop]
+                for (uint thread = 0u; thread < 128u; thread++)
+                {
+                    uint place;
+                    found += BandLine(thread, lines, (float)(band + 16u * bands), place) && place == wanted ? 1u : 0u;
+                }
+            }
+
+            return found == (wanted < lines ? 1u : 0u) ? float4(0.0, 1.0, 0.0, 1.0) : float4(1.0, 0.0, 0.0, 1.0);
+        }
+        """;
+
+    /// <summary>
+    /// Un point du sol par pixel, la caméra ayant avancé : le mouvement du reflet d'une source, 9 m plus loin. Rouge : dans une flaque, ce
+    /// n'est pas celui de son image sous le sol ; vert : sur le bitume, ce n'est pas celui du sol ; bleu : l'essai ne prouve rien, les deux
+    /// se valant.
+    /// </summary>
+    private const string MotionShader = """
+
+        float4 CheckPS(FullscreenOut input) : SV_Target
+        {
+            float3 down = normalize(float3(input.UV.x - 0.5, -0.1 - 0.3 * input.UV.y, -1.0));
+            float3 world = CameraPos + down * (CameraPos.y / -down.y);
+            float3 view = -down;
+            float2 ground = ScreenVelocity(world);
+            float2 mirrored = ScreenVelocity(world + down * 9.0);
+            bool puddle = all(abs(ground + ReflectedVelocity(world, view, 9.0, 0.06) - mirrored) < 1e-5);
+            bool grain = all(ReflectedVelocity(world, view, 9.0, 0.35) == 0.0);
+            return float4(puddle ? 0.0 : 1.0, grain ? 0.0 : 1.0, distance(ground, mirrored) > 1e-4 ? 0.0 : 1.0, 1.0);
         }
         """;
 
@@ -194,6 +242,29 @@ public sealed class VilleRayonsTests
         Assert.InRange(Loaded.Value.Ordered.Length, 100_000, 1_000_000);
     }
 
+    /// <summary>Un triangle ou un octet de trop, et le chargement s'arrête : les shaders montreraient autre chose que ce que le rayon touche.</summary>
+    [Fact]
+    public void Too_much_geometry_is_refused_at_loading()
+    {
+        VilleRayScene.Check(VilleRayScene.TrianglesMost, VilleRayScene.SizeMost);
+        Assert.Throws<InvalidOperationException>(() => VilleRayScene.Check(VilleRayScene.TrianglesMost + 1, 0));
+        Assert.Throws<InvalidOperationException>(() => VilleRayScene.Check(1, VilleRayScene.SizeMost + 1));
+    }
+
+    /// <summary>De 720p à la plus grande image, une bande de liste tient dans une commande de calcul, et à elles toutes elles couvrent la liste.</summary>
+    [Theory]
+    [InlineData(1280 * 720)]
+    [InlineData(2560 * 1440)]
+    [InlineData(3840 * 2160)]
+    [InlineData(16_000_000)]
+    public void The_bands_of_a_list_cover_it_within_the_limits_of_a_dispatch(int lines)
+    {
+        var (bands, groups) = VilleRayReflections.ListBands(lines);
+        Assert.InRange(bands, 2, 15);
+        Assert.InRange(groups, 1, 65535);
+        Assert.True(groups * 64L >= (lines + bands - 1) / bands);
+    }
+
     /// <summary>
     /// Une petite pièce ne garde son maillage fin que tout près du trajet, une grande le garde plus loin ; ce qui est posé à plat sur le sol n'est
     /// pas lancé. Sans cela, les cailloux et les papiers de la rue pèseraient autant que ses immeubles.
@@ -304,6 +375,35 @@ public sealed class VilleRayonsTests
         for (var i = 0; i < pixels.Length; i += 4)
         {
             Assert.True(pixels[i] == 0 && pixels[i + 1] == 255, $"pixel {i / 4 % Width}, {i / 4 / Width} : {pixels[i]}, {pixels[i + 1]}");
+        }
+    }
+
+    /// <summary>Les bandes d'un calcul se partagent la liste : aucune ligne oubliée, aucune éclairée deux fois.</summary>
+    [WarpFact]
+    public void Each_line_of_a_list_belongs_to_a_single_band()
+    {
+        var pixels = Warp.Draw(ShaderLibrary.Resolve("ville_rays_list.hlsli", 0) + BandShader, 224, 8);
+        for (var i = 0; i < pixels.Length; i += 4)
+        {
+            Assert.True(pixels[i + 1] == 255, $"liste de {i / 4 / 224 * 29} lignes, ligne {i / 4 % 224}");
+        }
+    }
+
+    /// <summary>L'anticrénelage suit l'image d'une source dans une flaque, et les graviers sur le bitume : l'inverse étalait leur grain en hachures.</summary>
+    [WarpFact]
+    public void A_reflection_moves_with_its_image_in_a_puddle_and_with_the_ground_on_bitumen()
+    {
+        const int Width = 32;
+        const int Height = 18;
+        var proj = Matrix4x4.CreatePerspectiveFieldOfView(33f * MathF.PI / 180f, (float)Width / Height, VilleCamera.NearPlane, VilleCamera.FarPlane);
+        var eye = new Vector3(0f, 1.6f, 0f);
+        var before = Matrix4x4.CreateLookTo(eye + new Vector3(0.01f, 0f, 0.05f), -Vector3.UnitZ, Vector3.UnitY) * proj;
+        var now = Matrix4x4.CreateLookTo(eye, -Vector3.UnitZ, Vector3.UnitY) * proj;
+        var constants = new FrameConstants { ViewProjNoJitter = now, PrevViewProjNoJitter = before, CameraPos = eye, Resolution = new Vector2(Width, Height), InvResolution = new Vector2(1f / Width, 1f / Height) };
+        var pixels = Warp.Draw(ShaderLibrary.Resolve("ville_reflections_common.hlsli", 0) + MotionShader, Width, Height, constants);
+        for (var i = 0; i < pixels.Length; i += 4)
+        {
+            Assert.True(pixels[i] == 0 && pixels[i + 1] == 0 && pixels[i + 2] == 0, $"pixel {i / 4 % Width}, {i / 4 / Width} : {pixels[i]}, {pixels[i + 1]}, {pixels[i + 2]}");
         }
     }
 

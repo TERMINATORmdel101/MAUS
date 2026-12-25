@@ -12,16 +12,23 @@ namespace Maus.Bench.Scenes.Ville;
 /// quand elle montre le point touché ; le second rebond, là où le rayon a touché une vitre ou le sol mouillé
 /// (<c>ville_rays_bounce.hlsl</c>) ; l'éclairage des points que l'image ne montre pas, rangés par sorte de matière
 /// (<c>ville_rays_sort.hlsl</c>), une passe par famille ; et la réunion avec les rayons des voisins. Puis la pose dans l'image, mouvement du
-/// reflet compris (<c>ville_rays_resolve.hlsl</c>). Tout dépend du temps et de tirages fixes.
+/// reflet compris (<c>ville_rays_resolve.hlsl</c>). Tout dépend du temps, de tirages fixes et du rang de l'image, qui change les tirages pour
+/// que l'anticrénelage en réunisse plusieurs : deux passages qui dessinent les mêmes instants donnent les mêmes images, à l'octet près.
 /// </summary>
 internal sealed class VilleRayReflections : IDisposable
 {
+    /// <summary>Format de <see cref="LampMotion"/>, pour la passe des feux.</summary>
+    public const PixelFormat LampMotionFormat = PixelFormat.Rgba16Float;
+
     /// <summary>Niveaux flous de l'image éclairée : un reflet large lit une seule fois, au bon niveau.</summary>
     private const int LitLevels = 8;
 
     /// <summary>Un shader de plusieurs millisecondes part en bandes : sur une carte dix fois plus lente, Windows la croirait bloquée.</summary>
     private const int TraceBands = 4;
     private const int ShadeBands = 2;
+
+    /// <summary>Lignes qu'une seule commande de calcul peut traiter : 65 535 groupes de 64 fils, limite de Direct3D.</summary>
+    private const int DispatchLines = 65535 * 64;
 
     /// <summary>Tampon des comptes remis à zéro : trois fois seize places (COUNT_START, COUNT_NEXT dans ville_rays_list.hlsli).</summary>
     private static readonly uint[] NoCounts = new uint[48];
@@ -73,11 +80,12 @@ internal sealed class VilleRayReflections : IDisposable
     private readonly List<Task<IPipeline>> _pipelines = [];
     private readonly Task<IPipeline> _copy;
     private readonly Task<IPipeline> _down;
-    private readonly Task<IPipeline> _trace;
+    private readonly Task<IPipeline> _store;
     private readonly Task<IPipeline> _sample;
     private readonly Task<IPipeline> _gather;
     private readonly Task<IPipeline> _compose;
     private readonly List<Task<IComputePipeline>> _computes = [];
+    private readonly Task<IComputePipeline> _trace;
     private readonly Task<IComputePipeline> _plan;
     private readonly Task<IComputePipeline> _bounce;
     private readonly Task<IComputePipeline> _start;
@@ -120,13 +128,15 @@ internal sealed class VilleRayReflections : IDisposable
         _sampleLights = Target(PixelFormat.Rgba16Float, "rayons complets, lumière");
         _gathered = Target(PixelFormat.Rgba16Float, "lumières réunies");
         _gatheredFar = Target(PixelFormat.R16Float, "distances réunies");
+        LampMotion = Target(LampMotionFormat, "mouvement des feux reflétés");
 
         PixelFormat[] light = [PixelFormat.Rgba16Float];
         PixelFormat[] segment = [PixelFormat.Rgba32Float, PixelFormat.Rgba16Float, PixelFormat.Rgba16Float];
         _copy = Pass("image éclairée", "ville_rays_trace.hlsl", "LitPS", BlendMode.Opaque, light);
         _down = Pass("image éclairée, réduction", "ville_rays_trace.hlsl", "LitDownPS", BlendMode.Opaque, light);
-        _trace = Pass("lancer", "ville_rays_trace.hlsl", "TracePS", BlendMode.Opaque, segment);
+        _store = Pass("rayons en images", "ville_rays_trace.hlsl", "StorePS", BlendMode.Opaque, segment);
         _sample = Pass("rayons complets", "ville_rays_trace.hlsl", "SamplePS", BlendMode.Opaque, [PixelFormat.Rgba32Float, PixelFormat.Rgba16Float]);
+        _trace = Compute("ville_rays_trace.hlsl", "TraceCS");
         _plan = Compute("ville_rays_sort.hlsl", "PlanCS");
         _bounce = Compute("ville_rays_bounce.hlsl", "BounceCS");
         _start = Compute("ville_rays_sort.hlsl", "StartCS");
@@ -146,7 +156,16 @@ internal sealed class VilleRayReflections : IDisposable
             _view = Pass("vue d'essai", "ville_rays_view.hlsl", View switch { "camera" => "CameraPS", "boites" => "VisitedPS", _ => "KindPS" }, BlendMode.Opaque, [PixelFormat.Rgba16Float, PixelFormat.Rgba8Unorm]);
         }
 
-        Task.WhenAll(_pipelines.Concat<Task>(_computes)).GetAwaiter().GetResult();
+        try
+        {
+            Task.WhenAll(_pipelines.Concat<Task>(_computes)).GetAwaiter().GetResult();
+        }
+        catch
+        {
+            // La carte a refusé un shader : personne d'autre ne connaît ce qui est déjà fait.
+            Dispose();
+            throw;
+        }
 
         ITexture Target(PixelFormat format, string name, int mips = 1) =>
             device.CreateTexture(TextureDesc.Target(size.Width, size.Height, format, "Ville : rayons, " + name, mips));
@@ -180,13 +199,20 @@ internal sealed class VilleRayReflections : IDisposable
     /// <summary>La rue en triangles, pour qui lance d'autres rayons.</summary>
     public VilleRayScene Scene { get; }
 
+    /// <summary>
+    /// Mouvement des feux et des vasques reflétés à part, pesé par leur lumière, puis cette lumière : leur passe (LampPS) l'écrit entre
+    /// <see cref="Resolve"/> et <see cref="Compose"/>.
+    /// </summary>
+    public ITexture LampMotion { get; }
+
+    /// <summary>Lance, éclaire et réunit les rayons ; l'image n'est pas encore touchée.</summary>
     public void Resolve(VilleFrame frame)
     {
         var cmd = frame.Commands;
-        var post = frame.Post;
         CopyLit(frame);
         cmd.Clear(_gathered, ColorF.Transparent);
         cmd.Clear(_gatheredFar, ColorF.Transparent);
+        cmd.Clear(LampMotion, ColorF.Transparent);
         for (var ray = 0; ray < Rays; ray++)
         {
             var constants = new Vector4(ray, Rays, 0f, 0f);
@@ -198,8 +224,13 @@ internal sealed class VilleRayReflections : IDisposable
                 Gather(frame, constants);
             }
         }
+    }
 
-        // La pose, dans l'image HDR et dans le mouvement.
+    /// <summary>La pose, dans l'image HDR et dans le mouvement.</summary>
+    public void Compose(VilleFrame frame)
+    {
+        var cmd = frame.Commands;
+        var post = frame.Post;
         cmd.SetRenderTargets([post.HdrColor, post.Velocity], null);
         cmd.SetPipeline(_compose.Result);
         frame.SetModuleConstants();
@@ -208,9 +239,10 @@ internal sealed class VilleRayReflections : IDisposable
         cmd.SetTexture(2, _gathered);
         cmd.SetTexture(3, _gatheredFar);
         cmd.SetTexture(4, _lit);
+        cmd.SetTexture(5, LampMotion);
         cmd.SetTexture(8, post.Depth);
         cmd.Draw(3);
-        Unbind(cmd, 0, 4);
+        Unbind(cmd, 0, 5);
 
         if (_view is not null)
         {
@@ -242,34 +274,46 @@ internal sealed class VilleRayReflections : IDisposable
         cmd.SetTexture(3, null);
     }
 
-    /// <summary>Un rayon par pixel, depuis la surface vue par la caméra.</summary>
+    /// <summary>
+    /// Un rayon par pixel, depuis la surface vue par la caméra. Un calcul n'écrit que dans des tampons : celui-ci emprunte ceux de la liste et
+    /// des seconds rebonds, vides à ce moment de l'image, et une passe remet ses rayons en images.
+    /// </summary>
     private void Trace(VilleFrame frame, Vector4 constants)
     {
         var cmd = frame.Commands;
-        cmd.SetRenderTargets([_hits, _lights, _paths], null);
-        cmd.SetPipeline(_trace.Result);
-        frame.SetModuleConstants(constants);
+        cmd.SetComputePipeline(_trace.Result);
         Scene.Bind(cmd);
         cmd.SetTexture(1, frame.Targets.Albedo);
         cmd.SetTexture(2, frame.Targets.Normal);
         cmd.SetTexture(3, _lit);
         cmd.SetTexture(8, frame.Post.Depth);
+        cmd.SetStorageBuffer(0, _list);
+        cmd.SetStorageBuffer(1, _bounceRows);
+        var rows = (_raySize.Height + 7) / 8;
         for (var i = 0; i < TraceBands; i++)
         {
-            // Comme SceneContext.DrawFullscreenInBands, à la taille des rayons.
-            cmd.SetScissor(0, _raySize.Height * i / TraceBands, _raySize.Width, _raySize.Height * (i + 1) / TraceBands);
-            cmd.Draw(3);
+            var first = rows * i / TraceBands;
+            frame.SetModuleConstants(constants with { Z = 8 * first });
+            cmd.Dispatch((_raySize.Width + 7) / 8, (rows * (i + 1) / TraceBands) - first, 1);
             cmd.Flush();
         }
 
-        cmd.SetScissor(0, 0, _raySize.Width, _raySize.Height);
+        cmd.SetStorageBuffer(0, null);
+        cmd.SetStorageBuffer(1, null);
         Unbind(cmd, 1, 3);
+
+        cmd.SetRenderTargets([_hits, _lights, _paths], null);
+        cmd.SetPipeline(_store.Result);
+        cmd.SetBuffer(1, _list);
+        cmd.SetBuffer(2, _bounceRows);
+        cmd.Draw(3);
+        Unbind(cmd, 1, 2);
     }
 
     /// <summary>
     /// Le second rebond, puis les points touchés que l'image ne montre pas, des deux rebonds à la fois : rangés par sorte de matière, et
     /// éclairés sorte par sorte, chaque famille par son shader. Le nombre de points n'est connu que de la carte : chaque calcul est lancé
-    /// pour le pire des cas, et les groupes au bout de la liste s'arrêtent aussitôt.
+    /// pour le pire des cas, et les groupes au bout de sa part s'arrêtent aussitôt.
     /// </summary>
     private void Shade(VilleFrame frame)
     {
@@ -346,19 +390,28 @@ internal sealed class VilleRayReflections : IDisposable
             cmd.Dispatch(single ? 1 : (_raySize.Width + 7) / 8, single ? 1 : (_raySize.Height + 7) / 8, 1);
         }
 
-        // Un calcul sur une liste, en bandes comme le dessin plein écran ; les premières portent tout le travail.
+        // Un calcul sur une liste, en bandes d'autant de lignes chacune (BandLine dans ville_rays_list.hlsli).
         void OverList(IComputePipeline pipeline)
         {
-            var groups = (lines + 63) / 64;
+            var (bands, groups) = ListBands(lines);
             cmd.SetComputePipeline(pipeline);
-            for (var band = 0; band < ShadeBands; band++)
+            for (var band = 0; band < bands; band++)
             {
-                var from = groups * band / ShadeBands;
-                frame.SetModuleConstants(new Vector4(_raySize.Width, _raySize.Height, lines, from));
-                cmd.Dispatch((groups * (band + 1) / ShadeBands) - from, 1, 1);
+                frame.SetModuleConstants(new Vector4(_raySize.Width, _raySize.Height, lines, band + (16 * bands)));
+                cmd.Dispatch(groups, 1, 1);
                 cmd.Flush();
             }
         }
+    }
+
+    /// <summary>
+    /// Bandes d'un calcul sur une liste de <paramref name="lines"/> lignes au plus, et groupes de chacune : une très grande image en demande
+    /// davantage, une commande n'ayant que <see cref="DispatchLines"/> lignes au plus.
+    /// </summary>
+    internal static (int Bands, int Groups) ListBands(int lines)
+    {
+        var bands = Math.Max(ShadeBands, (lines + DispatchLines - 1) / DispatchLines);
+        return (bands, (((lines + bands - 1) / bands) + 63) / 64);
     }
 
     /// <summary>Les rayons complets, remis à la place de leur pixel.</summary>
@@ -463,9 +516,9 @@ internal sealed class VilleRayReflections : IDisposable
 
     public void Dispose()
     {
-        _pipelines.ForEach(p => p.Result.Dispose());
-        _computes.ForEach(p => p.Result.Dispose());
-        IDisposable?[] targets = [_labels, _glyphs, _lit, _hits, _lights, _paths, _bounces, _bounceRows, _list, _counts, _shaded, _samples, _sampleLights, _gathered, _gatheredFar, _viewTarget];
+        _pipelines.FindAll(p => p.IsCompletedSuccessfully).ForEach(p => p.Result.Dispose());
+        _computes.FindAll(p => p.IsCompletedSuccessfully).ForEach(p => p.Result.Dispose());
+        IDisposable?[] targets = [_labels, _glyphs, _lit, _hits, _lights, _paths, _bounces, _bounceRows, _list, _counts, _shaded, _samples, _sampleLights, _gathered, _gatheredFar, LampMotion, _viewTarget];
         Array.ForEach(targets, t => t?.Dispose());
         _bank.Dispose();
         Scene.Dispose();

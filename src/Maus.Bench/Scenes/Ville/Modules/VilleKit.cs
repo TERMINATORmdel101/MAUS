@@ -88,7 +88,7 @@ internal struct VilleInstance
         Place(Vector3.Zero, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, color, trim, parameters);
 }
 
-/// <summary>Comment s'ombre un point d'un lot touché par un rayon : mêmes numéros que RAY_ dans ville_rays.hlsli.</summary>
+/// <summary>À quel shader va un point d'un lot touché par un rayon : <see cref="VilleRayGeometry"/> en tire sa sorte (<see cref="VilleRaySort"/>).</summary>
 internal enum VilleRaySurface
 {
     /// <summary>Une pièce du Kit : KitMaterial, ou la matière des immeubles, du mobilier et des débris, d'après le numéro de sa matière.</summary>
