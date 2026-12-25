@@ -339,7 +339,7 @@ internal sealed class VilleAlleyBuilder
 
         // Mur nord : un paquet de câbles qui pend de crochet en crochet, jamais de la même longueur.
         var cable = new Vector4(0.018f, 0.018f, 0.02f, 0f);
-        foreach (var (x0, x1, front) in new[] { (8.7f, 13.6f, 0f), (13.98f, 22.3f, NorthMiddle), (22.5f, 30.6f, 0f) })
+        foreach (var (x0, x1, front) in new[] { (8.7f, 13.6f, 0f), (13.98f, 22.3f, NorthMiddle), (22.3f, 30.6f, 0f) })
         {
             var z = ZMax - front;
             var hooks = Math.Max(2, (int)MathF.Round((x1 - x0) / 1.45f));
