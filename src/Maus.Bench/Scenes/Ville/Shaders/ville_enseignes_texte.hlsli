@@ -70,13 +70,12 @@ TextHit TextDistance(Texture2D<float4> map, float2 p, float4 row, uint4 codes, f
         float2 atlas = (float2(code % 16u, code / 16u) + clamp(float2(nearest.x, 1.0 - nearest.y), 0.004, 0.996)) / GlyphGrid;
         float2 d = map.SampleGrad(LinearClamp, atlas, gx, gy).rg;
         float distance = (d.x < 0.99 ? d.x * GlyphFine : max(d.y * GlyphBroad, GlyphFine)) * cell;
-        if (beyond <= 0.0 ? distance < hit.Distance : hit.Distance > 1e2 && distance + beyond < hit.Around)
+        hit.Distance = beyond <= 0.0 ? min(hit.Distance, distance) : hit.Distance;
+        if (distance + beyond < hit.Around)
         {
-            hit.Distance = beyond <= 0.0 ? distance : hit.Distance;
+            hit.Around = distance + beyond;
             hit.Index = i;
         }
-
-        hit.Around = min(hit.Around, distance + beyond);
     }
 
     return hit;
