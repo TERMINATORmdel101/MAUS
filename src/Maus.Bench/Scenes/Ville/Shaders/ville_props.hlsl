@@ -751,9 +751,9 @@ VilleMaterial ManholeCover(KitPixel p)
     hole = max(hole, WallLine(abs(r - joint), 0.0045, pixel.x));
 
     // Noire partout ; grise seulement où les roues passent.
-    float relief = raised * lerp(0.08, 0.42, smoothstep(0.4, 0.7, cloud * 0.65 + fine * 0.35));
-    // Aucun plot n'est resté tout à fait droit : chacun prend la lumière à son tour.
-    float3 lean = (Hash33(float3(ring, floor(at.y), p.Seed)) - 0.5) * float3(0.1, 0.0, 0.1) * min(seen.x, seen.y) * (1.0 - plain);
+    float relief = raised * lerp(0.08, 0.25, smoothstep(0.4, 0.7, cloud * 0.65 + fine * 0.35));
+    // Aucun plot n'est resté tout à fait droit, mais de si peu que l'eau les couvre d'un seul reflet.
+    float3 lean = (Hash33(float3(ring, floor(at.y), p.Seed)) - 0.5) * float3(0.04, 0.0, 0.04) * min(seen.x, seen.y) * (1.0 - plain);
 
     return CastIronWorn(raised, relief, hole, lean, p.Seed, cloud, fine);
 }
