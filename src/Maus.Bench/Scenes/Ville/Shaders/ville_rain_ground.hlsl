@@ -222,14 +222,14 @@ static const float WaterTrail = 0.05;
 static const float WaterSoft = 0.0022;
 
 // Une plage pâle rendue nette (un caisson blanc, une vitrine, un mur éclairé) se lit comme un panneau ou une tôle posés par terre. Son reflet
-// se fond donc dans la traîne, dont il ne garde de net que WaterPaleCore, et s'assourdit au-delà de la clarté WaterGlare. Le clapot, bien plus
-// marqué que sur le reste de l'eau (de près, au loin, en travers), le coupe en lames. Un néon, vif et teinté, garde sa netteté et son éclat.
+// se fond donc dans la traîne, dont il ne garde de net que WaterPaleCore, et s'assourdit, de moitié à la clarté WaterPaleHalf. Les ronds de
+// pluie s'y voient WaterPaleRings fois mieux, et le clapot, bien plus marqué que sur le reste de l'eau (de près, au loin, en travers), le coupe
+// en lames. Un néon, vif et teinté, garde sa netteté et son éclat.
 static const float WaterPaleCore = 0.25;
-static const float WaterPaleForce = 0.9;
+static const float WaterPaleHalf = 0.15;
 static const float WaterPaleCut = 0.68;
+static const float WaterPaleRings = 3.0;
 static const float3 WaterPaleChop = float3(5.0, 7.5, 3.0);
-static const float WaterGlare = 0.12;
-static const float WaterDim = 2.0;
 
 // Une crête de pente 0,1 dévie le regard de onze degrés, l'enseigne n'en fait que deux : elle renvoie autre chose. Le flanc tourné vers nous
 // montre plus haut, la façade noire ; l'autre, plus bas, la lumière d'à côté. Déplacer le reflet ne suffisait pas : du blanc donne du blanc.
@@ -244,7 +244,7 @@ float PaleShare(float3 light)
 {
     float least = min(light.r, min(light.g, light.b));
     float most = max(max(light.r, light.g * 2.5), max(light.b * 4.0, 1e-4));
-    return smoothstep(0.08, 0.12, least / most) * smoothstep(0.015, 0.06, max(light.r, max(light.g, light.b)));
+    return smoothstep(0.055, 0.085, least / most) * smoothstep(0.015, 0.06, max(light.r, max(light.g, light.b)));
 }
 
 // Lectures par pixel, réparties sur sa longueur au sol. Vu d'aussi bas, un pixel couvre deux centimètres d'eau et une ride n'en fait que cinq :
@@ -304,15 +304,25 @@ float4 WaterRings(int3 pixel, float2 uv, float3 world, float distance, float wat
     float column = smoothstep(0.16, 0.3, open / whole);
     open = column * StillWater(1.0, GAlbedo.Load(pixel).a);
 
-    // Reflet pâle, dans la rue seulement : les lampes de la ruelle sont petites, leurs reflets ne passent pas pour des plaques.
+    // Reflet pâle, dans la rue seulement : les lampes de la ruelle sont petites, leurs reflets ne passent pas pour des plaques. Ce qui reste de
+    // la vapeur n'en est pas un, ni les lettres blanches d'une enseigne de couleur, qui se reconnaît d'un côté ou de l'autre.
     float4 around = BlurMid.SampleLevel(LinearClamp, uv, 0.0);
     around.rgb = max(around.rgb - veil, 0.0);
     float pale = abs(world.x) < StreetShape.w ? PaleShare(around.rgb) * column * saturate(around.a * 4.0) : 0.0;
+    pale *= smoothstep(1.0, 3.0, max(around.r, max(around.g, around.b)) / max(veil, 1e-4));
+    [unroll]
+    for (int side = -1; side <= 1; side += 2)
+    {
+        float2 beside = uv + float2(side * 0.017 * InvResolution.x / InvResolution.y, 0.0);
+        float3 light = max(BlurMid.SampleLevel(LinearClamp, beside, 0.0).rgb - veil, 0.0);
+        pale *= 1.0 - smoothstep(0.03, 0.1, max(light.r, max(light.g, light.b))) * (1.0 - PaleShare(light));
+    }
+
     open = max(open, pale);
     float2 last = lerp(float2(WaterBentStart, WaterBentEnd), WaterPaleBent, pale);
     float bend = WaterBent * (1.0 + saturate((distance - 6.0) / 4.0)) * open * (1.0 - smoothstep(last.x, last.y, distance));
-    float2 ruffle = float2(lerp(WaterPaleChop.x, WaterPaleChop.y, saturate((distance - 6.0) / 8.0)), WaterPaleChop.z);
-    ruffle = lerp(float2(0.3, 1.0), ruffle, pale);
+    float3 ruffle = float3(WaterPaleRings, lerp(WaterPaleChop.x, WaterPaleChop.y, saturate((distance - 6.0) / 8.0)), WaterPaleChop.z);
+    ruffle = lerp(float3(1.0, 0.3, 1.0), ruffle, pale);
     float cut = lerp(0.65, WaterPaleCut, pale);
 
     // Au loin, un rond tient en quelques pixels : il en faut davantage pour que le trou se lise comme de l'eau sous la pluie. Sur un reflet
@@ -346,8 +356,8 @@ float4 WaterRings(int3 pixel, float2 uv, float3 world, float distance, float wat
         // Pente le long du regard et en travers. Vu d'aussi bas, le déplacement se lit en hauteur. Au bord d'une flaque, il ne va pas
         // chercher la bordure ni un poteau : le point lu est dans l'eau, au besoin deux ou quatre fois plus près, ou le rond ne déplace rien.
         float2 slope = float2(dot(here.xy, ahead), here.x * ahead.y - here.y * ahead.x);
-        float lean = (slope.x + chop.x * ruffle.x) * bend;
-        float2 shift = float2((slope.y + chop.y * ruffle.y) * 0.006, (slope.x + chop.x) * 0.021);
+        float lean = (slope.x * ruffle.x + chop.x * ruffle.y) * bend;
+        float2 shift = float2((slope.y + chop.y * ruffle.z) * 0.006, (slope.x + chop.x) * 0.021);
         shift.y += WaterSoft * ((tap + 0.5) / RING_TAPS - 0.5);
         [branch]
         if (dot(shift, shift) > 1e-8)
@@ -370,8 +380,7 @@ float4 WaterRings(int3 pixel, float2 uv, float3 world, float distance, float wat
         lit += saturate(-lean) / RING_TAPS;
     }
 
-    float glare = max(min(around.r, min(around.g, around.b)) - WaterGlare, 0.0);
-    float3 spread = lerp(trail * kept, color, WaterPaleCore) * (WaterPaleForce / (1.0 + glare * WaterDim));
+    float3 spread = lerp(trail * kept, color, WaterPaleCore) / (1.0 + Luminance(around.rgb) / WaterPaleHalf);
     color = lerp(color, lerp(color * WaterCore + trail * WaterTail, spread, pale), open);
 
     // Le flanc clair d'une crête prend la lumière de ce qui l'entoure, même là où l'eau plate ne renvoie rien.
