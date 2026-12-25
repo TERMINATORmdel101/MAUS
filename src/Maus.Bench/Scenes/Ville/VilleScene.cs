@@ -14,6 +14,8 @@ internal sealed class VilleScene : BenchScene
     public const string SceneId = "ville";
 
     private readonly List<IVilleModule> _modules = [];
+    private readonly ManualResetEventSlim _loaded = new();
+    private VilleMaterialBank? _bank;
     private VilleTargets? _targets;
     private VilleRoute? _route;
     private VilleMirrorChain? _mirrorChain;
@@ -45,6 +47,13 @@ internal sealed class VilleScene : BenchScene
         _targets = new VilleTargets(context.Device, context.Size, context.Light);
         var load = new VilleLoad(context, layout, _targets);
 
+        // Le plus long se calcule à côté, dès maintenant : les textures et l'état établi de l'eau. Les modules se chargent pendant ce temps.
+        _bank = VilleMaterialBank.Acquire(load);
+        if (!VilleDevelopment.IsRemoved("processeur"))
+        {
+            _cpu = StartCpu(context.Light);
+        }
+
         // Ordre d'appel à l'intérieur de chaque passe : lumières, ruelle, reflets, atmosphère ; puis objectif, pluie, film. Tous les modules
         // de PLAN.md sont là : aucun n'a à toucher ce tableau, la route les trouve d'après les interfaces qu'ils portent.
         IVilleModule[] all =
@@ -63,17 +72,17 @@ internal sealed class VilleScene : BenchScene
 
             module.Load(load);
             _modules.Add(module);
+            _bank.Send(all: false);
         }
 
         _mirrorChain = new VilleMirrorChain(load);
         _water = new VilleWaterFields(load);
         _route = new VilleRoute(new VilleFrame(context, layout, _targets), _modules, _mirrorChain, _water);
+        _bank.Send(all: true);
 
-        // Le fil du processeur part en dernier : le chargement n'entre pas dans son bilan.
-        if (!VilleDevelopment.IsRemoved("processeur"))
-        {
-            _cpu = StartCpu(context.Light);
-        }
+        // Les pas du processeur ne partent qu'ici : le chargement n'entre pas dans son bilan. On attend son premier résultat.
+        _loaded.Set();
+        _cpu?.AcquireAfterJump(0.0);
 
         if (VilleDevelopment.IsCapture && !WaitForCpu)
         {
@@ -119,15 +128,14 @@ internal sealed class VilleScene : BenchScene
 
     public override void RenderOverlay(SceneContext context, ITexture target) => _route!.Overlay(target);
 
-    /// <summary>Lance le fil et attend son premier résultat. Sans assez de mémoire, le sol reste sur son repli : l'image ne s'arrête pas.</summary>
-    private static VilleCpuThread? StartCpu(bool light)
+    /// <summary>Lance la préparation du travail du processeur. Sans assez de mémoire, le sol reste sur son repli : l'image ne s'arrête pas.</summary>
+    private VilleCpuThread? StartCpu(bool light)
     {
         try
         {
-            var cpu = new VilleCpuThread(new VilleCpuWorkload(), VilleCpuThread.DefaultWorkers(light));
+            var cpu = new VilleCpuThread(new HeldWorkload(new VilleCpuWorkload(), _loaded), VilleCpuThread.DefaultWorkers(light));
             cpu.SetInput(0.0, VilleCamera.At(0.0).Position);
             cpu.Start();
-            cpu.AcquireAfterJump(0.0);
             return cpu;
         }
         catch (OutOfMemoryException)
@@ -141,12 +149,18 @@ internal sealed class VilleScene : BenchScene
     {
         if (disposing)
         {
+            // Un chargement interrompu calcule peut-être encore.
+            _bank?.Stop();
+
             // Le fil s'arrête avant de libérer quoi que ce soit ; son bilan est annoncé à part, jamais mêlé à la mesure de la carte.
+            _loaded.Set();
             if (_cpu is { } cpu)
             {
                 Console.WriteLine(cpu.Stop().Describe());
                 cpu.Dispose();
             }
+
+            _loaded.Dispose();
 
             if (_route is { } route)
             {
@@ -160,6 +174,7 @@ internal sealed class VilleScene : BenchScene
 
             _mirrorChain?.Dispose();
             _water?.Dispose();
+            _bank?.Dispose();
             _targets?.Dispose();
 
             // Rendu en dernier, sur le fil qui l'a pris : celui de la capture, qui charge et libère la scène.
@@ -168,6 +183,22 @@ internal sealed class VilleScene : BenchScene
         }
 
         base.Dispose(disposing);
+    }
+
+    /// <summary>Le travail du processeur, préparé pendant le chargement, puis retenu jusqu'à sa fin.</summary>
+    private sealed class HeldWorkload(IVilleCpuWorkload work, ManualResetEventSlim loaded) : IVilleCpuWorkload
+    {
+        public void Prepare(VilleCpuPool pool)
+        {
+            work.Prepare(pool);
+            loaded.Wait();
+        }
+
+        public void Reset(long tick, VilleCpuView view) => work.Reset(tick, view);
+
+        public long Advance(long tick, VilleCpuView view) => work.Advance(tick, view);
+
+        public long Publish(long tick, VilleCpuFrame output) => work.Publish(tick, output);
     }
 }
 
