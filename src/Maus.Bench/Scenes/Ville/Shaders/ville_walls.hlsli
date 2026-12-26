@@ -627,7 +627,7 @@ WallTileFate WallTileOdd(float2 c, float2 size, float often, float pixel, float3
         float2 across = float2(cos(r.x * PI), sin(r.x * PI));
         float side = dot(c, across) - (k.z - 0.5) * 0.5 * min(size.x, size.y) + 0.0012 * sin(dot(c, float2(-across.y, across.x)) * 420.0);
         o.Crack = WallLine(abs(side), 0.0007, pixel);
-        o.Tilt = across * (side > 0.0 ? 0.03 : -0.03);
+        o.Tilt = across * (side > 0.0 ? 0.012 : -0.012);
         o.Tint = side > 0.0 ? 0.9 : 1.0;
     }
     else if (r.y < 0.1 * often)
@@ -645,8 +645,9 @@ WallTileFate WallTileOdd(float2 c, float2 size, float often, float pixel, float3
     }
     else if (r.z < 0.11 * often)
     {
+        // Penché à peine : trempé, il renverrait sinon toute la lampe voisine, tout blanc à côté de voisins presque noirs.
         o.Loose = 1.0;
-        o.Tilt += (k.xy - 0.5) * 0.17;
+        o.Tilt += (k.xy - 0.5) * 0.045;
     }
 
     return o;
@@ -1246,7 +1247,7 @@ VilleMaterial MatWall(int family, float3 world, float3 n, float seed, WallRecipe
         float dry = family == WALL_TILE || lite ? 0.0 : 0.1 * smoothstep(0.35, 0.7, large) + 0.25 * c.Hollow;
         m.Roughness = max(m.Roughness, family == WALL_TILE ? 0.25 * smoothstep(14.0, 5.0, across) : (family == WALL_CONCRETE ? 0.34 : 0.3) + dry);
         // L'eau comble le grain d'un mur qui la boit : trempé, il garde ses briques et ses creux, pas les mille éclats d'un papier froissé.
-        m.Normal = normalize(lerp(m.Normal, f.N, 0.25 * saturate(m.Wet * 2.0) * smoothstep(0.5, 0.8, c.Porous)));
+        m.Normal = normalize(lerp(m.Normal, f.N, 0.5 * saturate(m.Wet * 2.0) * smoothstep(0.5, 0.8, c.Porous)));
         // À partir de 0,55, la passe des reflets prendrait ce mur pour une vitre.
         m.Wet = min(m.Wet, 0.5);
     }

@@ -37,7 +37,7 @@ MAUS is a free, open-source Windows 11 utility. Click “Test my PC” ([screens
 
 Available in English, French, Spanish, German and Brazilian Portuguese; the translations are made with Claude and have not been checked by native speakers yet. Beta version, designed and coded with Claude, an AI by Anthropic, under the direction of its author, an IT maintenance technician. A problem, or a mistake in a text? Open an [issue](https://github.com/TERMINATORmdel101/MAUS/issues) (free GitHub account needed) or, without an account, write to the address given on the [MAUS help site](https://sites.google.com/view/maus-help/accueil), with your MAUS version. If MAUS stopped on an error, attach the latest `erreur-…` file from `%LocalAppData%\MAUS\logs`; read it first, issues are public.
 
-**Install.** The easiest way is the [Microsoft Store](https://apps.microsoft.com/detail/9NXNPZX2LFQF): that version is signed by Microsoft and updates itself. In a terminal, `winget install 9NXNPZX2LFQF --source msstore` installs the same one, once you accept the terms of the Store. Or run `winget install TERMINATORmdel101.MAUS`, or download `MAUS-<version>-installation.exe` from the [latest release](https://github.com/TERMINATORmdel101/MAUS/releases/latest). In the Store, the publisher is named TERMINATEURmdel101; on GitHub and winget, TERMINATORmdel101: it is the same author. You need an x64 processor; .NET is included. Since 0.9.0 the download is clearly larger: it contains the pictures of the new benchmark scenes. Tried on Windows 11 26H2. Installs from 23H2, a version Microsoft no longer maintains. On a PC with an ARM64 processor, Windows can run MAUS through emulation, but nobody has tried it yet. MAUS opens in the display language of Windows, or in English if it does not have that language. Try it first on a PC whose data is backed up.
+**Install.** The easiest way is the [Microsoft Store](https://apps.microsoft.com/detail/9NXNPZX2LFQF): that version is signed by Microsoft and updates itself. In a terminal, `winget install 9NXNPZX2LFQF --source msstore` installs the same one, once you accept the terms of the Store. Or run `winget install TERMINATORmdel101.MAUS`, or download `MAUS-<version>-installation.exe` from the [latest release](https://github.com/TERMINATORmdel101/MAUS/releases/latest). In the Store, the publisher is named TERMINATEURmdel101; on GitHub and winget, TERMINATORmdel101: it is the same author. You need an x64 processor; .NET is included. Since 0.9.0 the download is clearly larger (about 170 MB): it contains the pictures of the new benchmark scenes ([screenshot](docs/captures/nouvelles-scenes.jpg)). Tried on Windows 11 26H2. Installs from 23H2, a version Microsoft no longer maintains. On a PC with an ARM64 processor, Windows can run MAUS through emulation, but nobody has tried it yet. MAUS opens in the display language of Windows, or in English if it does not have that language. Try it first on a PC whose data is backed up.
 
 **Tried on the author's Windows PCs**, with 1.0.0 before its last changes for the first line, 0.8.9 for the next two, 0.9.0 before its last changes for the fourth, and versions 0.8.6 to 0.8.7.2 for the others:
 
@@ -93,8 +93,12 @@ The rest of this page is in French, except the [code signing policy](#code-signi
 
 | Atelier > Tests | Benchmark |
 |---|---|
-| ![Onglet Tests de l'Atelier : processeur, mémoire, carte graphique, disque, réseau, écran et périphériques, avec « Tout tester »](docs/captures/atelier-tests.png) | ![Page Benchmark : tests, DirectX 11 ou 12, résolution, lancer de rayons, avec un résultat d'exemple](docs/captures/benchmark.png) |
+| ![Onglet Tests de l'Atelier : processeur, mémoire, carte graphique, disque, réseau, écran et périphériques, avec « Tout tester »](docs/captures/atelier-tests.png) | ![Page Benchmark : bouton « Voir les nouvelles scènes », tests, DirectX 11 ou 12, résolution, avec un résultat d'exemple](docs/captures/benchmark.png) |
 | Processeur, mémoire vive et mémoire vidéo testés à fond, avec arrêt automatique en cas de surchauffe quand la température et sa limite sont lisibles. | Benchmark visuel en plein écran : cinq scènes, un test de lancer de rayons, le processeur. Et trois nouvelles scènes à regarder, sans score. |
+
+**Les trois nouvelles scènes du benchmark** (0.9.0), calculées par MAUS sur une GeForce RTX 2080 Ti en 1440p : la ville sous la pluie, la Terre vue de l'orbite, l'aube en montagne.
+
+![Trois images du benchmark : une rue commerçante la nuit sous la pluie, la Terre et les lumières des villes vues de l'orbite, une montagne enneigée à l'aube](docs/captures/nouvelles-scenes.jpg)
 
 <p align="center"><img src="docs/captures/surveillance.png" alt="Fenêtre de surveillance : images par seconde, erreurs matérielles et de Windows, températures, consommation et fréquences en direct" width="360"></p>
 
@@ -173,7 +177,7 @@ Dernières versions (toutes sont dans [CHANGELOG.md](CHANGELOG.md)) :
 
 ## Installer
 
-Configuration requise : Windows 11, processeur x64. Essayé sur Windows 11 26H2. S'installe à partir de 23H2 (build 22631), version que Microsoft n'entretient plus. Sur un PC à processeur ARM (ARM64), Windows peut lancer MAUS par émulation, mais personne ne l'a encore essayé. Depuis la 0.9.0, le téléchargement est nettement plus gros : il contient les images des nouvelles scènes du benchmark.
+Configuration requise : Windows 11, processeur x64. Essayé sur Windows 11 26H2. S'installe à partir de 23H2 (build 22631), version que Microsoft n'entretient plus. Sur un PC à processeur ARM (ARM64), Windows peut lancer MAUS par émulation, mais personne ne l'a encore essayé. Depuis la 0.9.0, le téléchargement est nettement plus gros (environ 170 Mo) : il contient les images des nouvelles scènes du benchmark.
 
 **Le plus simple : le [Microsoft Store](https://apps.microsoft.com/detail/9NXNPZX2LFQF)**. Le paquet du Store est signé par Microsoft : Windows n'affiche pas l'avertissement SmartScreen, et le Store installe les mises à jour. Sur le Store, l'éditeur s'appelle TERMINATEURmdel101 ; sur GitHub et winget, TERMINATORmdel101 : c'est le même auteur.
 

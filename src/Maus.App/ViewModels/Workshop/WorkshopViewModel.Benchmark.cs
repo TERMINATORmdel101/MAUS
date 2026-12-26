@@ -695,6 +695,7 @@ public sealed partial class WorkshopViewModel
     {
         0 when demonstration => T("Démonstration terminée ou arrêtée : elle ne donne pas de score et n'ajoute rien à l'historique."),
         0 => "",
+        3 when demonstration => T("La carte graphique a cessé de répondre pendant la démonstration (pilote réinitialisé par Windows). Ces scènes sont faites pour être lourdes. Que faire : choisissez « 720p léger » si ce n'est pas déjà fait, et mettez à jour le pilote de la carte. Si cela arrive aussi dans un jeu, vérifiez la température, l'alimentation et l'overclocking de la carte."),
         3 => T("La carte graphique a cessé de répondre pendant le benchmark (pilote réinitialisé par Windows). Une carte stable ne devrait jamais le faire : vérifiez sa température, son alimentation et ses réglages d'overclocking."),
         5 => SafetyStopText(outcome.Report ?? lastRun(), startedAt),
         4 => FailureText(outcome.Report ?? lastRun(), startedAt),

@@ -226,6 +226,28 @@ internal sealed class BenchmarkRunner : IDisposable
         }
     }
 
+    /// <summary>Recommencements permis à la mise en route d'une scène (choisi par MAUS) : sans limite, une carte trop lente n'en sortirait jamais.</summary>
+    internal const int MaxWarmupRestarts = 3;
+
+    /// <summary>
+    /// Un trou pendant la mise en route d'une scène, où rien n'est encore mesuré : elle recommence, au lieu d'arrêter la passe. Ce n'est pas
+    /// toujours une veille : en DirectX 11, le pilote peut attendre la première image pour finir de préparer les programmes de la carte.
+    /// Comme après le chargement, la température est d'abord relue : après une vraie veille, elle passerait pour perdue.
+    /// </summary>
+    /// <returns>Vrai si la scène est à reprendre au début de sa mise en route.</returns>
+    internal static bool WarmupStartsAgain(MeasureGap gap, BenchmarkSensorSampler sensors, int measuredFrames, ref int restarts)
+    {
+        if (measuredFrames > 0 || restarts >= MaxWarmupRestarts || gap.Check() is null)
+        {
+            return false;
+        }
+
+        restarts++;
+        sensors.WaitForReading(BenchmarkSensorSampler.MaxAge);
+        gap.Reset();
+        return true;
+    }
+
     private string ApiName => _device.Api == GpuApi.Direct3D11 ? "Direct3D 11" : "Direct3D 12";
 
     /// <summary>Un bilan s'affiche s'il y a quelque chose à montrer : au moins un test mesuré, et aucune panne (la page Benchmark la dit).</summary>
@@ -387,12 +409,18 @@ internal sealed class BenchmarkRunner : IDisposable
         var snapped = false;
         var measuredFrames = 0;
         var measuredStart = 0.0;
+        var restarts = 0;
         _gap.Reset();
         while (true)
         {
             if (!_window.Pump())
             {
                 return false;
+            }
+
+            if (WarmupStartsAgain(_gap, _sensors, measuredFrames, ref restarts))
+            {
+                start = last = _clock.Elapsed.TotalSeconds;
             }
 
             ThrowIfMustStop(_gap, _safety, _sensors.Latest);
@@ -753,7 +781,9 @@ internal sealed class BenchmarkRunner : IDisposable
             }
         }
 
-        _ui.Text(T("Préparation du test…"), cx, barY + (18 * s), 18 * s, UiColors.Grey(0.85f * ease), align: TextAlign.Center);
+        // Le chargement bloque le dessin et les touches ; celui des nouvelles scènes est le plus long : l'écran prévient.
+        var preparing = _options.Demonstration ? T("Préparation… La première fois, elle peut être longue : l'image reste fixe, et Échap n'agit qu'à la fin.") : T("Préparation du test…");
+        _ui.Text(preparing, cx, barY + (18 * s), 18 * s, UiColors.Grey(0.85f * ease), align: TextAlign.Center);
 
         // Les tests du déroulé : image et score de ceux qui sont passés, le nom seul pour les autres.
         const float Margin = 60f;

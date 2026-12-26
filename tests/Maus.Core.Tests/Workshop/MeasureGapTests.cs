@@ -59,6 +59,85 @@ public sealed class MeasureGapTests
         Assert.Throws<MeasureInterruptedException>(() => BenchmarkRunner.ThrowIfMustStop(gap, safety, sample));
     }
 
+    /// <summary>
+    /// Une première image très longue n'est pas une veille : en DirectX 11, le pilote peut y finir de préparer les programmes de la carte.
+    /// Rien n'est encore mesuré : la mise en route recommence. Dès la première image mesurée, un trou arrête la scène.
+    /// </summary>
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    public void A_gap_before_the_first_measured_frame_only_starts_the_warm_up_again(int measuredFrames, bool startsAgain)
+    {
+        var now = TimeSpan.Zero;
+        var gap = new MeasureGap(() => now);
+        var safety = new BenchmarkSafetyStop(() => now);
+        using var sensors = new BenchmarkSensorSampler(() => throw new InvalidOperationException("aucun capteur"));
+        var restarts = 0;
+        now += TimeSpan.FromSeconds(4);
+        Assert.False(BenchmarkRunner.WarmupStartsAgain(gap, sensors, measuredFrames, ref restarts));
+        BenchmarkRunner.ThrowIfMustStop(gap, safety, sensors.Latest);
+
+        now += TimeSpan.FromSeconds(12);
+
+        Assert.Equal(startsAgain, BenchmarkRunner.WarmupStartsAgain(gap, sensors, measuredFrames, ref restarts));
+        var stop = Record.Exception(() => BenchmarkRunner.ThrowIfMustStop(gap, safety, sensors.Latest));
+        Assert.Equal(startsAgain ? null : typeof(MeasureInterruptedException), stop?.GetType());
+
+        // La boucle elle-même demande une fenêtre et une carte : le code dit que la scène repart alors de zéro.
+        var runner = File.ReadAllText(Path.Combine(Published.PublishedList.SourceFolder(), "Maus.Bench", "BenchmarkRunner.cs"));
+        Assert.Matches(@"if \(WarmupStartsAgain\(_gap, _sensors, measuredFrames, ref restarts\)\)\s*\{\s*start = last = _clock\.Elapsed\.TotalSeconds;", runner);
+    }
+
+    /// <summary>Une carte trop lente ne recommence pas sans fin : l'arrêt finit par être dit.</summary>
+    [Fact]
+    public void The_warm_up_does_not_start_again_forever()
+    {
+        var now = TimeSpan.Zero;
+        var gap = new MeasureGap(() => now);
+        using var sensors = new BenchmarkSensorSampler(() => throw new InvalidOperationException("aucun capteur"));
+        var restarts = 0;
+        for (var turn = 0; turn < BenchmarkRunner.MaxWarmupRestarts; turn++)
+        {
+            now += TimeSpan.FromSeconds(6);
+            Assert.True(BenchmarkRunner.WarmupStartsAgain(gap, sensors, 0, ref restarts));
+        }
+
+        now += TimeSpan.FromSeconds(6);
+
+        Assert.False(BenchmarkRunner.WarmupStartsAgain(gap, sensors, 0, ref restarts));
+        Assert.Throws<MeasureInterruptedException>(() => BenchmarkRunner.ThrowIfMustStop(gap, new BenchmarkSafetyStop(() => now), null));
+    }
+
+    /// <summary>Une vraie veille pendant la mise en route : la température est relue avant de continuer, elle ne passe pas pour perdue.</summary>
+    [Fact]
+    public void After_a_sleep_during_the_warm_up_the_temperature_is_read_again_first()
+    {
+        var ticks = 0L;
+        TimeSpan Now() => TimeSpan.FromTicks(Interlocked.Read(ref ticks));
+        using var reader = new ReaderOnDemand();
+        using var sampler = new BenchmarkSensorSampler(() => reader, TimeSpan.FromMilliseconds(1), Now);
+        try
+        {
+            var gap = new MeasureGap(Now);
+            var safety = new BenchmarkSafetyStop(Now);
+            reader.Allow(1);
+            Assert.True(SpinWait.SpinUntil(() => sampler.Latest is not null, TimeSpan.FromSeconds(30)));
+            BenchmarkRunner.ThrowIfMustStop(gap, safety, sampler.Latest);
+
+            Interlocked.Add(ref ticks, TimeSpan.FromHours(1).Ticks);
+            reader.Allow(1);
+            var restarts = 0;
+
+            Assert.True(BenchmarkRunner.WarmupStartsAgain(gap, sampler, 0, ref restarts));
+            BenchmarkRunner.ThrowIfMustStop(gap, safety, sampler.Latest);
+        }
+        finally
+        {
+            // Le fil des relevés attend dans la lecture : il doit pouvoir finir.
+            reader.Allow(1000);
+        }
+    }
+
     /// <summary>Sans interruption, une température perdue arrête toujours le benchmark par sécurité.</summary>
     [Fact]
     public void A_temperature_lost_without_an_interruption_is_still_a_safety_stop()

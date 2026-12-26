@@ -776,6 +776,51 @@ public class VilleMursTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void The_sill_ends_seen_from_the_walk_catch_the_lamps_of_the_alley(bool light)
+    {
+        // Les lampes effleurent un bout tourné droit vers l'entrée de la ruelle : presque noir, il se voit comme un trou dans le mur.
+        var shape = VilleAlley.Build(light).Kit.Shape();
+        var stone = new Vector4(0f, 0f, 0f, 0.7f);
+        var sills = shape.Pieces.Where(p => p.Instance.Params.Y == VilleMat.Stone && p.Instance.Trim == stone).ToArray();
+        Assert.True(sills.Length >= 3, $"{sills.Length} appuis");
+        foreach (var (kind, _, i) in sills)
+        {
+            var (first, count) = shape.Meshes[shape.Kinds[kind].Near];
+            var ends = 0;
+            for (var t = first; t < first + count; t += 3)
+            {
+                Vector3 Read(int corner, int field) => new(shape.Vertices.AsSpan((9 * (int)shape.Indices[t + corner]) + field, 3));
+                Vector4 World(Vector3 v) => (v.X * i.AxisX) + (v.Y * i.AxisY) + (v.Z * i.AxisZ);
+
+                // Une face hors du mur (l'origine de la pièce est à son nu) et tournée vers la caméra, qui marche vers x.
+                var center = (Read(0, 0) + Read(1, 0) + Read(2, 0)) / 3f;
+                var turned = World(Read(0, 3));
+                var normal = Vector3.Normalize(new Vector3(turned.X, turned.Y, turned.Z));
+                if (center.Z <= 0f || normal.X > -0.2f)
+                {
+                    continue;
+                }
+
+                // Même calcul que LightAt (ville_alley.hlsl), sans la couleur.
+                var place = World(center);
+                var point = new Vector3(place.X + i.AxisX.W, place.Y + i.AxisY.W, place.Z + i.AxisZ.W);
+                var received = VilleAlley.Lights.Sum(l =>
+                {
+                    var to = l.Position - point;
+                    var fade = MathF.Max(0f, 1f - (to.LengthSquared() / (l.Radius * l.Radius)));
+                    return MathF.Max(0f, Vector3.Dot(normal, Vector3.Normalize(to))) * l.Intensity * fade * fade / (1f + to.LengthSquared());
+                });
+                Assert.True(received > 0.1f, $"bout d'appui dans le noir en {point} : {received}");
+                ends++;
+            }
+
+            Assert.Equal(2, ends);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void The_black_planes_are_behind_all_of_the_alley_and_before_its_neighbours(bool light)
     {
         // Une fenêtre ou une porte derrière ces plans serait noire ; un volume voisin devant eux serait calculé pour rien.

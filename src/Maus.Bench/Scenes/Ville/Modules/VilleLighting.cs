@@ -414,7 +414,7 @@ internal static class VilleLightList
                 new Vector4(color * intensity, sign.Seed),
                 new Vector4(direction, 0.25f),
                 default,
-                new Vector4(VilleLightKind.Panel, -1f, 0.5f * MathF.Min(sign.Size.X, sign.Size.Y), 0f)));
+                new Vector4(VilleLightKind.Panel, -1f, Math.Clamp(0.5f * MathF.Max(sign.Size.X, sign.Size.Y), 0.3f, 1.2f), 0f)));
 
             // Une enseigne murale est à quelques centimètres de son mur : il prend sa couleur tout autour. Source sur le bord haut, à
             // 8 cm du mur, en retrait du plan de la face (10 à 13 cm du mur) : la face de l'enseigne ne la reçoit pas, sinon une limite

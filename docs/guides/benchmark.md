@@ -43,6 +43,7 @@ Une scène prépare ses données dans `Load`, à l'intérieur d'une image. Rien 
 
 - Ce sont des fichiers, copiés dans `Assets`, à côté de `MAUS.exe`. MAUS n'emploie que ceux de sa liste, avec leur empreinte ; `Render/SceneFiles.cs` les contrôle avant la passe.
 - Nouvelle image : son dossier est dans `Maus.Bench.csproj`, sur une ligne qui porte `SceneFile="true"`, et son nom dans `Files` de la scène. `SceneFilesTests` dit ce qui manque ou ce qui est de trop, et la publication échoue sur un oubli.
+- Image retirée ou renommée : l'ancienne reste chez les personnes qui mettent MAUS à jour. Écris-la, par son nom, dans `[InstallDelete]` de `installer/MAUS.iss` (`Type: files`). Jamais un dossier entier : il peut contenir des fichiers de la personne, et `SceneFilesTests` le refuse.
 - Licence libre seulement (domaine public ou CC0), sans marque ni texte dans l'image. Auteur, adresse et taille vont dans `THIRD-PARTY-NOTICES.md`.
 
 ## Codes de sortie

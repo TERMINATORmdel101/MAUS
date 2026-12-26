@@ -11,9 +11,10 @@ namespace Maus.Bench.Scenes.Ville;
 /// qui tombent des stores, des balcons, des enseignes et des corniches ; ronds de pluie dans l'eau des trous et des flaques, pétillement du
 /// sol, filets sur les façades. L'eau est un miroir que les ondulations du processeur bercent (ville_water.hlsli) ; ses ronds sont posés ici,
 /// après l'anticrénelage, qui les effaçait (WaterRings). Les couronnes viennent des impacts tirés par la carte et, près de la caméra, de
-/// ceux que publie le processeur (<see cref="VilleCpuFrame"/>) ; sans lui, l'image reste juste.
+/// ceux que publie le processeur (<see cref="VilleCpuFrame"/>) ; sans lui, l'image reste juste. L'eau au sol passe avant l'objectif
+/// (<see cref="DrawGroundOverlay"/>), tout ce qui tombe après lui (<see cref="DrawOverlay"/>).
 /// </summary>
-internal sealed class VilleRain : IVilleModule, IVilleCompute, IVilleOverlay
+internal sealed class VilleRain : IVilleModule, IVilleCompute, IVilleGroundOverlay, IVilleOverlay
 {
     private const int DropStride = 48;
     private const int HitStride = 16;
@@ -155,11 +156,11 @@ internal sealed class VilleRain : IVilleModule, IVilleCompute, IVilleOverlay
         _cameraVelocity = CameraVelocity(time);
     }
 
-    public void DrawOverlay(VilleFrame frame, ITexture target)
+    /// <summary>L'eau au sol et sur les murs, avant l'objectif : il la floute avec ce qui la porte.</summary>
+    public void DrawGroundOverlay(VilleFrame frame, ITexture target)
     {
         var cmd = frame.Commands;
         var depth = frame.Post.Depth;
-        var cpuHits = frame.Cpu.ImpactCount;
 
         // Gouttes et impacts, ici et non en passe 1 : les lumières de la rue sont posées (t9 à t11), et la profondeur dit où la pluie
         // touche. Aucune profondeur attachée pendant qu'on la lit.
@@ -216,18 +217,26 @@ internal sealed class VilleRain : IVilleModule, IVilleCompute, IVilleOverlay
             cmd.Draw(6, _drips);
         }
 
+        cmd.SetBuffer(0, null);
+        cmd.SetBuffer(5, null);
+    }
+
+    /// <summary>Tout ce qui tombe, après l'objectif : la pluie se floute elle-même. Elle se sert des versions floues prises par l'eau.</summary>
+    public void DrawOverlay(VilleFrame frame, ITexture target)
+    {
+        var cmd = frame.Commands;
+        var depth = frame.Post.Depth;
+        var cpuHits = frame.Cpu.ImpactCount;
+
         // Voiles en demi-résolution, puis ajoutés à l'image.
         var half = frame.Targets.HalfB;
-        cmd.SetTexture(0, null);
         cmd.SetRenderTarget(half);
         cmd.SetPipeline(_veil!);
         cmd.SetTexture(1, _blur[3]);
         cmd.SetTexture(2, _airLight);
-        cmd.SetTexture(3, null);
-        cmd.SetTexture(4, null);
-        cmd.SetTexture(5, null);
         cmd.SetTexture(6, _flowTile);
         cmd.SetTexture(7, _drizzleTile);
+        cmd.SetTexture(8, depth);
         frame.SetModuleConstants(new Vector4(Removed.Contains("voiles") ? 0f : frame.Shared.Weather.X, 0f, 0f, 0f), new Vector4(_windTravel.X, _windTravel.Y, frame.Shared.Weather.Z, frame.Shared.Weather.W), Lens(frame));
         cmd.Draw(3);
 

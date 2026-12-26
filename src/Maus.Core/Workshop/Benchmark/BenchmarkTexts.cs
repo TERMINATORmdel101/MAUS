@@ -51,8 +51,8 @@ public static class BenchmarkTexts
     public static string MissingFiles =>
         T("Des images du benchmark manquent, sont abîmées ou ne peuvent pas être lues dans le dossier de MAUS. Que faire : réessayez ; si cela continue, réinstallez MAUS.");
 
-    /// <summary>La même phrase que la mémoire vienne à manquer à .NET, à Direct3D ou au lecteur d'images de Windows.</summary>
-    public static string MemoryFull => T("Plus assez de mémoire. Que faire : fermez des programmes puis réessayez.");
+    /// <summary>La mémoire a manqué, celle du PC ou celle de la carte : écrite avec la passe, et dite par la page même si rien n'a été gardé.</summary>
+    public static string MemoryFull => T("Plus assez de mémoire. Que faire : fermez des programmes ou choisissez une résolution plus basse, puis réessayez.");
 
     /// <summary>Phrase du bilan : à quelle édition appartiennent ces points.</summary>
     public static string EditionNote(BenchmarkReport report) =>

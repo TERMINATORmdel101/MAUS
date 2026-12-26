@@ -213,7 +213,7 @@ Windows rend parfois une liste vide, sans erreur, à une question qui a toujours
 
 Trois nouvelles scènes entrent dans le benchmark, **à regarder seulement** : elles ne donnent pas de score. Les tests notés et leurs références n'ont pas changé : un score de la 0.8.9 se compare à un score de la 0.9.0. Le benchmark démarre plus vite et dit mieux pourquoi il s'est arrêté. Ailleurs, MAUS demande autrement à Windows la santé des disques durs et des SSD SATA, qu'il ne recevait pas. Le moteur administrateur garde ses 31 opérations.
 
-**Le téléchargement est nettement plus gros que celui de la 0.8.9** : les images des nouvelles scènes sont livrées avec MAUS.
+**Le téléchargement est nettement plus gros que celui de la 0.8.9** (environ 170 Mo au lieu de 90) : les images des nouvelles scènes sont livrées avec MAUS.
 
 **Essais** : les tests automatiques passent (plus de 7 300). Sur le PC du porteur (GeForce RTX 2080 Ti), la Terre et la ville ont été regardées en entier et en plein écran le 23/12, avant leurs dernières retouches ; la montagne, et tout ce qui a changé depuis, seulement en images, hors écran. En « 720p léger », les trois scènes ont aussi été calculées par la petite puce graphique AMD d'un Ryzen 9 9900X3D. **Pas encore essayé sur un vrai PC** avec cette version : le bouton « Voir les nouvelles scènes » ; ces scènes sur une carte AMD dédiée, une carte Intel ou un portable ; un benchmark arrêté par une mise en veille, une mémoire pleine ou un pilote manquant ; la santé d'un vrai disque dur ou d'un vrai SSD SATA ; Resizable BAR sur une vraie carte AMD ou Intel Arc. Ce qui restait à essayer avec la 0.8.9 l'est toujours.
 
@@ -225,11 +225,11 @@ Trois nouvelles scènes entrent dans le benchmark, **à regarder seulement** : e
 - **La ville** : ses briques, son béton, son bitume, son crépi et sa tôle partent de vraies photos libres de droits (Poly Haven, CC0), usés et salis selon l'endroit. La chaussée a des trous pleins d'eau et des déchets, et tout ce qui est mouillé reflète la rue. Ces reflets sont calculés par des rayons lancés avec les unités de calcul ordinaires de la carte, sans ses unités dédiées au lancer de rayons. En « 720p léger », le reflet du sol est une image plus simple, sans rayons.
 - **Le benchmark démarre plus vite.** Ses programmes pour la carte graphique (shaders) sont préparés en fabriquant MAUS, au lieu d'être compilés sur votre PC ; avec « Toutes les fonctionnalités », ils l'étaient à chaque passe. Il reste la courte préparation faite par le pilote de la carte, répartie sur plusieurs cœurs avec DirectX 12. Sur un PC lent, Windows ne devrait plus afficher « Ne répond pas » pendant un chargement.
 - **Il dit pourquoi il s'est arrêté**, et garde les tests déjà finis :
-  - PC mis en veille pendant une mesure ou une démonstration : MAUS le dit et propose de relancer, au lieu de parler de température. Le test interrompu n'est pas compté. Après une veille pendant le chargement d'une scène, la passe reprend : MAUS attend seulement que la température soit relue ;
-  - mémoire pleine : MAUS le dit et conseille de fermer des programmes, aussi pendant une démonstration.
+  - PC mis en veille pendant une mesure ou une démonstration : MAUS le dit et propose de relancer, au lieu de parler de température. Le test interrompu n'est pas compté. Après une veille pendant le chargement ou la mise en route d'une scène, la passe reprend : MAUS attend seulement que la température soit relue ;
+  - mémoire pleine : MAUS le dit et conseille de fermer des programmes ou de choisir une résolution plus basse, aussi pendant une démonstration.
 - **Il vérifie avant de commencer**, et la page dit quoi faire :
   - aucune carte graphique utilisable (pilote manquant, par exemple) : MAUS conseille d'installer le pilote de la carte. Avant, il pouvait donner un score qui était celui du processeur ;
-  - images du benchmark manquantes ou abîmées : elles sont contrôlées avant de commencer, au lieu d'arrêter une passe au milieu. Une mise à jour par l'installateur retire celles qui ne servent plus.
+  - images du benchmark manquantes ou abîmées : elles sont contrôlées avant de commencer, au lieu d'arrêter une passe au milieu.
 - **La durée annoncée est calculée** d'après les tests choisis ; la page et l'écran de présentation disent la même.
 - **Comparer deux résultats** : MAUS rappelle qu'un écart de quelques pour cent d'une mesure à l'autre est normal.
 - **Lecteur d'écran** : les tuiles du benchmark disent leur score, et les boutons « Comparer à la dernière » et « Corriger » disent de quoi il s'agit.

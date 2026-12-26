@@ -108,8 +108,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [InstallDelete]
 ; Fichiers nommés d'après la version de .NET : une mise à jour doit retirer ceux de la version précédente.
 Type: files; Name: "{app}\mscordaccore_amd64_amd64_*.dll"
-; Images du benchmark : celles qu'une nouvelle version n'emploie plus s'en vont, les autres sont remises juste après.
-Type: filesandordirs; Name: "{app}\Assets"
+; Jamais un dossier entier : installé ailleurs que dans Program Files (/DIR, winget --location), MAUS peut côtoyer un dossier « Assets »
+; de la personne. Une image du benchmark qu'une version n'emploie plus se retire ici, par son nom.
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
