@@ -159,6 +159,19 @@ public class VilleVilleTests
         Assert.DoesNotContain(layout.Lamps, lamp => VilleLayout.CrossStreets.Any(c => MathF.Abs(lamp.Foot.Z - c) < VilleLayout.RoadHalfWidth));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void No_awning_touches_the_corner_of_the_alley(bool light)
+    {
+        // Un store sort de plus d'un mètre : au coin de la ruelle, la caméra verrait sa tranche dépasser du mur et s'arrêter dans le vide.
+        var kit = VilleBuildings.Build(VilleLayout.Create(light), light, out _, out var parts);
+        var corners = kit.Positions(parts.Awning, 0).ToArray();
+        var awnings = kit.Pending().Where(p => p.Kind == parts.Awning).Select(p => corners.Select(c => World(p.Instance, c)).ToArray()).ToArray();
+        Assert.NotEmpty(awnings);
+        Assert.DoesNotContain(awnings, a => a[0].X > 0f && a.Max(c => c.Z) is > VilleAlley.ZMin - 2f and < VilleAlley.ZMin);
+    }
+
     [Fact]
     public void The_painted_texts_are_real_signs_and_the_shader_reads_the_right_lines()
     {

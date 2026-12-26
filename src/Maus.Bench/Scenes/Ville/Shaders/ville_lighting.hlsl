@@ -156,7 +156,8 @@ float3 ShadeResolve(float3 albedo, float roughness, float metallic, float3 n, fl
             if (dot(reach, reach) > 1e-12 && dot(n, l) > 0.0)
             {
                 float run = light.Kind.y >= 0.0 ? AlleyContactLength : ContactLength;
-                direct += ResolveSource(light, reach, l, albedo, roughness, metallic, n, v, world, distance, soft, contactFade, run, turn, jitter, specularKeep, contacts);
+                float gloss = PanelRoughness(light, world, roughness);
+                direct += ResolveSource(light, reach, l, albedo, gloss, metallic, n, v, world, distance, soft, contactFade, run, turn, jitter, specularKeep, contacts);
             }
         }
     }
