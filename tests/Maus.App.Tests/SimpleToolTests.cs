@@ -103,7 +103,8 @@ public sealed class SimpleToolTests
             Point("M02.minidumps") with { SettingsPage = "ms-settings:display" },
             Point("M06.main") with { Callout = "À lire avant." },
             Point("M02.reliability-index"),
-            Point("M02.pending-reboot") with { SettingsPage = "ms-settings:windowsupdate" },
+            Point("M02.pending-reboot"),
+            Point("M19.personal-files") with { SettingsPage = "ms-settings:storagesense" },
         ];
         WithPoints(points, bench =>
         {
@@ -119,7 +120,7 @@ public sealed class SimpleToolTests
             }
 
             Assert.Equal(points.Length, home.DoItYourselfLines.Count);
-            Assert.Equal(["Titre de M02.reliability-index", "Titre de M02.pending-reboot"], home.DoItYourselfLines.Where(l => l.HasTool).Select(l => l.Title));
+            Assert.Equal(["Titre de M02.reliability-index", "Titre de M02.pending-reboot", "Titre de M19.personal-files"], home.DoItYourselfLines.Where(l => l.HasTool).Select(l => l.Title));
 
             // Le bilan de la semaine ne se relit pas : « Voir le constat » reste à côté du Moniteur de fiabilité.
             Assert.True(home.DoItYourselfLines.Single(l => l.Title == "Titre de M02.reliability-index").HasSeeFinding);
@@ -139,10 +140,15 @@ public sealed class SimpleToolTests
             return Task.CompletedTask;
         });
 
-    /// <summary>Magasin de composants non réparable : l'outil n'y peut rien, et « Ouvrir dans Windows » mène déjà à la page Récupération.</summary>
-    [Fact]
-    public void Windows_files_that_cannot_be_repaired_have_no_repair_button() =>
-        WithPoints([Point("M02.component-store") with { SettingsPage = "ms-settings:recovery" }], bench =>
+    /// <summary>
+    /// « Ouvrir dans Windows » mène déjà au bon endroit : la page Récupération pour des fichiers non réparables, où l'outil ne peut rien, et celle
+    /// de Windows Update pour ses mises à jour, qu'un redémarrage simple n'installe pas toujours.
+    /// </summary>
+    [Theory]
+    [InlineData("M02.component-store", "ms-settings:recovery")]
+    [InlineData("M02.pending-reboot", "ms-settings:windowsupdate")]
+    public void A_point_that_must_be_solved_on_its_page_has_no_tool_button(string id, string page) =>
+        WithPoints([Point(id) with { SettingsPage = page }], bench =>
         {
             var row = Assert.Single(bench.ViewModel.SimpleHome.DoItYourselfLines);
             Assert.False(row.HasTool);

@@ -211,6 +211,12 @@ public class FindingRecheckTests
         Assert.False(FindingRecheck.WindowsWaitsForRestart(new FakeRegistry()));
         Assert.True(FindingRecheck.WindowsWaitsForRestart(new FakeRegistry().Set(RegistryHive.LocalMachine, WindowsHealthModule.CbsRebootPendingKey, "Owners", 1)));
         Assert.True(FindingRecheck.WindowsWaitsForRestart(new FakeRegistry().Set(RegistryHive.LocalMachine, WindowsHealthModule.WindowsUpdateRebootKey, "Owners", 1)));
+
+        // Windows Update à part : ses mises à jour demandent « Mettre à jour et redémarrer ». Un accès refusé ne dit rien.
+        Assert.True(FindingRecheck.WindowsUpdateWaitsForRestart(new FakeRegistry().Set(RegistryHive.LocalMachine, WindowsHealthModule.WindowsUpdateRebootKey, "Owners", 1)));
+        Assert.False(FindingRecheck.WindowsUpdateWaitsForRestart(new FakeRegistry().Set(RegistryHive.LocalMachine, WindowsHealthModule.CbsRebootPendingKey, "Owners", 1)));
+        Assert.False(FindingRecheck.WindowsUpdateWaitsForRestart(new FakeRegistry()));
+        Assert.False(FindingRecheck.WindowsUpdateWaitsForRestart(new FakeRegistry().Deny(RegistryHive.LocalMachine, WindowsHealthModule.WindowsUpdateRebootKey)));
     }
 
     /// <summary>Un autre module n'est relu que si son constat, en écart, prendrait la place de la ligne : le Module 3 peut chercher en ligne longtemps.</summary>

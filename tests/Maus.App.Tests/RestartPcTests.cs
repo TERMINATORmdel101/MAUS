@@ -276,6 +276,25 @@ public sealed class RestartPcTests
         await Until(() => bench.ViewModel.RepairWindowsCommand.CanExecute(null));
     }
 
+    /// <summary>Un redémarrage simple n'installe pas toujours les mises à jour qui attendent : la question dit comment faire les deux, et rien sinon.</summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void The_question_says_when_windows_update_waits_too(bool waits, bool simple) => OnPage(simple, async bench =>
+    {
+        bench.UpdatesPending = waits;
+        bench.Answer = (_, _) => false;
+
+        await ClickAsync(bench, simple);
+
+        var message = Assert.Single(bench.Questions).Message;
+        Assert.Equal(waits, message.Contains("À savoir : Windows Update attend aussi un redémarrage.", StringComparison.Ordinal));
+        Assert.Equal(waits, message.Contains("« Mettre à jour et redémarrer »", StringComparison.Ordinal));
+        Assert.Empty(bench.PcRestarts);
+    });
+
     /// <summary>« Réparer les fichiers de Windows » finit par un redémarrage : le bouton et le rappel suivent, seulement si les outils ont travaillé.</summary>
     [Theory]
     [InlineData(true, true, true)]

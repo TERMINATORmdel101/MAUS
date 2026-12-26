@@ -939,7 +939,7 @@ public sealed partial class MainViewModel
     /// <summary>
     /// Mises à jour de logiciels lancées depuis l'ouverture de MAUS : l'heure et le nombre. Le rapport montre celles faites depuis le jour de
     /// l'audit. En mémoire seulement, car winget travaille dans sa propre fenêtre et MAUS ne sait pas ce qu'il a fait, ni s'il a fini :
-    /// « Redémarrer le PC » en prévient (<see cref="RestartPcRisk"/>).
+    /// « Redémarrer le PC » en prévient (<see cref="RestartPcRisk(bool)"/>).
     /// </summary>
     private readonly List<(DateTimeOffset At, int Count)> _softwareLaunches = [];
 
@@ -1025,9 +1025,16 @@ public sealed partial class MainViewModel
     /// <returns>Le résultat, aussi ajouté au compte rendu ; <c>null</c> si la personne a renoncé ou si un travail tourne.</returns>
     private async Task<string?> RestartPcAsync()
     {
+        if (SaysBusyBeforeRestart())
+        {
+            return null;
+        }
+
+        // Lu maintenant : Windows Update a pu finir un téléchargement depuis le test.
+        var risk = RestartPcRisk(await Task.Run(WindowsUpdateWaitsForRestart));
+
         // Regardé de nouveau après la question : un travail a pu commencer pendant qu'elle était ouverte.
-        if (SaysBusyBeforeRestart()
-            || !Confirm(T("Redémarrer le PC ?"), Maus.Core.Reporting.ConfirmationText.Build(PcRestart.Warning, risk: RestartPcRisk, reminder: Maus.Core.Legal.Disclaimer.OperationReminder))
+        if (!Confirm(T("Redémarrer le PC ?"), Maus.Core.Reporting.ConfirmationText.Build(PcRestart.Warning, risk, reminder: Maus.Core.Legal.Disclaimer.OperationReminder))
             || SaysBusyBeforeRestart())
         {
             return null;
@@ -1041,10 +1048,15 @@ public sealed partial class MainViewModel
         return answer;
     }
 
-    /// <summary>Ce que la question dit de plus quand MAUS a ouvert la fenêtre de commande de winget. Pas un refus : elle reste ouverte une fois tout fini.</summary>
-    private string? RestartPcRisk => _softwareLaunches.Count == 0
-        ? null
-        : T("une mise à jour de logiciels lancée par MAUS est peut-être encore en cours dans sa fenêtre de commande. Attendez qu'elle ait fini.");
+    /// <summary>
+    /// Ce que la question dit de plus : MAUS a ouvert la fenêtre de commande de winget (pas un refus : elle reste ouverte une fois tout fini),
+    /// ou Windows Update attend aussi.
+    /// </summary>
+    private string RestartPcRisk(bool updatesWait) => string.Join(Environment.NewLine, new[]
+    {
+        _softwareLaunches.Count == 0 ? null : T("une mise à jour de logiciels lancée par MAUS est peut-être encore en cours dans sa fenêtre de commande. Attendez qu'elle ait fini."),
+        updatesWait ? T("Windows Update attend aussi un redémarrage. Pour installer ses mises à jour en même temps, répondez Non, puis choisissez Démarrer > Marche/Arrêt > « Mettre à jour et redémarrer », si Windows le propose.") : null,
+    }.Where(text => text is not null));
 
     /// <summary>
     /// Le redémarrage du PC, demandé à Windows par la fenêtre elle-même (jamais par le moteur administrateur). Remplaçable pour les tests, et

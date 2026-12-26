@@ -675,6 +675,9 @@ public sealed partial class MainViewModel
     /// <summary>Windows attend un redémarrage, d'après le registre lu maintenant sans droits ; les essais mettent leur propre réponse.</summary>
     internal Func<bool> WindowsWaitsForRestart { get; init; } = () => FindingRecheck.WindowsWaitsForRestart(new WindowsRegistryReader());
 
+    /// <summary>Et c'est Windows Update qui l'attend : la question « Redémarrer le PC ? » dit alors comment installer ses mises à jour.</summary>
+    internal Func<bool> WindowsUpdateWaitsForRestart { get; init; } = () => FindingRecheck.WindowsUpdateWaitsForRestart(new WindowsRegistryReader());
+
     /// <summary>
     /// « C'est fait, vérifiez » (« À faire vous-même ») : le module du point est relu, avec les mêmes droits que le test dont vient la liste,
     /// puis ceux qui parlent de la même chose, et la réponse tient en une phrase dans le bandeau. Rien n'est écrit, rien n'est demandé à
@@ -942,7 +945,8 @@ public sealed partial class MainViewModel
     /// </summary>
     private SimpleTool? ToolOf(Finding finding) => finding.Id switch
     {
-        "M02.pending-reboot" or "M02.volume-dirty" => new(Ui.RestartPc, new AsyncCommand(RestartPcFromSimpleHomeAsync)),
+        // Windows Update attend : « Ouvrir dans Windows » mène à sa page, et un redémarrage simple n'installe pas toujours ses mises à jour.
+        "M02.pending-reboot" or "M02.volume-dirty" when finding.SettingsPage is null => new(Ui.RestartPc, new AsyncCommand(RestartPcFromSimpleHomeAsync)),
         "M02.reliability-index" => new(Ui.OpenReliabilityMonitor, new AsyncCommand(OpenReliabilityMonitor)),
 
         // Non réparable par cet outil : « Ouvrir dans Windows » mène déjà à la page Récupération.

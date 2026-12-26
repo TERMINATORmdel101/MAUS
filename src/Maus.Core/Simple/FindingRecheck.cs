@@ -138,17 +138,22 @@ public static class FindingRecheck
     /// Windows attend un redémarrage, d'après trois lectures du registre faites maintenant, sans droits : le geste de la personne a pu le
     /// mettre en attente depuis le test. Une lecture refusée ou impossible ne dit rien (<c>false</c>).
     /// </summary>
-    public static bool WindowsWaitsForRestart(IRegistryReader registry)
+    public static bool WindowsWaitsForRestart(IRegistryReader registry) => PendingReboot(registry)?.Status is FindingStatus.Warning or FindingStatus.Problem;
+
+    /// <summary>C'est Windows Update qui attend ce redémarrage : sa page est proposée, car un redémarrage simple n'installe pas toujours les mises à jour.</summary>
+    public static bool WindowsUpdateWaitsForRestart(IRegistryReader registry) => PendingReboot(registry)?.SettingsPage is not null;
+
+    private static Finding? PendingReboot(IRegistryReader registry)
     {
         ArgumentNullException.ThrowIfNull(registry);
 
         try
         {
-            return WindowsHealthModule.DetectPendingReboot(registry).Status is FindingStatus.Warning or FindingStatus.Problem;
+            return WindowsHealthModule.DetectPendingReboot(registry);
         }
         catch (Exception ex) when (ex is MausAccessDeniedException or DataSourceUnavailableException)
         {
-            return false;
+            return null;
         }
     }
 
@@ -172,8 +177,10 @@ public static class FindingRecheck
                     : answer.Changed
                         ? T("MAUS voit encore un écart pour « {0} », différent de tout à l'heure : {1}", before.Title, seen)
                         : T("MAUS voit encore la même chose pour « {0} » : {1}", before.Title, seen);
+
+                // La valeur lue ne finit pas toujours par un point.
                 return restartPending && before.Id != PendingRebootId
-                    ? still + " " + T("Windows attendait un redémarrage : le changement ne compte peut-être qu'après.")
+                    ? still.TrimEnd('.') + ". " + T("Windows attendait un redémarrage : le changement ne compte peut-être qu'après.")
                     : still;
             case RecheckKind.NoLongerSeen:
                 var value = answer.Now?.Current;
