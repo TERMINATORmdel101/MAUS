@@ -138,6 +138,7 @@ jobs:
 
   # Le vrai MAUS, sur des machines neuves : tester, réparer, optimiser, annuler, et chaque réglage relu dans Windows sans lui
   # (tools/essai-reparation.ps1). « corrigé par » : une version publiée corrige, celle-ci est installée par-dessus et annule.
+  # « droits d'un formatage » : la racine du disque de Windows a gardé ceux qu'un formatage pose. La 0.9.0 y refusait tout.
   reparation:
     name: reparation (${{ matrix.nom }})
     needs: installateur
@@ -182,6 +183,10 @@ jobs:
             dossier: refus
             machine: windows-11-arm
             mode: refus
+          - nom: droits d'un formatage, Windows 11
+            dossier: formatage
+            machine: windows-11-arm
+            mode: disque-formate
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 30
     # Comme pour « essai » : un échec se voit sur la page du passage, sans rien bloquer.

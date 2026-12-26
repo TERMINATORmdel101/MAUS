@@ -1,11 +1,14 @@
+using System.Security.AccessControl;
 using System.Text.RegularExpressions;
+using Maus.Core.Fixes;
 using Maus.Core.Localization;
+using Maus.Core.Rules;
 
 namespace Maus.Core.Tests.Installer;
 
 /// <summary>
 /// L'essai de réparation fait par GitHub (tools/essai-reparation.ps1, travail « reparation » de build-installer.yml). Ce script change des
-/// réglages de Windows : aucun de ces essais ne le lance, ils le lisent.
+/// réglages de Windows : aucun de ces essais ne le lance. Ils le lisent, et un seul fait tourner sa boucle « Annuler », devant un faux MAUS.
 /// </summary>
 public sealed partial class RepairTrialTests
 {
@@ -19,8 +22,8 @@ public sealed partial class RepairTrialTests
     {
         var lines = File.ReadLines(Script).Select(l => l.Trim()).Where(l => l.Length > 0 && l[0] != '#').Take(3).ToList();
 
-        Assert.StartsWith("param(", lines[0], StringComparison.Ordinal);
-        Assert.DoesNotContain("$(", lines[0], StringComparison.Ordinal);
+        // Mot pour mot : une valeur par défaut calculée tournerait avant la garde.
+        Assert.Equal("param([string]$Nouvelle, [string]$Ancienne, [string]$Images, [ValidateSet('avec-droits', 'comme-un-pc', 'sans-droits', 'refus', 'disque-formate')][string]$Mode = 'avec-droits')", lines[0]);
         Assert.Equal("$ErrorActionPreference = 'Stop'", lines[1]);
         Assert.Equal("if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Cet essai change des réglages de Windows : il ne tourne que sur une machine jetable de GitHub.' }", lines[2]);
     }
@@ -62,6 +65,7 @@ public sealed partial class RepairTrialTests
     [InlineData("Non")]
     [InlineData("Résultat de la dernière annulation")]
     [InlineData("Désactiver les Widgets")]
+    [InlineData("annulation sensible")]
     public void The_trial_looks_for_texts_that_maus_shows(string text)
     {
         Assert.Contains(text, SearchedTexts(), StringComparison.Ordinal);
@@ -81,14 +85,16 @@ public sealed partial class RepairTrialTests
     [InlineData("Annulation en cours : attendez qu'elle soit finie avant d'en lancer une autre.", "en cours : attendez")]
     [InlineData("Windows bloque cette action, à cause d'une règle de ce PC. Que faire : essayez depuis un compte administrateur, ou demandez à la personne qui gère ce PC.", "règle de ce PC")]
     [InlineData("Fermer MAUS ?", "^Fermer MAUS")]
+    [InlineData("Écrit, mais sans effet sur votre édition : Windows Famille ignore cette stratégie. Vous pouvez l'annuler depuis l'Historique.", "'^Écrit, mais'")]
+    [InlineData("Écrit, mais Windows n'en tient pas compte pour l'instant (un autre réglage ou une application le remplace peut-être). Vous pouvez l'annuler depuis l'Historique.", "'^Écrit, mais'")]
     public void The_trial_follows_the_wording_of_maus(string shown, string searched)
     {
         Assert.Contains(searched, SearchedTexts(), StringComparison.Ordinal);
         Assert.Contains(shown, Texts.Load("en").Keys);
     }
 
-    /// <summary>Le script, sans ses espaces insécables : il compare des textes ramenés aux espaces ordinaires.</summary>
-    private static string SearchedTexts() => File.ReadAllText(Script).Replace("\\?", "?", StringComparison.Ordinal);
+    /// <summary>Le script sans ses commentaires, qui citent souvent les mêmes textes ; « \? » y redevient « ? ».</summary>
+    private static string SearchedTexts() => string.Join('\n', File.ReadLines(Script).Where(l => !l.TrimStart().StartsWith('#'))).Replace("\\?", "?", StringComparison.Ordinal);
 
     [Theory]
     [InlineData("TestButton")]
@@ -116,6 +122,121 @@ public sealed partial class RepairTrialTests
         Assert.NotEmpty(olds);
         Assert.All(olds, old => Assert.Matches($"'{Regex.Escape(old)}' = '[0-9A-F]{{64}}'", trial));
         Assert.Equal(Folder().Count(trial), Folder().Matches(trial).Select(m => m.Value).Distinct().Count());
+
+        // L'empreinte écrite est vraiment comparée, et le script reçoit le mode et l'ancienne version.
+        Assert.Contains("\n          if (-not $hashes[$env:ANCIENNE] -or $hash -ne $hashes[$env:ANCIENNE]) { throw ", trial, StringComparison.Ordinal);
+        Assert.Contains("\n          MODE: ${{ matrix.mode }}\n", trial, StringComparison.Ordinal);
+        Assert.Contains("\n          ./tools/essai-reparation.ps1 -Nouvelle artifacts/nouvelle -Ancienne $old -Images artifacts/images -Mode $env:MODE\n", trial, StringComparison.Ordinal);
+        Assert.Contains("\n            machine: windows-11-arm\n            mode: disque-formate\n", trial, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// « disque-formate » : la racine du disque reçoit, avant l'installation, des droits que MAUS n'accepte que là, et que la 0.9.0 refusait
+    /// partout. Ceux d'origine reviennent même après un échec.
+    /// </summary>
+    [Fact]
+    public void The_formatted_disk_gets_the_rights_that_maus_used_to_refuse_and_gives_them_back()
+    {
+        var script = File.ReadAllText(Script).ReplaceLineEndings("\n");
+        var root = new DirectorySecurity();
+        root.SetSecurityDescriptorSddlForm("O:BAG:SY" + FormattedRights().Match(script).Groups[1].Value);
+
+        Assert.True(WindowsDirectoryProtector.IsSafeAncestor(root, isWindowsDriveRoot: true));
+        Assert.False(WindowsDirectoryProtector.IsSafeAncestor(root));
+        Assert.Contains("\ntry {\n    if ($Mode -eq 'disque-formate') { $rootRights = Get-RootRights; Set-RootRights $formattedRights }\n", script, StringComparison.Ordinal);
+
+        // Mot pour mot : mise en commentaire, ou avec un nom de variable faux, cette suite ne rendrait plus rien.
+        Assert.Contains("\n    if ($rootRights) {\n        $left = try { Get-RootRights } catch { $_.Exception.Message }\n        try { Set-RootRights $rootRights } catch { Add-Ecart $_.Exception.Message }\n", script[script.IndexOf("\nfinally {\n", StringComparison.Ordinal)..], StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// À la fin, une stratégie ou un effet visuel resté changé compte toujours, même si MAUS ne l'a pas noté. Ce que Windows a changé tout seul
+    /// sur ces machines, le 26/12/2026, est seulement dit.
+    /// </summary>
+    [Fact]
+    public void A_policy_or_a_visual_effect_left_changed_always_counts()
+    {
+        var counted = new Regex(AlwaysCounted().Match(File.ReadAllText(Script)).Groups[1].Value, RegexOptions.IgnoreCase);
+        string[] others =
+        [
+            @"HKCU\Control Panel\Desktop\UserPreferencesMask",
+            @"HKCU\Software\Policies\Microsoft\Windows\Explorer\DisableSearchBoxSuggestions",
+            @"HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection\AllowTelemetry",
+            @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\PromptOnSecureDesktop",
+        ];
+        string[] byWindows =
+        [
+            @"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore\LastIndex",
+            @"HKLM\SYSTEM\CurrentControlSet\Services\BITS\Start",
+            @"HKLM\SYSTEM\CurrentControlSet\Services\WinDefend\ImagePath",
+            @"HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager\Subscriptions\338387\ContentId",
+        ];
+
+        Assert.All(EmbeddedCatalog.LoadRegistryRules("m06-visual-rules.json").Select(r => $@"{r.Hive}\{r.Path}\{r.Name}").Concat(others), name => Assert.Matches(counted, name));
+        Assert.All(byWindows, name => Assert.DoesNotMatch(counted, name));
+    }
+
+    /// <summary>
+    /// La vraie boucle « Annuler » de l'Historique, devant un faux MAUS et une fausse horloge. MAUS pose sa question aussitôt, ignore un clic,
+    /// les ignore tous, oublie une demande faite pendant son travail, ou la garde et pose sa question de lui-même, à n'importe quel dixième de
+    /// seconde entre 2 et 30 s. Rien de vrai n'est touché : une commande de cette boucle qui n'a pas son double ici arrête l'essai.
+    /// </summary>
+    [Fact]
+    public async Task The_trial_sees_the_question_whenever_it_opens_and_tells_the_lost_clicks()
+    {
+        const string Fakes = """
+            Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+            $kinds = [pscustomobject]@{}
+            function Get-Session { @{ id = 'a' } }
+            function Get-Name($Item) { $Item }
+            function Save-Screen { }
+            function Show-Engine { }
+            function Wait-Undone { }
+            function Write-Host { }
+            function Start-Sleep($Seconds) { $script:now += $Seconds }
+            function Wait-For($What, $Seconds, $Look) {
+                $end = $script:now + $Seconds
+                while ($script:now -lt $end) { if ($found = & $Look) { return $found }; Start-Sleep 0.7 }
+                throw "pas vu : $What"
+            }
+            # Un regard dure 0,4 s, et ne voit que ce qui était là à son début.
+            function Test-Asked { $script:now -ge $script:asked }
+            function Find-Question { $open = Test-Asked; Start-Sleep 0.4; if ($open) { 'question' } }
+            function Find-Button($Pattern) {
+                if ($Pattern -like '*Historique*') { return "Voir l'Historique" }
+                if (-not (Find-Question)) { 'Annuler cette séance' }
+            }
+            function Find-Item {
+                $said = if ($script:now -lt $script:busy) { 'Annulation en cours : attendez' } else { 'Annulation :' }
+                [pscustomobject]@{ Said = $said } | Add-Member ScriptMethod GetCurrentPattern { @{ Current = @{ Value = $this.Said } } } -PassThru
+            }
+            function Push-Button($Button) {
+                if ($Button -eq 'question') { throw 'clic sur la question' }
+                if ($Button -ne 'Annuler cette séance') { return }
+                if (Test-Asked) { throw [System.Windows.Automation.ElementNotEnabledException]::new() }
+                $script:clicks++
+                if ($script:clicks -le $script:deaf -or ($script:forgets -and $script:now -lt $script:busy)) { return }
+                $script:asked = [math]::Max($script:now, $script:busy) + 0.5
+            }
+            function Test-Undo($Busy, $Deaf, $Forgets) {
+                $script:now = 0; $script:asked = [double]::MaxValue; $script:clicks = 0; $script:busy = $Busy; $script:deaf = $Deaf; $script:forgets = $Forgets
+                $script:notes = [Collections.Generic.List[string]]::new()
+                try { Undo-FromHistory 'a'; "$($script:clicks) clic(s), $($script:notes.Count) note(s)" } catch { $_.Exception.Message }
+            }
+            $loop = [Management.Automation.Language.Parser]::ParseFile($file, [ref]$null, [ref]$null).Find({ $args[0].Name -eq 'Undo-FromHistory' }, $true)
+            $loop.FindAll({ $args[0] -is [Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() } |
+                Where-Object { $_ -notlike '*-Object' -and -not (Test-Path "function:$_") } | ForEach-Object { "sans double : $_"; exit }
+            . ([scriptblock]::Create($loop.Extent.Text))
+            Test-Undo 0 0 $false
+            Test-Undo 0 1 $false
+            Test-Undo 0 99 $false
+            Test-Undo 8 0 $true
+            "$(@(20..300 | ForEach-Object { Test-Undo ($_ / 10) 0 $false } | Where-Object { $_ -notlike '*, 0 note(s)' }).Count) échec(s)"
+            """;
+
+        var (_, lines) = await InstallationTrialTests.RunAsync($"$file = {InstallationTrialTests.Quoted(Script)}\n{Fakes}");
+
+        Assert.Equal(["1 clic(s), 0 note(s)", "2 clic(s), 1 note(s)", "« Annuler cette séance » : 3 clics, dont 3 perdus, et MAUS n'a jamais posé sa question", "2 clic(s), 0 note(s)", "0 échec(s)"], lines);
     }
 
     [GeneratedRegex(@"\[ValidateSet\((?:'([\w-]+)'(?:, )?)+\)\]")]
@@ -129,4 +250,10 @@ public sealed partial class RepairTrialTests
 
     [GeneratedRegex(@"\n            dossier: [\w-]+")]
     private static partial Regex Folder();
+
+    [GeneratedRegex(@"\n\$formattedRights = '([^']+)'")]
+    private static partial Regex FormattedRights();
+
+    [GeneratedRegex(@"-in \$written -or \$name -match '([^']+)'")]
+    private static partial Regex AlwaysCounted();
 }
