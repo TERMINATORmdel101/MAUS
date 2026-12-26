@@ -146,7 +146,7 @@ Windows rend parfois une liste vide, sans erreur, à une question qui a toujours
 - Quand la liste des logiciels à mettre à jour est très longue, MAUS annonce le nombre vraiment lancé, et non le nombre coché.
 - **Des gains plus justes** : réactiver le Mode Jeu, couper les captures ou rendre la Game Bar disponible dit maintenant ce que cela apporte. Pour les effets visuels, la ligne ne commence plus par « Gain : Gain », et réactiver le lissage des polices ne promet plus un Windows plus réactif.
 - **« Désactiver les Widgets » prévient d'avance** que Windows peut refuser ce changement, même avec les droits administrateur : c'est le cas sur un Windows 11 récent (26200). MAUS vous le dit alors, et rien n'est changé.
-- **Deux annulations de suite dans l'Historique** : si MAUS vérifie encore le PC après la première, il dit que la seconde n'a pas commencé et qu'il faut la redemander. Avant, il parlait d'une annulation en cours, et la phrase restait affichée une fois tout fini.
+- **« Attendez » dans l'Historique** : une annulation demandée pendant qu'une autre se termine, ou pendant un audit, reçoit la réponse « attendez ». Cette réponse s'en va maintenant quand le travail est fini ; avant, elle restait affichée, comme si MAUS travaillait toujours.
 
 ### Suivi
 

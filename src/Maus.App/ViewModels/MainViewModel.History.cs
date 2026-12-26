@@ -204,6 +204,7 @@ public sealed partial class MainViewModel
         }
 
         OnPropertyChanged(nameof(CanApply));
+        EndBusyAnswer();
     }
 
     private bool _journalRead;
@@ -592,17 +593,36 @@ public sealed partial class MainViewModel
     private bool SaysBusyBeforeRevert()
     {
         var busy = IsApplying ? T("Corrections en cours : attendez qu'elles soient finies avant d'annuler.")
-            // Le compte rendu d'avant est déjà affiché, et rien ne le remplacera : la phrase reste vraie une fois la vérification finie.
-            : _reverting && _onlyVerifying ? T("Cette annulation n'a pas commencé : MAUS vérifiait encore le PC après la précédente. Attendez un instant, puis recommencez.")
             : _reverting ? T("Annulation en cours : attendez qu'elle soit finie avant d'en lancer une autre.")
             : IsRunning ? T("Audit en cours : attendez qu'il soit fini avant d'annuler.")
             : null;
         if (busy is not null)
         {
+            _busyAnswer = busy;
             AnswerRevert(AboveFixReport(busy));
         }
 
         return busy is not null;
+    }
+
+    /// <summary>« Attendez… », affiché au-dessus du compte rendu tant que le travail nommé n'est pas fini.</summary>
+    private string? _busyAnswer;
+
+    /// <summary>
+    /// Plus rien en cours : « attendez… » s'en va, le compte rendu en dessous reste. La page ne bouge pas : ce n'est pas une nouvelle réponse.
+    /// Un compte rendu écrit entre-temps l'a déjà remplacé : il n'y a alors rien à retirer.
+    /// </summary>
+    private void EndBusyAnswer()
+    {
+        if (_busyAnswer is not { } answer || IsWriting || IsRunning)
+        {
+            return;
+        }
+
+        _busyAnswer = null;
+        FixReport = FixReport == answer
+            ? string.Empty
+            : FixReport.Replace(answer + Environment.NewLine + Environment.NewLine, string.Empty, StringComparison.Ordinal);
     }
 
     /// <summary>Une réponse passagère, au-dessus du compte rendu affiché, qui reste ; une seule fois si elle y est déjà.</summary>
