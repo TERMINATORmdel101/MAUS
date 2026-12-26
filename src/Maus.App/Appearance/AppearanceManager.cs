@@ -176,14 +176,8 @@ public static class AppearanceManager
             return;
         }
 
-        IsDark = preferences.Theme switch
-        {
-            ThemeChoice.Dark => true,
-            ThemeChoice.Light => false,
-            _ => !SystemUsesLightTheme(),
-        };
-
-        ApplyLook(application, preferences);
+        (IsDark, var shown) = ShownTheme(preferences.Theme, WindowsLightTheme());
+        ApplyLook(application, preferences, shown);
 
         // Mode technicien : les erreurs gardent leur message d'origine entre crochets.
         Maus.Core.Diagnostics.ErrorText.Verbose = preferences.TechnicianMode;
@@ -208,15 +202,28 @@ public static class AppearanceManager
         Changed?.Invoke(null, EventArgs.Empty);
     }
 
+    /// <summary>
+    /// Sombre ou clair, et le choix à donner à WPF. Sans réglage de Windows (<paramref name="windowsLight"/> <c>null</c> : compte tout
+    /// neuf, par exemple), Windows montre ses applications en clair, mais WPF prend le thème sombre (ThemeManager.IsSystemThemeLight, code
+    /// public de WPF 10) : MAUS lui demande alors le clair. Sinon, ses cartes claires portent un texte blanc, illisible (vu le 26/12/2026
+    /// sur une machine de GitHub). Dès que Windows a un réglage, MAUS le suit de nouveau.
+    /// </summary>
+    internal static (bool Dark, ThemeChoice Shown) ShownTheme(ThemeChoice choice, bool? windowsLight) => (choice, windowsLight) switch
+    {
+        (ThemeChoice.Dark, _) => (true, ThemeChoice.Dark),
+        (ThemeChoice.Light, _) or (_, null) => (false, ThemeChoice.Light),
+        _ => (windowsLight is false, ThemeChoice.System),
+    };
+
     /// <summary>Thème et couleurs appliqués en dernier : remplacer une ressource fait reparcourir toutes les fenêtres ouvertes.</summary>
     private static LookState? s_appliedLook;
 
     private readonly record struct LookState(ThemeChoice Theme, AccentChoice Accent, bool Dark, Rgb? WindowsAccent);
 
     /// <summary>Thème et couleurs, seulement s'ils ont changé. En contraste élevé, toujours : la palette de Windows a pu changer sans que rien d'autre ne bouge.</summary>
-    private static void ApplyLook(Application application, UserPreferences preferences)
+    private static void ApplyLook(Application application, UserPreferences preferences, ThemeChoice shown)
     {
-        var look = new LookState(preferences.Theme, preferences.Accent, IsDark, WindowsAccent());
+        var look = new LookState(shown, preferences.Accent, IsDark, WindowsAccent());
         if (look == s_appliedLook && !SystemParameters.HighContrast && !s_lookWasHighContrast)
         {
             return;
@@ -226,7 +233,7 @@ public static class AppearanceManager
         s_lookWasHighContrast = SystemParameters.HighContrast;
 
 #pragma warning disable WPF0001
-        var mode = preferences.Theme switch
+        var mode = shown switch
         {
             ThemeChoice.Light => ThemeMode.Light,
             ThemeChoice.Dark => ThemeMode.Dark,
@@ -360,16 +367,16 @@ public static class AppearanceManager
         return color.A == 0 ? null : new Rgb(color.R, color.G, color.B);
     }
 
-    /// <summary>Réglage « Mode d'application par défaut » de Windows (valeur AppsUseLightTheme) ; clair s'il est illisible.</summary>
-    private static bool SystemUsesLightTheme()
+    /// <summary>Réglage « Mode d'application par défaut » de Windows (valeur AppsUseLightTheme) ; <c>null</c> s'il est absent ou illisible.</summary>
+    private static bool? WindowsLightTheme()
     {
         try
         {
-            return Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is not 0;
+            return Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", null) is int value ? value != 0 : null;
         }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or System.IO.IOException)
         {
-            return true;
+            return null;
         }
     }
 

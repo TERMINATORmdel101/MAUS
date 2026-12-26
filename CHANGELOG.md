@@ -30,6 +30,7 @@ Les versions 0.8.3, 0.7.1, 0.6.1, 0.6.0, 0.5.3, 0.5.1 et toutes celles d'avant n
 - **« Voir le constat »** : dans « À faire vous-même », une ligne qui n'avait aucun bouton a maintenant celui-ci, qui ouvre la page Constats au bon endroit.
 - **« Pourquoi ce score ? » mène à chaque constat** qui retire des points, avec le même bouton. Chaque ligne dit dans quelle partie des Constats la chercher, au lieu d'un code comme « M13.cpu-mitigations », qui reste en mode technicien.
 - **Avant de réparer ou d'optimiser, chaque ligne dit ce qu'elle apporte**, sous sa raison : « Gain : Plus de confidentialité, sans gain de vitesse. », par exemple. Il fallait jusqu'ici le chercher dans la page Corrections, sous « Plus de détails ». Un lecteur d'écran le dit aussi.
+- **Sur un compte Windows tout neuf, MAUS pouvait mélanger le clair et le sombre**, avec du texte blanc sur des cartes claires. Tant que Windows n'a pas de choix entre les deux, MAUS s'affiche maintenant en clair, comme les applications de Windows. Votre choix dans les Réglages passe toujours avant.
 
 ### Droits administrateur et annulation
 

@@ -42,7 +42,7 @@ permissions:
   attestations: write
 
 concurrency:
-  group: installateur-${{ github.ref }}
+  group: installateur-${{ github.ref }}-${{ inputs.panne }}
   cancel-in-progress: true
 
 jobs:
