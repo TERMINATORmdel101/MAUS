@@ -1246,7 +1246,7 @@ VilleMaterial MatWall(int family, float3 world, float3 n, float seed, WallRecipe
         float dry = family == WALL_TILE || lite ? 0.0 : 0.1 * smoothstep(0.35, 0.7, large) + 0.25 * c.Hollow;
         m.Roughness = max(m.Roughness, family == WALL_TILE ? 0.25 * smoothstep(14.0, 5.0, across) : (family == WALL_CONCRETE ? 0.34 : 0.3) + dry);
         // L'eau comble le grain d'un mur qui la boit : trempé, il garde ses briques et ses creux, pas les mille éclats d'un papier froissé.
-        m.Normal = normalize(lerp(m.Normal, f.N, 0.25 * saturate(m.Wet * 2.0) * smoothstep(0.5, 0.8, c.Porous)));
+        m.Normal = normalize(lerp(m.Normal, f.N, 0.5 * saturate(m.Wet * 2.0) * smoothstep(0.5, 0.8, c.Porous)));
         // À partir de 0,55, la passe des reflets prendrait ce mur pour une vitre.
         m.Wet = min(m.Wet, 0.5);
     }

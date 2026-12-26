@@ -350,8 +350,9 @@ float4 WaterRings(int3 pixel, float2 uv, float3 world, float distance, float wat
     float more = max(smoothstep(5.0, 8.5, distance), pale);
 
     // Et seulement là : dans un filet d'eau, un rond lointain faisait un petit signe noir ou blanc.
+    // Ni nets derrière la vapeur : gravés dessus, ils la faisaient passer pour une vitre.
     float room = lerp(1.0, open, more);
-    strength *= room;
+    strength *= room / (1.0 + 8.0 * veil);
     chop *= open;
     float3 rings = 0.0;
     float3 before = 0.0;

@@ -648,7 +648,10 @@ VilleMaterial AlleyGround(float3 world, float3 n, out float flood)
         if (running > 0.0)
         {
             float toGrate = p.x < 18.0 ? 13.25 - p.x : 22.85 - p.x;
-            ripple = MatFlowSlope(p.yx, Time, 0.32, toGrate > 0.0 ? 1.0 : -1.0).yx * running * 0.3 * saturate(1.5 - s.Pixel / 0.014);
+
+            // Comme dans le caniveau de la rue : de longues rides douces, dans le sens du courant. Plus hautes, elles froissent la traînée du néon.
+            const float2 along = float2(1.0, 0.4);
+            ripple = MatFlowSlope(p.yx * along, Time, 0.32 * along.y, toGrate > 0.0 ? 1.0 : -1.0).yx * running * 0.09 * saturate(1.5 - s.Pixel / 0.014);
         }
 
         // Au bout, l'eau qui dort est bercée comme celle de la rue.
