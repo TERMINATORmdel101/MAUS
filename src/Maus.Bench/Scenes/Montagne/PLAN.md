@@ -246,10 +246,9 @@ Essayé, puis abandonné :
 
 ## Non vérifié
 
-- Passe continue de 96 s ; mouvement sur plus de six images depuis les matières : le fondu entre deux tailles de photographie
-  pourrait se voir.
+- Mesure d'une passe continue de 96 s : la scène a été regardée en entier en plein écran le 23/12/2026, mais sans mesure. Le fondu
+  entre deux tailles de photographie pourrait se voir en mouvement : pas cherché image par image.
 - Release depuis les matières et les arbres épars ; l'allure des arbres en 1440p (seul le temps y a été mesuré).
-- Mode léger et Direct3D 11 depuis les arbres épars : les shaders compilent, aucune capture. Avant eux, deux captures en 720p sans
-  erreur.
+- Direct3D 11 depuis les arbres épars : les shaders compilent, aucune capture. Avant eux, deux captures en 720p sans erreur.
 - La limite des arbres à 12 km (aucune coupure cherchée) ; les six bandes de la carte du sol sur une carte lente ; toute autre
-  carte que la RTX 2080 Ti.
+  carte que la RTX 2080 Ti, sauf le mode léger sur une puce graphique intégrée (voir « Mesures »).
