@@ -8,6 +8,10 @@ Les versions 0.8.3, 0.7.1, 0.6.1, 0.6.0, 0.5.3, 0.5.1 et toutes celles d'avant n
 
 Déjà écrit, pas encore publié.
 
+**La première bêta de MAUS.** Le programme est écrit et relu, mais il a été essayé en vrai sur très peu de PC : sauvegardez vos données avant de corriger quoi que ce soit. Le mot ne change pas le numéro, qui reste 1.0.0 : il se lit dans « À propos » (« Version bêta 1.0.0 »), dans le README et sur le Microsoft Store. La version finale aura un numéro plus grand. [Ce que la bêta doit réussir](docs/criteres-beta.md) donne les essais qui restent à faire et les défauts connus.
+
+**Essais** : les tests automatiques passent. Le 23/12, l'audit de cette version a tourné sur le PC du porteur, dans les cinq langues, sans droits administrateur et sans rien changer ; son rapport a été imprimé en français et en allemand. Les pages ont été regardées en images, hors écran. **Pas encore essayé sur un vrai PC** avec cette version : une correction et son annulation, un test avec les droits administrateur, l'installation, la mise à jour et la désinstallation, un portable, un PC géré, un compte standard, un lecteur d'écran.
+
 ### L'accueil
 
 - **Le titre dit combien de points sont à voir, et combien MAUS peut en réparer** : « 6 points à voir, MAUS peut en réparer 1 », au lieu de « 6 choses à réparer, 2 à optimiser ». Avant l'autorisation de Windows, ce n'est qu'une estimation : « MAUS devrait pouvoir en réparer 1 ». Si MAUS ne peut en réparer aucun, le titre dit « à voir par vous-même ».
@@ -197,6 +201,13 @@ Windows rend parfois une liste vide, sans erreur, à une question qui a toujours
 - Version du Microsoft Store : « À propos » a un bouton « Donner un avis sur le Store ». MAUS ne le demande jamais de lui-même.
 - **Message d'erreur** : un bouton « Copier le texte » (ou Ctrl + C) copie l'erreur pour demander de l'aide. Votre nom d'utilisateur et le nom du PC sont masqués.
 - **« À propos » dit quels dossiers MAUS laisse sur le PC** et ce qu'il faut faire avant de les supprimer. Deux boutons les montrent dans l'Explorateur.
+
+### Documents
+
+- **[MAUS pour un technicien](docs/technicien.md)** : une page pour dépanner le PC de quelqu'un d'autre, de l'installation au rapport à remettre.
+- **[Critères de la bêta](docs/criteres-beta.md)** : ce qu'elle doit réussir, les essais en vrai et leur résultat, et les défauts connus.
+- **README** : la commande winget qui installe la version signée du Microsoft Store, et la limite des PC à processeur ARM (jamais essayé).
+- **Pour qui veut aider** : des guides d'une ou deux pages pour ajouter une correction ou une règle, changer un texte, traduire ou relire les pages en images (`docs/guides`).
 
 ## À venir : 0.9.0, le nouveau benchmark
 
