@@ -578,6 +578,45 @@ public sealed partial class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMa
         await FinishAsync();
     });
 
+    /// <summary>« Annuler » gardé pendant un audit, puis droits refermés : la phrase qui demande de les rouvrir part dès qu'ils le sont, sans autre travail.</summary>
+    [Fact]
+    public Task The_answer_that_asks_for_the_rights_leaves_when_they_open() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: false);
+        async Task RightsAsync(bool open)
+        {
+            await (open ? (Task)maus.Engine.EnsureElevatedAsync(CancellationToken.None) : maus.Engine.CloseRightsAsync(CancellationToken.None));
+            EngineHost.OnEngineExited(null);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        }
+
+        var fake = maus.Bench.Fake;
+        fake.Answers["CloseRightsAsync"] = _ => true;
+        await RightsAsync(open: true);
+        var model = HiddenMaus.Open().Model;
+        Prepare(model);
+        Assert.True(await model.RunAuditAsync(), model.StatusText);
+        model.GoToCommand.Execute(MainViewModel.TabHistory);
+        var (audit, answer) = (new TaskCompletionSource<AuditRun>(), fake.Answers["RunAuditAsync"]);
+        fake.Answers["RunAuditAsync"] = _ => audit.Task;
+        var running = model.RunAuditAsync();
+        fake.Answers["RunAuditAsync"] = answer;
+        Assert.Single(model.Sessions).RevertCommand.Execute(null);
+        Assert.Contains("Votre dernière demande est gardée", model.FixReport, StringComparison.Ordinal);
+
+        await RightsAsync(open: false);
+        audit.SetResult(new AuditRun(maus.Bench.Snapshot, []));
+        await running;
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Assert.Equal("Pour annuler, cliquez d'abord sur « Toutes les fonctionnalités », en haut de la fenêtre.", model.FixReport);
+
+        fake.Calls.Clear();
+        await RightsAsync(open: true);
+        Assert.Equal(string.Empty, model.FixReport);
+        Assert.DoesNotContain("RunAuditAsync", fake.Calls);
+        await FinishAsync();
+    });
+
     /// <summary>Le lecteur d'écran dit le score de chaque tuile ; sous une comparaison, la phrase sur les petits écarts, même dans une petite fenêtre.</summary>
     [Fact]
     public Task The_benchmark_page_says_its_scores_and_that_a_small_gap_is_normal() => maus.RunAsync(async () =>

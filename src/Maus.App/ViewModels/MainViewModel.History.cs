@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Threading;
 using Maus.Core.Fixes;
 using Maus.Core.Preferences;
 using Maus.Core.Reporting;
@@ -102,7 +104,7 @@ public sealed partial class MainViewModel
             var reopen = _journalRead && !CanReadJournalSilently() && Sessions.Any(s => s.CanRevert)
                 ? T("Pour annuler, cliquez d'abord sur « Toutes les fonctionnalités », en haut de la fenêtre.")
                 : null;
-            return ShownText.WithSignsKept(string.Join("\n", new[] { summary, reopen, _journalNotice, _journalListing?.SetAsideNotice, _journalRead ? ChangedSinceNote(today: false) : null }.Where(t => t is not null)))!;
+            return ShownText.WithSignsKept(string.Join("\n", new[] { summary, reopen, _journalNotice, _journalListing?.SetAsideNotice, _journalRead ? ChangedSinceNote(day: null) : null }.Where(t => t is not null)))!;
         }
     }
 
@@ -232,7 +234,7 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>Réponses données à une annulation demandée (faite, refusée ou à refaire plus tard) : l'Historique revient au compte rendu à chacune.</summary>
+    /// <summary>Réponses données à une annulation demandée (faite, refusée, gardée ou à refaire plus tard) : l'Historique revient au compte rendu à chacune.</summary>
     public int RevertAnswers { get; private set; }
 
     private void AnswerRevert(string report)
@@ -321,6 +323,12 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(RevertTodayLabel));
         OnPropertyChanged(nameof(HasRevertibleEarlier));
         OnPropertyChanged(nameof(RevertEverythingLabel));
+        if (complete)
+        {
+            // Liste relue en entier : « cliquez sur « Actualiser » » ne vaut plus.
+            EndBusyAnswer();
+        }
+
         if (_windowsUndidShown)
         {
             await UpdateWindowsUndidAsync();
@@ -402,36 +410,37 @@ public sealed partial class MainViewModel
     /// valeurs sensibles (<see cref="SensitiveSettings"/>), dont chacune est montrée avant d'être remise, et des séances dont il ne
     /// reste que des valeurs changées depuis : elles seraient laissées telles quelles à chaque fois.
     /// </summary>
-    private List<SessionViewModel> RevertibleSessions(bool today) => SessionsInScope(today)
+    /// <param name="day">Les seules séances de ce jour ; <c>null</c> pour toutes.</param>
+    private List<SessionViewModel> RevertibleSessions(DateOnly? day) => SessionsInScope(day)
         .Where(s => SensitiveSettings.OrdinaryChanges(s.Session).Count > 0)
         .OrderByDescending(s => s.Session.CreatedAt)
         .ToList();
 
-    private IEnumerable<SessionViewModel> SessionsInScope(bool today) => Sessions
-        .Where(s => s.CanRevert && !s.IsFromAnotherAccount && (!today || s.Session.CreatedAt.ToLocalTime().Date == DateTime.Today));
+    private IEnumerable<SessionViewModel> SessionsInScope(DateOnly? day) => Sessions
+        .Where(s => s.CanRevert && !s.IsFromAnotherAccount && (day is null || DateOnly.FromDateTime(s.Session.CreatedAt.LocalDateTime) == day));
 
     /// <summary>Ce qu'une annulation groupée laisse de côté, à dire avant et après ; <c>null</c> s'il n'y a rien.</summary>
-    private string? SensitiveLeftOutNote(bool today)
+    private string? SensitiveLeftOutNote(DateOnly? day)
     {
-        var count = SessionsInScope(today).Sum(s => SensitiveSettings.Pending(s.Session).Count);
+        var count = SessionsInScope(day).Sum(s => SensitiveSettings.Pending(s.Session).Count);
         return count == 0 ? null : Plural(count, T("{0} valeur sensible laissée de côté : elle s'annule à part sur la page Historique, où elle est montrée avant d'être remise."), T("{0} valeurs sensibles laissées de côté : elles s'annulent une par une sur la page Historique, où chacune est montrée avant d'être remise."));
     }
 
     /// <summary>Valeurs changées depuis leur correction, qu'une annulation groupée ne compte plus ; <c>null</c> s'il n'y en a pas.</summary>
-    private string? ChangedSinceNote(bool today)
+    private string? ChangedSinceNote(DateOnly? day)
     {
-        var count = SessionsInScope(today).Sum(s => s.Session.Entries.Count(e => e.State == EntryState.RevertSkipped && !SensitiveSettings.IsSensitive(e)));
+        var count = SessionsInScope(day).Sum(s => s.Session.Entries.Count(e => e.State == EntryState.RevertSkipped && !SensitiveSettings.IsSensitive(e)));
         return count == 0 ? null : Plural(count, T("{0} valeur a changé depuis sa correction : MAUS la laisse telle quelle et « Tout annuler » ne la compte plus. Son bouton « Annuler cette correction » la vérifie de nouveau."), T("{0} valeurs ont changé depuis leur correction : MAUS les laisse telles quelles et « Tout annuler » ne les compte plus. Leur bouton « Annuler cette correction » les vérifie de nouveau."));
     }
 
-    public bool HasRevertibleToday => RevertibleSessions(today: true).Count > 0;
+    public bool HasRevertibleToday => RevertibleSessions(Today()).Count > 0;
 
-    public string RevertTodayLabel => T("Tout annuler d'aujourd'hui ({0})", RevertibleSessions(today: true).Count);
+    public string RevertTodayLabel => T("Tout annuler d'aujourd'hui ({0})", RevertibleSessions(Today()).Count);
 
     /// <summary>Il reste des séances d'avant aujourd'hui : « Tout annuler » va plus loin que « Tout annuler d'aujourd'hui ».</summary>
-    public bool HasRevertibleEarlier => RevertibleSessions(today: false).Count > RevertibleSessions(today: true).Count;
+    public bool HasRevertibleEarlier => RevertibleSessions(day: null).Count > RevertibleSessions(Today()).Count;
 
-    public string RevertEverythingLabel => Plural(RevertibleSessions(today: false).Count, T("Tout annuler ({0} séance)"), T("Tout annuler ({0} séances)"));
+    public string RevertEverythingLabel => Plural(RevertibleSessions(day: null).Count, T("Tout annuler ({0} séance)"), T("Tout annuler ({0} séances)"));
 
     private ICommand? _revertToday;
 
@@ -441,32 +450,32 @@ public sealed partial class MainViewModel
 
     public ICommand RevertEverythingCommand => _revertEverything ??= new AsyncCommand(RevertEverythingAsync);
 
-    internal Task RevertTodayAsync() => RevertManyAsync(today: true);
+    internal Task RevertTodayAsync() => RevertManyAsync(Today());
 
     /// <summary>Toutes les séances, pour quitter MAUS proprement : leur nombre et leurs dates sont dans la question.</summary>
-    internal Task RevertEverythingAsync() => RevertManyAsync(today: false);
+    internal Task RevertEverythingAsync() => RevertManyAsync(day: null);
 
     /// <summary>
     /// Annule plusieurs séances, chacune par la voie habituelle du moteur (une valeur changée entre-temps n'est pas écrasée).
     /// Au premier échec on s'arrête : les séances plus anciennes reposent sur celle qui n'a pas pu être défaite.
     /// </summary>
-    private async Task RevertManyAsync(bool today)
+    private async Task RevertManyAsync(DateOnly? day)
     {
-        if (SaysBusyBeforeRevert())
+        if (SaysBusyBeforeRevert(null, null, day))
         {
             return;
         }
 
-        var sessions = RevertibleSessions(today);
-        var sensitiveNote = SensitiveLeftOutNote(today);
-        var leftOut = string.Join(Environment.NewLine, new[] { sensitiveNote, ChangedSinceNote(today) }.Where(t => t is not null));
-        if (sessions.Count == 0 || !ConfirmWriting(T("Annuler ?"), RevertQuestion(sessions, today) + Environment.NewLine + (leftOut.Length == 0 ? string.Empty : leftOut + Environment.NewLine) + T("Continuer ?")))
+        var sessions = RevertibleSessions(day);
+        var sensitiveNote = SensitiveLeftOutNote(day);
+        var leftOut = string.Join(Environment.NewLine, new[] { sensitiveNote, ChangedSinceNote(day) }.Where(t => t is not null));
+        if (sessions.Count == 0 || !ConfirmWriting(T("Annuler ?"), RevertQuestion(sessions, today: day == Today()) + Environment.NewLine + (leftOut.Length == 0 ? string.Empty : leftOut + Environment.NewLine) + T("Continuer ?")))
         {
             return;
         }
 
         // Regardé de nouveau après la question : un audit a pu commencer pendant qu'elle était ouverte.
-        if (SaysBusyBeforeRevert())
+        if (SaysBusyBeforeRevert(null, null, day))
         {
             ForgetRepairResultOnceShown();
             return;
@@ -517,7 +526,7 @@ public sealed partial class MainViewModel
             }
 
             // Recompté d'après le journal relu : une valeur a pu être trouvée modifiée pendant cette annulation.
-            lines.AddRange(new[] { sensitiveNote, ChangedSinceNote(today) }.OfType<string>());
+            lines.AddRange(new[] { sensitiveNote, ChangedSinceNote(day) }.OfType<string>());
 
             AnswerRevert(AfterUndo(string.Join(Environment.NewLine, lines), undone));
             _onlyVerifying = true;
@@ -551,6 +560,7 @@ public sealed partial class MainViewModel
         await TryRefreshJournalAsync();
         ForgetRestartIfUndone(undone);
         AnnounceUndone(undone, failure, note);
+        ResumeKeptRevert();
     }
 
     /// <summary>Une réponse du moteur à une annulation : une valeur au moins a pu être remise, et les constats affichés datent d'avant.</summary>
@@ -588,33 +598,148 @@ public sealed partial class MainViewModel
     /// <summary>
     /// Corrections, autre annulation ou audit en cours : une annulation lancée maintenant aurait un audit de vérification
     /// refusé (un audit tourne déjà), donc un compte rendu « échec » inexact. Le dit en tête du compte rendu affiché, sans
-    /// l'effacer, et renvoie vrai.
+    /// l'effacer, et renvoie vrai. Demandée sur la page Historique, l'annulation est gardée (<see cref="_keptRevert"/>).
     /// </summary>
-    private bool SaysBusyBeforeRevert()
+    /// <param name="sessionId">La séance demandée ; <c>null</c> pour « Tout annuler ».</param>
+    /// <param name="changeId">Une seule de ses corrections ; <c>null</c> pour toute la séance.</param>
+    /// <param name="day">Le jour du clic, pour « Tout annuler d'aujourd'hui » : le travail en cours peut finir après minuit.</param>
+    private bool SaysBusyBeforeRevert(string? sessionId, string? changeId, DateOnly? day = null)
     {
         var busy = IsApplying ? T("Corrections en cours : attendez qu'elles soient finies avant d'annuler.")
             : _reverting ? T("Annulation en cours : attendez qu'elle soit finie avant d'en lancer une autre.")
             : IsRunning ? T("Audit en cours : attendez qu'il soit fini avant d'annuler.")
             : null;
+
+        // La dernière demande gagne, même si elle part tout de suite : celle d'avant ne revient pas après elle.
+        _keptRevert = busy is not null && SelectedTab == TabHistory ? (sessionId, changeId, day) : null;
         if (busy is not null)
         {
-            _busyAnswer = busy;
-            AnswerRevert(AboveFixReport(busy));
+            SayAboveReport(_keptRevert is null ? busy : busy + " " + T("Votre dernière demande est gardée : MAUS vous posera la question dès la fin, si vous restez sur cette page."));
         }
 
         return busy is not null;
     }
 
-    /// <summary>« Attendez… », affiché au-dessus du compte rendu tant que le travail nommé n'est pas fini.</summary>
+    /// <summary>
+    /// L'annulation demandée sur la page Historique pendant un travail, une seule : elle attend la fin de ce travail, puis repart par son
+    /// bouton, donc avec sa question. Gardée par ses identifiants, jamais avec la séance affichée : la liste est refaite d'ici là.
+    /// </summary>
+    private (string? SessionId, string? ChangeId, DateOnly? Day)? _keptRevert;
+
+    /// <summary>Page Historique quittée, ou MAUS fermé : la demande gardée tombe, avec la phrase qui l'annonçait.</summary>
+    private void ForgetKeptRevert()
+    {
+        if (_keptRevert is not null)
+        {
+            _keptRevert = null;
+            RemoveBusyAnswer();
+        }
+    }
+
+    /// <summary>Début d'un audit de vérification : le compte rendu vient d'être récrit, et la demande gardée doit s'y lire encore.</summary>
+    private void SayKeptRevertAgain()
+    {
+        if (_keptRevert is not null && _busyAnswer is { } answer)
+        {
+            FixReport = AboveFixReport(answer);
+        }
+    }
+
+    /// <summary>Tout à la fin d'un travail, sa liste relue et son résultat annoncé : la demande gardée repart. L'audit qui vérifie une écriture n'en est pas la fin.</summary>
+    private void ResumeKeptRevert()
+    {
+        if (_keptRevert is not null && !IsWriting)
+        {
+            Maus.Core.Diagnostics.BackgroundTasks.Forget(ResumeKeptRevertAsync(), "annulation gardée : reprise");
+        }
+    }
+
+    private async Task ResumeKeptRevertAsync()
+    {
+        // L'écran montre d'abord la fin de ce travail.
+        await Dispatcher.Yield(DispatcherPriority.Background);
+        if (ComponentDispatcher.IsThreadModal)
+        {
+            // Une seule question à la fois : « Redémarrer l'Explorateur ? » ou « Fermer MAUS ? » peut déjà être ouverte.
+            ComponentDispatcher.LeaveThreadModal += OnOtherWindowClosed;
+            return;
+        }
+
+        if (_keptRevert is not { } kept)
+        {
+            return;
+        }
+
+        _keptRevert = null;
+        if (!CanReadJournalSilently())
+        {
+            // Droits refermés entre-temps : les boutons de la page sont gris, et rien ne redemande l'accord de Windows sans un nouveau clic.
+            SayAboveReport(T("Pour annuler, cliquez d'abord sur « Toutes les fonctionnalités », en haut de la fenêtre."));
+        }
+        else if (RevertButton(kept.SessionId, kept.ChangeId, kept.Day) is { } button)
+        {
+            // Un autre travail a pu commencer juste avant : le bouton garde alors la demande de nouveau.
+            button.Execute(null);
+        }
+        else if (_journalNotice is not null && !Sessions.Any(s => s.Session.Id == kept.SessionId))
+        {
+            // Journal mal relu : ce qui manque à la liste (cette séance, ou tout) est peut-être toujours en place, « déjà annulé » serait faux.
+            SayAboveReport(T("Votre dernière demande n'a rien annulé : le journal des corrections n'a pas pu être relu en entier. Cliquez sur « Actualiser », puis refaites votre demande."));
+        }
+        else
+        {
+            SayAboveReport(T("Rien de plus à annuler : ce que vous avez demandé est déjà annulé, ou n'est plus dans la liste."));
+        }
+    }
+
+    private void OnOtherWindowClosed(object? sender, EventArgs e)
+    {
+        ComponentDispatcher.LeaveThreadModal -= OnOtherWindowClosed;
+        ResumeKeptRevert();
+    }
+
+    /// <summary>Le bouton de cette demande dans la liste telle qu'elle est maintenant ; <c>null</c> s'il n'a plus rien à annuler.</summary>
+    private ICommand? RevertButton(string? sessionId, string? changeId, DateOnly? day)
+    {
+        if (sessionId is null)
+        {
+            // Minuit passé depuis le clic : « Tout annuler d'aujourd'hui » de la page parle déjà d'un autre jour.
+            return RevertibleSessions(day).Count == 0 ? null
+                : day is null ? RevertEverythingCommand
+                : day == Today() ? RevertTodayCommand
+                : new AsyncCommand(() => RevertManyAsync(day));
+        }
+
+        var session = Sessions.FirstOrDefault(s => s.Session.Id == sessionId && s.CanRevert);
+        return changeId is null ? session?.RevertCommand : session?.Changes.FirstOrDefault(c => c.ChangeId == changeId && c.CanRevert)?.RevertCommand;
+    }
+
+    /// <summary>« Attendez… », affiché au-dessus du compte rendu tant que le travail nommé n'est pas fini ; ou pourquoi la demande gardée est tombée, jusqu'à la fin du travail suivant ou à ce qui y répond (journal relu en entier, droits ouverts).</summary>
     private string? _busyAnswer;
 
+    /// <summary>Met cette phrase au-dessus du compte rendu, à la place de la précédente.</summary>
+    private void SayAboveReport(string answer)
+    {
+        RemoveBusyAnswer();
+        _busyAnswer = answer;
+        AnswerRevert(AboveFixReport(answer));
+    }
+
     /// <summary>
-    /// Plus rien en cours : « attendez… » s'en va, le compte rendu en dessous reste. La page ne bouge pas : ce n'est pas une nouvelle réponse.
-    /// Un compte rendu écrit entre-temps l'a déjà remplacé : il n'y a alors rien à retirer.
+    /// Plus rien en cours : cette phrase s'en va, le compte rendu en dessous reste. La page ne bouge pas : ce n'est pas une nouvelle réponse.
+    /// Un compte rendu écrit entre-temps l'a déjà remplacée : il n'y a alors rien à retirer.
     /// </summary>
     private void EndBusyAnswer()
     {
-        if (_busyAnswer is not { } answer || IsWriting || IsRunning)
+        if (!IsWriting && !IsRunning)
+        {
+            RemoveBusyAnswer();
+        }
+    }
+
+    private void RemoveBusyAnswer()
+    {
+        if (_busyAnswer is not { } answer)
         {
             return;
         }
@@ -670,7 +795,7 @@ public sealed partial class MainViewModel
     /// <returns>Ce qui a été fait, en une phrase ; <c>null</c> si <see cref="FixReport"/> suffit (rien n'a été annulé).</returns>
     private async Task<string?> RevertAsync(SessionViewModel session, string? changeId, Action? confirmed = null)
     {
-        if (SaysBusyBeforeRevert())
+        if (SaysBusyBeforeRevert(session.Session.Id, changeId))
         {
             return null;
         }
@@ -695,7 +820,7 @@ public sealed partial class MainViewModel
         }
 
         // Regardé de nouveau après la question : un audit a pu commencer pendant qu'elle était ouverte.
-        if (SaysBusyBeforeRevert())
+        if (SaysBusyBeforeRevert(session.Session.Id, changeId))
         {
             ForgetRepairResultOnceShown();
             return null;
@@ -768,6 +893,7 @@ public sealed partial class MainViewModel
         await TryRefreshJournalAsync();
         ForgetRestartIfUndone(undone);
         AnnounceUndone(undone, failure, note);
+        ResumeKeptRevert();
         return summary;
     }
 
