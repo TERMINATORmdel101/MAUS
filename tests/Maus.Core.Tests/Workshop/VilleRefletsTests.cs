@@ -147,6 +147,21 @@ public class VilleRefletsTests
         }
         """;
 
+    /// <summary>
+    /// Une vitrine sous l'averse, à 2,5 mm par pixel, telle que l'image la garde. Rouge : ce que l'éclairage ne prend plus pour une vitre ;
+    /// vert : les gouttes, au poli qu'elles donnent au verre.
+    /// </summary>
+    private const string DropShader = """
+
+        float4 CheckPS(FullscreenOut input) : SV_Target
+        {
+            float3 world = float3(8.1, 1.5 + input.Position.y * 0.0025, 20.0 + input.Position.x * 0.0025);
+            VilleMaterial pane = MatGlass(world, float3(-1.0, 0.0, 0.0), 0.3, 0.5, 5.0);
+            GBufferOut o = PackMaterial(pane, world);
+            return float4(1.0 - IsGlass(UnpackSurface(o.Albedo, o.Normal), world), (0.05 - pane.Roughness) / 0.035, 0.0, 1.0);
+        }
+        """;
+
     /// <summary>Un cas par colonne : rouge s'il échoue. Shop et Door sont les vraies lumières d'une vitrine et de la porte voisine.</summary>
     private const string OpeningShader = """
 
@@ -296,6 +311,40 @@ public class VilleRefletsTests
         {
             Assert.True(pixels[x * 4] == 0 && pixels[(x * 4) + 3] == 255, $"cas {x}");
         }
+    }
+
+    [WarpFact]
+    public void A_raindrop_on_a_pane_takes_no_more_gleam_than_the_pane()
+    {
+        // Une goutte de quelques pixels, prise pour une surface rugueuse, renvoie tout l'éclat du néon voisin : des carrés roses sur la vitrine.
+        const int Size = 256;
+        byte[] pixels = [];
+        Warp.Run(() =>
+        {
+            var source = ShaderLibrary.Resolve("ville_lighting.hlsl", 0) + ShaderLibrary.Resolve("ville_materials.hlsli", 0) + DropShader;
+            var (vs, ps) = (Warp.Compile(source, "FullscreenVS", "vs_5_0"), Warp.Compile(source, "CheckPS", "ps_5_0"));
+            using var device = Warp.Device(GpuApi.Direct3D11, Size, Size);
+            using var pipeline = device.CreatePipeline(PostProcess.Fullscreen("Essai", vs, ps, PixelFormat.Rgba8Unorm, BlendMode.Opaque));
+            device.BeginFrame();
+            var cmd = device.Commands;
+            cmd.SetRenderTarget(device.BackBuffer);
+            cmd.SetPipeline(pipeline);
+            cmd.SetConstants(1, new VilleShared { Weather = new Vector4(1f, 1f, 0f, 0f) });
+            cmd.Draw(3);
+            pixels = device.ReadTexture(device.BackBuffer);
+            device.Present();
+            device.WaitIdle();
+        });
+
+        var (drops, dull) = (0, 0);
+        for (var i = 0; i < pixels.Length; i += 4)
+        {
+            drops += pixels[i + 1] > 128 ? 1 : 0;
+            dull += pixels[i] > 2 ? 1 : 0;
+        }
+
+        Assert.True(drops > 500, $"{drops} pixels de goutte seulement : cet essai ne prouve plus rien");
+        Assert.Equal(0, dull);
     }
 
     [WarpFact]
