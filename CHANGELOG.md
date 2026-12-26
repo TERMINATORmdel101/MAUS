@@ -8,7 +8,7 @@ Les versions 0.8.3, 0.7.1, 0.6.1, 0.6.0, 0.5.3, 0.5.1 et toutes celles d'avant n
 
 Trois nouvelles scènes entrent dans le benchmark, **à regarder seulement** : elles ne donnent pas de score. Les tests notés et leurs références n'ont pas changé : un score de la 0.8.9 se compare à un score de la 0.9.0. Le benchmark démarre plus vite et dit mieux pourquoi il s'est arrêté. Ailleurs, MAUS demande autrement à Windows la santé des disques durs et des SSD SATA, qu'il ne recevait pas. Le moteur administrateur garde ses 31 opérations.
 
-**Le téléchargement est nettement plus gros que celui de la 0.8.9** : les images des nouvelles scènes sont livrées avec MAUS.
+**Le téléchargement est nettement plus gros que celui de la 0.8.9** (environ 170 Mo au lieu de 90) : les images des nouvelles scènes sont livrées avec MAUS.
 
 **Essais** : les tests automatiques passent (plus de 7 300). Sur le PC du porteur (GeForce RTX 2080 Ti), la Terre et la ville ont été regardées en entier et en plein écran le 23/12, avant leurs dernières retouches ; la montagne, et tout ce qui a changé depuis, seulement en images, hors écran. En « 720p léger », les trois scènes ont aussi été calculées par la petite puce graphique AMD d'un Ryzen 9 9900X3D. **Pas encore essayé sur un vrai PC** avec cette version : le bouton « Voir les nouvelles scènes » ; ces scènes sur une carte AMD dédiée, une carte Intel ou un portable ; un benchmark arrêté par une mise en veille, une mémoire pleine ou un pilote manquant ; la santé d'un vrai disque dur ou d'un vrai SSD SATA ; Resizable BAR sur une vraie carte AMD ou Intel Arc. Ce qui restait à essayer avec la 0.8.9 l'est toujours.
 

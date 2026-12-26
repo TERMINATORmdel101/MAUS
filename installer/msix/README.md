@@ -174,8 +174,8 @@ Nouveautés des versions précédentes : `CHANGELOG.md`.
 - **Politique de confidentialité** : https://github.com/TERMINATORmdel101/MAUS/blob/main/PRIVACY (l'adresse, pas une copie du texte : elle est dans la fiche depuis le 23/12/2026 et suit le dépôt, rien n'est à recoller)
 - **Site web** : https://sites.google.com/view/maus-help/accueil
 - **Contact d'assistance** : l'adresse e-mail de support, la même que sur le site d'aide
-- **Captures** : sept par langue, en 1920 × 1080, dans la langue de la fiche. D'abord les cinq écrans de l'accueil simple (en français, dans `docs/captures` : `accueil.png`, `accueil-test.png`, `accueil-constat.png`,
-  `accueil-reparer.png`, `accueil-fait.png`), puis Atelier > Tests et Benchmark, toujours dans la version soumise. Les sept ont été refaites le 22/12/2026 pour la 0.8.9, dans les cinq langues, avec des constats et un résultat d'exemple. Pour la 0.9.0, Benchmark est à refaire (le bouton « Voir les nouvelles scènes » et sa phrase sont nouveaux) ; Atelier > Tests n'a changé que par le numéro de version écrit en bas ; les cinq de l'accueil n'ont pas changé. À gauche de l'écran, une phrase courte suffit : Microsoft demande des captures sans message publicitaire. La capture de la fenêtre de surveillance est en
+- **Captures** : huit par langue, en 1920 × 1080, dans la langue de la fiche. D'abord les cinq écrans de l'accueil simple (en français, dans `docs/captures` : `accueil.png`, `accueil-test.png`, `accueil-constat.png`,
+  `accueil-reparer.png`, `accueil-fait.png`), puis Atelier > Tests et Benchmark, toujours dans la version soumise. Les sept ont été refaites le 22/12/2026 pour la 0.8.9, dans les cinq langues, avec des constats et un résultat d'exemple. Pour la 0.9.0, Benchmark (bouton « Voir les nouvelles scènes ») et Atelier > Tests (numéro de version) ont été refaites le 26/12/2026, dans les cinq langues ; les cinq de l'accueil n'ont pas changé. Une huitième s'ajoute, la même pour toutes les langues : les trois nouvelles scènes (`nouvelles-scenes.jpg`). À gauche de l'écran, une phrase courte suffit : Microsoft demande des captures sans message publicitaire. La capture de la fenêtre de surveillance est en
   hauteur ; le Store demande des captures d'ordinateur d'au moins 1366 × 768 : la garder pour GitHub seulement.
 - **Légendes** : une par image et par langue (voir plus bas), à coller en dernier : changer l'ordre des images efface les légendes.
 - **Classification par âge** : questionnaire du Partner Center (aucun contenu sensible, pas d'achats, pas de discussion
@@ -214,6 +214,7 @@ Nouveautés des versions précédentes : `CHANGELOG.md`.
 5. À la fin, MAUS dit ce qui a été fait. Vous pouvez l'annuler, sauf mention contraire.
 6. L'Atelier teste le processeur, la mémoire vive, la carte graphique, le disque, le réseau, l'écran et les périphériques.
 7. Le benchmark mesure la carte graphique et le processeur, en plein écran. Résultat d'exemple.
+8. Trois nouvelles scènes à regarder dans le benchmark, sans score : une ville sous la pluie, la Terre vue de l'orbite, une aube en montagne.
 
 **English**
 
@@ -224,6 +225,7 @@ Nouveautés des versions précédentes : `CHANGELOG.md`.
 5. At the end, MAUS says what was done. You can undo it, unless stated otherwise.
 6. The Workshop tests the processor, the RAM, the graphics card, the disk, the network, the screen and devices.
 7. The benchmark measures the graphics card and the processor, in full screen. Example result.
+8. Three new scenes to watch in the benchmark, without a score: a city in the rain, Earth from orbit, dawn in the mountains.
 
 **Español**
 
@@ -234,6 +236,7 @@ Nouveautés des versions précédentes : `CHANGELOG.md`.
 5. Al final, MAUS dice lo que se ha hecho. Puede deshacerlo, salvo que se indique lo contrario.
 6. El Taller prueba el procesador, la memoria RAM, la tarjeta gráfica, el disco, la red, la pantalla y los periféricos.
 7. El benchmark mide la tarjeta gráfica y el procesador, a pantalla completa. Resultado de ejemplo.
+8. Tres escenas nuevas para ver en el benchmark, sin puntuación: una ciudad bajo la lluvia, la Tierra vista desde la órbita, un amanecer en la montaña.
 
 **Deutsch**
 
@@ -244,6 +247,7 @@ Nouveautés des versions précédentes : `CHANGELOG.md`.
 5. Am Ende sagt MAUS, was getan wurde. Sie können es rückgängig machen, sofern nicht anders angegeben.
 6. Die Werkstatt testet Prozessor, Arbeitsspeicher, Grafikkarte, Datenträger, Netzwerk, Bildschirm und Geräte.
 7. Der Benchmark misst Grafikkarte und Prozessor im Vollbild. Beispielergebnis.
+8. Drei neue Szenen zum Ansehen im Benchmark, ohne Punktzahl: eine Stadt im Regen, die Erde aus dem Orbit, eine Morgendämmerung in den Bergen.
 
 **Português (Brasil)**
 
@@ -254,6 +258,7 @@ Nouveautés des versions précédentes : `CHANGELOG.md`.
 5. No fim, o MAUS diz o que foi feito. Você pode desfazer, salvo indicação em contrário.
 6. A Oficina testa o processador, a memória RAM, a placa de vídeo, o disco, a rede, a tela e os periféricos.
 7. O benchmark mede a placa de vídeo e o processador, em tela cheia. Resultado de exemplo.
+8. Três novas cenas para ver no benchmark, sem pontuação: uma cidade sob a chuva, a Terra vista da órbita, um amanhecer na montanha.
 
 ### Description (français)
 
