@@ -21,6 +21,8 @@ Les versions 0.8.3, 0.7.1, 0.6.1, 0.6.0, 0.5.3, 0.5.1 et toutes celles d'avant n
 - Une explication trop longue s'arrête après un mot entier.
 - **Le lendemain d'une réparation, l'accueil simple rappelle « Dernières corrections »** avec leur date, et « Voir l'Historique » ouvre la page où elles s'annulent. La ligne disparaît quand il n'y a plus rien à annuler.
 - **Quand un redémarrage est nécessaire, MAUS dit de choisir « Redémarrer », et non « Arrêter »** : avec le démarrage rapide de Windows, éteindre puis rallumer le PC ne suffit pas. L'accueil simple et le constat du test le rappellent aussi, tant que ce n'est pas fait.
+- **« Redémarrer le PC », depuis MAUS** : un bouton là où MAUS dit qu'un redémarrage est attendu (accueil simple, constat, fin d'une réparation, Corrections, Historique), et sur les points « Redémarrage en attente » et « État du volume système ». MAUS pose d'abord une question, et la réponse par défaut est Non. Il ne ferme aucun programme de force, et refuse tant qu'un audit, une correction, une annulation, une mesure ou une réparation est en cours.
+- **Un point à faire vous-même a le bouton de son outil**, quand il en existe un : « Mettre à jour les logiciels », « Réparer les fichiers de Windows », « Voir ce qui prend la place », « Ouvrir le Moniteur de fiabilité », « Ouvrir la Sauvegarde Windows ». La mise à jour et la réparation gardent leur question habituelle.
 - **L'écran de fin nomme ce que MAUS a changé** : « Ce que MAUS a changé (3) », avec le même compte que « 3 réparations faites ». La liste est repliée au-delà de cinq lignes.
 - **Après un écran bleu ou un arrêt brutal, MAUS le dit à son ouverture suivante** : une carte donne la date, ce que cela peut être (une piste, pas une preuve), la première chose à faire et un bouton vers le bon outil. « J'ai compris » la retire jusqu'au prochain plantage. Elle ne change ni le score ni le nombre de points à voir, et MAUS ne tourne pas en arrière-plan pour cela.
 - **Le bloc rouge a ses boutons** : chaque ligne de « À faire vous-même en priorité » mène tout droit, quand il y en a une, à la correction, à la page de Windows ou à la page web citée. Un point à lire avant d'agir (BitLocker avant une mise à jour du BIOS) mène d'abord à son avertissement.
@@ -147,7 +149,7 @@ Windows rend parfois une liste vide, sans erreur, à une question qui a toujours
 - Quand la liste des logiciels à mettre à jour est très longue, MAUS annonce le nombre vraiment lancé, et non le nombre coché.
 - **Des gains plus justes** : réactiver le Mode Jeu, couper les captures ou rendre la Game Bar disponible dit maintenant ce que cela apporte. Pour les effets visuels, la ligne ne commence plus par « Gain : Gain », et réactiver le lissage des polices ne promet plus un Windows plus réactif.
 - **« Désactiver les Widgets » prévient d'avance** que Windows peut refuser ce changement, même avec les droits administrateur : c'est le cas sur un Windows 11 25H2 (build 26200). MAUS vous le dit alors, et rien n'est changé.
-- **« Attendez » dans l'Historique** : une annulation demandée pendant qu'une autre se termine, ou pendant un audit, reçoit la réponse « attendez ». Cette réponse s'en va maintenant quand le travail est fini ; avant, elle restait affichée, comme si MAUS travaillait toujours.
+- **« Annuler », cliqué pendant un travail, n'est plus perdu** : dans l'Historique, une annulation demandée pendant un audit, des corrections ou une autre annulation est gardée. MAUS le dit, puis pose sa question habituelle dès qu'il a fini : rien n'est annulé sans votre « Oui ». Seule la dernière demande est gardée ; elle est oubliée si vous quittez la page, refermez les droits ou fermez MAUS. Et si le journal n'a pas pu être relu en entier, MAUS dit que rien n'a été annulé, et comment réessayer.
 
 ### Suivi
 
@@ -215,7 +217,7 @@ Windows rend parfois une liste vide, sans erreur, à une question qui a toujours
 - **[Critères de la bêta](docs/criteres-beta.md)** : ce qu'elle doit réussir, les essais en vrai et leur résultat, et les défauts connus.
 - **README** : la commande winget qui installe la version signée du Microsoft Store, et la limite des PC à processeur ARM (jamais essayé sur un vrai PC).
 - **Pour qui veut modifier MAUS** : deux guides de plus, [écrire un essai](docs/guides/ecrire-un-essai.md) et [relire les pages en images](docs/guides/images-des-pages.md).
-- **Chaque nouvel installateur est essayé sur des machines neuves de GitHub** ([essai-reparation.ps1](tools/essai-reparation.ps1)) : un programme ouvre le vrai MAUS, teste, répare, optimise et annule, puis relit chaque réglage dans Windows. Il vérifie aussi que cette version annule les corrections d'une version publiée avant elle.
+- **Chaque nouvel installateur est essayé sur des machines neuves de GitHub** ([essai-reparation.ps1](tools/essai-reparation.ps1)) : un programme ouvre le vrai MAUS, teste, répare, optimise et annule, puis relit chaque réglage dans Windows. Il vérifie aussi que cette version annule les corrections d'une version publiée avant elle, et qu'elle corrige quand la racine du disque de Windows a gardé les droits d'un formatage, là où la 0.9.0 refusait tout.
 
 ## 0.9.1 — 26/12/2026 — petite version de correction : sur certains PC, aucune correction n'était appliquée
 
