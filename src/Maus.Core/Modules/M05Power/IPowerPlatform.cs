@@ -17,6 +17,15 @@ internal interface IPowerPlatform
     /// </summary>
     Task<EffectivePowerMode?> GetEffectivePowerModeAsync(TimeSpan timeout, CancellationToken cancellationToken);
 
+    /// <summary>Le PC est-il branché (<c>GetSystemPowerStatus</c>) ? Un PC sans batterie l'est toujours ; <c>null</c> si Windows ne le dit pas.</summary>
+    bool? IsPluggedIn();
+
+    /// <summary>
+    /// L'économiseur d'énergie est-il actif (<see cref="EnergySaver"/>) ? <c>null</c> si Windows ne répond pas à temps, ou pas clairement. À ne
+    /// demander qu'à partir de la 24H2 : un réglage que Windows ne connaît pas est accepté, puis reste sans réponse (constaté, pas documenté).
+    /// </summary>
+    bool? IsEnergySaverOn(TimeSpan timeout);
+
     /// <summary>Nombre de classes d'efficacité distinctes parmi les cœurs ; plus d'une signale un processeur hybride. <c>null</c> si l'appel échoue.</summary>
     int? GetEfficiencyClassCount();
 
@@ -37,6 +46,33 @@ internal enum EffectivePowerMode
     MaxPerformance = 4,
     GameMode = 5,
     MixedReality = 6,
+}
+
+/// <summary>
+/// Le réglage qui dit si l'économiseur d'énergie de Windows 11 24H2 et plus est actif (Microsoft Learn, « Power Setting GUIDs » et « What's new
+/// in Windows 11, version 24H2 », lus le 26/12/2026). Deux autres lectures ne suffisent pas : <c>SystemStatusFlag</c> (« SYSTEM_POWER_STATUS »)
+/// ne parle que de l'ancien économiseur de batterie, et le mode effectif donne la même valeur à l'économiseur standard et à « Meilleure
+/// efficacité énergétique » (« EFFECTIVE_POWER_MODE »).
+/// </summary>
+internal static class EnergySaver
+{
+    /// <summary><c>GUID_ENERGY_SAVER_STATUS</c> (winnt.h).</summary>
+    public static readonly Guid Status = new("550e8400-e29b-41d4-a716-446655440000");
+
+    /// <summary>
+    /// Lit un <c>POWERBROADCAST_SETTING</c> (winuser.h) : réglage à +0, taille à +16, valeur à +20. Valeurs d'<c>ENERGY_SAVER_STATUS</c> (winnt.h) :
+    /// 0 éteint, 1 standard (économiser si l'effet sur l'usage est minime), 2 économies maximales (partout où c'est possible). Toute autre
+    /// réponse ne dit rien : <c>null</c>.
+    /// </summary>
+    public static bool? Parse(ReadOnlySpan<byte> setting) =>
+        setting.Length != 24 || new Guid(setting[..16]) != Status || BinaryPrimitives.ReadUInt32LittleEndian(setting[16..]) != sizeof(uint)
+            ? null
+            : BinaryPrimitives.ReadUInt32LittleEndian(setting[20..]) switch
+            {
+                0 => false,
+                1 or 2 => true,
+                _ => null,
+            };
 }
 
 /// <summary>Champs utiles de <c>SYSTEM_POWER_CAPABILITIES</c>.</summary>
