@@ -13,6 +13,10 @@
 # -Mode refus       : un compte standard ouvre MAUS, et Windows refuse les droits. MAUS doit le dire et ne rien changer.
 # -Mode disque-formate : comme-un-pc, sur un disque de Windows dont la racine a gardé les droits que pose un formatage. La 0.9.0 y refusait
 #                     toutes les corrections. Rien n'est formaté : ces droits sont posés avant MAUS, et ceux d'origine reviennent à la fin.
+# -Mode accidents   : comme-un-pc, quand ça se passe mal (essais 9, 10 et 11 de docs/criteres-beta.md). « Non » au point de restauration ; la
+#                     croix pendant les corrections ; MAUS et son moteur arrêtés d'un coup entre deux écritures. Le PC, lui, n'est pas éteint.
+# -Mode verdicts    : avec-droits, sans rien corriger (essais 7 et 12). Un pare-feu allumé, puis coupé, par un réglage imposé à Windows ; un
+#                     journal de Windows vidé. MAUS doit dire ce que Windows applique vraiment.
 #
 # Une panne ordinaire est posée avant : le service Windows Update désactivé. C'est ce que « Réparer » doit remettre en état.
 # Les réglages d'origine sont photographiés sans MAUS juste avant la première correction : son journal doit dire la même chose, et la même
@@ -24,7 +28,7 @@
 #
 # À tenir à jour : un texte de l'écran qui change (RepairTrialTests le dit) ; une correction ailleurs dans le registre (l'essai répond « la
 # photo de départ ne le couvrait pas » : ajouter la zone à $zones) ; la dernière version publiée, avec son empreinte, dans build-installer.yml.
-param([string]$Nouvelle, [string]$Ancienne, [string]$Images, [ValidateSet('avec-droits', 'comme-un-pc', 'sans-droits', 'refus', 'disque-formate')][string]$Mode = 'avec-droits')
+param([string]$Nouvelle, [string]$Ancienne, [string]$Images, [ValidateSet('avec-droits', 'comme-un-pc', 'sans-droits', 'refus', 'disque-formate', 'accidents', 'verdicts')][string]$Mode = 'avec-droits')
 
 $ErrorActionPreference = 'Stop'
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Cet essai change des réglages de Windows : il ne tourne que sur une machine jetable de GitHub.' }
@@ -53,6 +57,10 @@ public static extern bool OpenProcessToken(System.IntPtr process, uint access, r
 public static extern bool GetTokenInformation(System.IntPtr token, int kind, ref int value, int size, ref int needed);
 [System.Runtime.InteropServices.DllImport("advapi32.dll", SetLastError = true, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
 public static extern bool SetFileSecurityW(string name, uint information, byte[] descriptor);
+[System.Runtime.InteropServices.DllImport("ntdll.dll")]
+public static extern int NtSuspendProcess(System.IntPtr process);
+[System.Runtime.InteropServices.DllImport("ntdll.dll")]
+public static extern int NtResumeProcess(System.IntPtr process);
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
 public struct Depart { public int Size; public string Reserved; public string Desktop; public string Title; public int X; public int Y; public int Width; public int Height; public int Columns; public int Rows; public int Fill; public int Flags; public short Show; public short More; public System.IntPtr Extra; public System.IntPtr In; public System.IntPtr Out; public System.IntPtr Error; }
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
@@ -69,6 +77,7 @@ $script:notes = [Collections.Generic.List[string]]::new()
 $script:personne = $null
 $script:identite = $null
 $script:photo = $null
+$script:non = @()
 $script:numero = 0
 $null = New-Item -ItemType Directory -Force $Images
 
@@ -179,7 +188,7 @@ function Show-Engine([int]$Expected) {
     foreach ($engine in $engines) { Write-Host "moteur administrateur séparé : processus $($engine.Id), droits administrateur : $(Test-Elevated $engine)" }
     if ($engines.Count -ne $Expected) { Add-Ecart "moteur administrateur séparé : $Expected attendu(s), $($engines.Count) trouvé(s)" }
 }
-$separate = [int]($Mode -in 'comme-un-pc', 'sans-droits', 'disque-formate')
+$separate = [int]($Mode -in 'comme-un-pc', 'sans-droits', 'disque-formate', 'accidents')
 
 # Espaces insécables et apostrophes courbes ramenés à la forme simple : les textes cherchés s'écrivent alors comme au clavier.
 function Get-Name($Item) { try { ([string]$Item.Current.Name) -replace '[\u00A0\u202F]', ' ' -replace '\u2019', "'" } catch { '' } }
@@ -254,7 +263,7 @@ function Save-Screen([string]$Name) {
     Write-Host '::endgroup::'
 }
 
-# Questions auxquelles l'essai répond « Oui ». Toute autre question l'arrête : personne ne l'a prévue.
+# Questions auxquelles l'essai répond « Oui », ou « Non » si $script:non cite leur titre. Toute autre question l'arrête : personne ne l'a prévue.
 $expectedQuestions = '^(Appliquer les corrections \?|Protection du système coupée|Point de restauration impossible|Annuler \?|MAUS \(administrateur\) : annulation sensible)$'
 
 function Set-Front($Window) {
@@ -281,8 +290,9 @@ function Submit-Answer {
         if (Get-OfKind $window $kinds::Window | Where-Object { Get-OfKind $_ $kinds::Button | Where-Object { (Get-Name $_) -eq 'Oui' } }) { continue }
         Save-Screen 'question'
         if ($title -notmatch $expectedQuestions) { throw "Question inattendue : « $title »" }
-        Write-Host "question : « $title » -> Oui"
-        Push-Button $yes
+        $answer = if ($title -in $script:non) { 'Non' } else { 'Oui' }
+        Write-Host "question : « $title » -> $answer"
+        Push-Button $(if ($answer -eq 'Non') { Get-OfKind $window $kinds::Button | Where-Object { (Get-Name $_) -eq 'Non' } | Select-Object -First 1 } else { $yes })
         Start-Sleep -Milliseconds 800
         return
     }
@@ -521,7 +531,7 @@ function Open-Maus {
     $null = $script:maus.Handle
     $elevated = Test-Elevated $script:maus
     Write-Host "MAUS ouvert : processus $($script:maus.Id), droits administrateur : $elevated"
-    if ($elevated -ne $(if ($Mode -eq 'avec-droits') { 'oui' } else { 'non' })) { Add-Ecart "droits administrateur de la fenêtre : $elevated, ce n'est pas ce que cet essai voulait" }
+    if ($elevated -ne $(if ($Mode -in 'avec-droits', 'verdicts') { 'oui' } else { 'non' })) { Add-Ecart "droits administrateur de la fenêtre : $elevated, ce n'est pas ce que cet essai voulait" }
     $first = Wait-For 'première fenêtre' 90 { if ($w = Find-Item $kinds::CheckBox "^J.ai lu ces avertissements") { $w } elseif ($h = Find-ById 'TestButton') { $h } elseif ($h = Find-Result) { $h } }
     if ($first.Current.ControlType -eq $kinds::CheckBox) {
         Save-Screen 'bienvenue'
@@ -543,6 +553,8 @@ function Start-Test {
     Write-Host "Constat : $(Get-Name (Find-Result))"
 }
 
+$taste = 'animation|\bombres?\b|transparen|Widgets|Vue des tâches|\bjeux?\b'
+
 # « Réparer » ou « Optimiser », jusqu'à l'écran de fin ; rend la séance écrite dans le journal, ou rien s'il n'y a rien à faire.
 function Start-Fix([string]$Family) {
     $noun = if ($Family -eq 'Réparer') { 'réparation' } else { 'optimisation' }
@@ -556,6 +568,8 @@ function Start-Fix([string]$Family) {
     $boxes = @(foreach ($window in Get-MausWindow) { Get-OfKind $window $kinds::CheckBox })
     $checked = @($boxes | Where-Object { $_.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On } | ForEach-Object { Get-Name $_ })
     Write-Host "Feuille : $($boxes.Count) case(s), $($checked.Count) cochée(s)"
+    # Sur un Windows neuf, rien de ce qui est affaire de goût n'est coché d'avance (critère 6). Les versions d'avant la 1.0.0 en cochaient.
+    if (-not $Ancienne) { $checked | Where-Object { $_ -match $taste } | ForEach-Object { Add-Ecart "« $_ » : affaire de goût, et pourtant cochée d'avance" } }
     if (-not $script:photo) { $script:photo = Get-Photo; Write-Host "Photo sans MAUS, avant la première correction : $($script:photo.Count) valeurs" }
     Push-Button $go
     Start-Sleep -Seconds 2
@@ -583,7 +597,7 @@ function Start-Fix([string]$Family) {
     $refusal = @($new[0].entries | Where-Object { $_.state -ne 'Applied' -and $_.changeTitle -match $knownRefusal }).Count -gt 0
     Write-Host "MAUS a dit : « $title »"
     if ($title -ne $(if ($refusal) { "C'est terminé" } else { "C'est fait" })) { Add-Ecart "« $Family » : MAUS finit par « $title »" }
-    if (-not $new[0].restorePoint -and (Get-CimClass -Namespace root/default -ClassName SystemRestore -ErrorAction SilentlyContinue)) { Add-Ecart "« $Family » : pas de point de restauration, alors que ce Windows sait en faire" }
+    if (-not $new[0].restorePoint -and -not $script:non -and (Get-CimClass -Namespace root/default -ClassName SystemRestore -ErrorAction SilentlyContinue)) { Add-Ecart "« $Family » : pas de point de restauration, alors que ce Windows sait en faire" }
     $new[0]
 }
 
@@ -605,23 +619,30 @@ function Undo-FromHome($Session) {
     Wait-Undone $Session.id
 }
 
-# Toutes les séances données, une par une, depuis « Historique ».
-function Undo-FromHistory([string[]]$Ids) {
+function Open-Tab([string]$Name) {
+    (Wait-For "page $Name" 30 { Find-Item $kinds::TabItem "^$Name$" }).GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    Start-Sleep -Seconds 2
+}
+
+# De l'accueil à la page « Historique ». Sans droits, MAUS n'y montre d'abord que « Voir mes corrections », qui les demande.
+function Open-History {
     $way = Wait-For "chemin vers l'Historique" 60 { if ($b = Find-Button "^Voir l'Historique$") { $b } else { Find-Button "^Plus d'outils$" } }
     Push-Button $way
-    if ((Get-Name $way) -ne "Voir l'Historique") {
-        $tab = Wait-For 'onglet Historique' 30 { Find-Item $kinds::TabItem '^Historique$' }
-        $tab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    if ((Get-Name $way) -ne "Voir l'Historique") { Open-Tab 'Historique' }
+    $button = Wait-For "bouton de l'Historique" 90 { if ($b = Find-Button '^Annuler cette séance') { $b } else { Find-Button '^Voir mes corrections$' } }
+    if ((Get-Name $button) -eq 'Voir mes corrections') {
+        Save-Screen 'historique-sans-droits'
+        Push-Button $button
+        $null = Wait-For 'bouton « Annuler cette séance »' 120 { Find-Button '^Annuler cette séance' } -Answering
     }
+}
+
+# Toutes les séances données, une par une, depuis « Historique ».
+function Undo-FromHistory([string[]]$Ids) {
+    Open-History
     foreach ($turn in 1..$Ids.Count) {
         $open = @(Get-Session | Where-Object { $_.id -in $Ids -and -not $_.revertedAt } | ForEach-Object { $_.id })
-        # Sans droits, MAUS ne montre d'abord que « Voir mes corrections », qui les demande.
-        $button = Wait-For "bouton de l'Historique" 90 { if ($b = Find-Button '^Annuler cette séance') { $b } else { Find-Button '^Voir mes corrections$' } }
-        if ((Get-Name $button) -eq 'Voir mes corrections') {
-            Save-Screen 'historique-sans-droits'
-            Push-Button $button
-            $null = Wait-For 'bouton « Annuler cette séance »' 120 { Find-Button '^Annuler cette séance' } -Answering
-        }
+        $null = Wait-For "bouton de l'Historique" 90 { Find-Button '^Annuler cette séance' }
         Save-Screen 'historique'
         # Seule la question « Annuler ? » dit que MAUS a pris la demande. Pendant qu'il vérifie le PC après l'annulation d'avant, il répond
         # « attendez ». Selon sa version, il garde la demande, le dit et pose la question de lui-même à la fin, ou il l'oublie sans un mot. Une
@@ -680,6 +701,229 @@ function Reset-Home {
     Start-Sleep -Seconds 2
 }
 
+# ---- Quand ça se passe mal ----
+
+function Get-Answer($Window, [string]$Answer) { Get-OfKind $Window $kinds::Button | Where-Object { (Get-Name $_) -eq $Answer -and $_.Current.IsEnabled } | Select-Object -First 1 }
+
+# Une question précise, sans y répondre : l'essai choisit l'instant.
+function Wait-Question([string]$Title) { Wait-For "question « $Title »" 120 { Get-MausWindow | Where-Object { (Get-Name $_) -eq $Title -and (Get-Answer $_ 'Oui') } | Select-Object -First 1 } }
+
+# « Non » à la protection du système, puis « Non » à la suite sans point de restauration : rien n'est écrit, et MAUS le dit. Une seconde fois,
+# « Non », puis « Oui » : la réparation se fait sans point de restauration, et s'annule quand même.
+function Test-NoRestorePoint {
+    $before = @(Get-Session).Count
+    Push-Button (Wait-For '« Réparer »' 30 { Find-Button '^(Faire \d+ réparations?|Réparer( \(\d+\))?)$' })
+    $go = Wait-For 'feuille à cocher' 420 { Find-Button '^Réparer maintenant$' } -Answering
+    $script:photo = Get-Photo
+    $script:non = 'Protection du système coupée', 'Point de restauration impossible'
+    Push-Button $go
+    $said = Wait-For 'réponse de MAUS, après deux « Non »' 240 { Find-Item $kinds::Text "Aucune correction n'a été appliquée" } -Answering
+    Save-Screen 'deux-fois-non'
+    Write-Host "MAUS a dit : « $(Get-Name $said) »"
+    if (@(Get-Session).Count -ne $before) { Add-Ecart 'deux fois « Non », et pourtant une séance de corrections est notée' }
+    $now = Get-Photo
+    foreach ($name in @(@($script:photo.Keys) + @($now.Keys) | Sort-Object -Unique | Where-Object { [string]$script:photo[$_] -cne [string]$now[$_] })) {
+        Write-Host "  changé pendant ces deux « Non » : $name"
+        if ($name -match '\\(Policies|Services\\wuauserv)\\') { Add-Ecart "deux fois « Non », et pourtant $name a changé" }
+    }
+    $script:non = @('Protection du système coupée')
+    $repair = Start-Fix 'Réparer'
+    $script:non = @()
+    if (-not $repair) { Add-Ecart '« Réparer » : rien à faire la seconde fois'; return }
+    if ($repair.restorePoint -or $repair.restorePointNote -notmatch 'a choisi de continuer') { Add-Ecart "réparation sans point de restauration : le journal dit « $($repair.restorePointNote) »" }
+    Undo-FromHome $repair
+}
+
+# Le moteur est figé dès que le journal, sur le disque, ressemble à ce que $Look attend ; il écrit une valeur en quelques millisecondes, et un
+# script ne peut pas viser entre deux écritures autrement. Rend la séance telle qu'elle est sur le disque à cet instant.
+function Suspend-Engine([string[]]$Known, [scriptblock]$Look) {
+    $engine = Get-Process MAUS | Where-Object { $_.Id -ne $script:maus.Id } | Select-Object -First 1
+    if (-not $engine) { throw 'moteur administrateur introuvable' }
+    $null = $engine.Handle
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    while ($watch.Elapsed.TotalSeconds -lt 300) {
+        if ($script:maus.HasExited) { throw "MAUS s'est arrêté tout seul (code $($script:maus.ExitCode)) pendant les corrections" }
+        $file = if (Test-Path $journal) { [IO.Directory]::GetFiles($journal, '*.json') | Where-Object { [IO.Path]::GetFileNameWithoutExtension($_) -notin $Known } | Select-Object -First 1 }
+        if (-not $file) { Start-Sleep -Milliseconds 5; continue }
+        if ([Essai.Ecran]::NtSuspendProcess($engine.Handle) -ne 0) { throw 'Windows a refusé de figer le moteur' }
+        $session = try { [IO.File]::ReadAllText($file) | ConvertFrom-Json } catch { $null }
+        if ($session -and (& $Look $session)) { Write-Host "moteur figé, $($session.entries.Count) valeur(s) dans le journal : $(($session.entries | ForEach-Object { $_.state } | Group-Object | ForEach-Object { "$($_.Count) $($_.Name)" }) -join ', ')"; return @{ Engine = $engine; Session = $session } }
+        $null = [Essai.Ecran]::NtResumeProcess($engine.Handle)
+        Start-Sleep -Milliseconds 3
+    }
+    throw 'aucune correction notée dans le journal après cinq minutes'
+}
+
+# « Optimiser », jusqu'aux premières écritures. Rend le nombre de cases cochées et les séances déjà là.
+function Start-Optimizing {
+    $known = @(Get-Session | ForEach-Object { $_.id })
+    Push-Button (Wait-For '« Optimiser »' 60 { Find-Button '^(Faire \d+ optimisations?|Optimiser( \(\d+\))?)$' })
+    $go = Wait-For 'feuille à cocher' 420 { Find-Button '^Optimiser maintenant$' } -Answering
+    $checked = @(foreach ($window in Get-MausWindow) { Get-OfKind $window $kinds::CheckBox | Where-Object { $_.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On } }).Count
+    Write-Host "Feuille : $checked case(s) cochée(s)"
+    Push-Button $go
+    @{ Checked = $checked; Known = $known }
+}
+
+# Ce que la coupure a laissé : chaque valeur « Applied » est en place, une valeur « Pending » est l'ancienne ou la nouvelle, rien d'autre.
+function Compare-Cut($Session, [int]$Checked) {
+    foreach ($entry in $Session.entries) {
+        $now = Read-Setting $entry.key
+        $new = Test-Same $now $entry.after; $old = Test-Same $now $entry.before
+        Write-Host "  $($entry.state) | $($entry.changeTitle) | $(Get-KeyText $entry.key) | $(if ($new) { 'corrigé' } elseif ($old) { 'origine' } else { "autre : $now" })"
+        if ($entry.state -eq 'Applied' -and -not $new) { Add-Ecart "$($entry.changeTitle) : notée faite, et pas en place" }
+        elseif (-not $new -and -not $old) { Add-Ecart "$($entry.changeTitle) : ni la valeur d'origine, ni la corrigée ($now)" }
+    }
+    $done = @($Session.entries | Where-Object { $_.state -eq 'Applied' } | ForEach-Object { $_.changeId } | Sort-Object -Unique).Count
+    Write-Host "Coupé après $done correction(s) sur $Checked."
+    if ($done -lt 1 -or $done -ge $Checked) { Add-Ecart "la coupure n'est pas tombée au milieu : $done correction(s) sur $Checked" }
+}
+
+function Wait-NoMaus([string]$Why) {
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    while ((Get-Process MAUS -ErrorAction SilentlyContinue) -and $watch.Elapsed.TotalSeconds -lt 120) { Start-Sleep -Milliseconds 300 }
+    if ($left = Get-Process MAUS -ErrorAction SilentlyContinue) { Add-Ecart "un MAUS.exe reste ouvert $Why"; $left | Stop-Process -Force } else { Write-Host "Plus aucun MAUS.exe $Why, après $([int]$watch.Elapsed.TotalSeconds) s." }
+}
+
+# Ce que l'accueil dit à la réouverture : une coupure pendant des corrections, avec le bouton vers l'Historique, ou plus rien.
+function Test-CutNotice([bool]$Expected, [string]$When) {
+    $said = Find-Item $kinds::Text "s'est arrêté avant la fin des corrections"
+    if ($Expected -and -not $said) { Add-Ecart "$When, l'accueil ne dit pas que les corrections ont été coupées" }
+    if ($Expected -and -not (Find-Button "^Voir l'Historique$")) { Add-Ecart "$When, l'accueil ne mène pas à l'Historique" }
+    if (-not $Expected -and $said) { Add-Ecart "$When, l'accueil parle encore de la coupure : $(Get-Name $said)" }
+}
+
+# MAUS et son moteur arrêtés d'un coup, une valeur notée « à écrire » : c'est ce que laisse un PC éteint, sauf ce que Windows n'avait pas
+# encore mis sur le disque. L'Historique doit nommer la correction coupée, vérifier sa valeur, et tout remettre.
+function Test-KilledDuringFix {
+    $run = Start-Optimizing
+    Push-Button (Get-Answer (Wait-Question 'Protection du système coupée') 'Non')
+    Push-Button (Get-Answer (Wait-Question 'Point de restauration impossible') 'Oui')
+    $cut = Suspend-Engine $run.Known { param($s) @($s.entries | Where-Object { $_.state -eq 'Applied' }).Count -ge 3 -and @($s.entries | Where-Object { $_.state -eq 'Pending' }).Count }
+    $script:maus, $cut.Engine | Stop-Process -Force
+    Wait-NoMaus "après l'arrêt d'un coup"
+    $session = Get-Session | Where-Object { $_.id -eq $cut.Session.id }
+    Compare-Cut $session $run.Checked
+    $broken = @($session.entries | Where-Object { $_.state -eq 'Pending' })[0]
+    if (-not $broken) { throw 'aucune correction interrompue dans le journal : la coupure est tombée à côté' }
+
+    Open-Maus
+    Test-CutNotice $true "après l'arrêt d'un coup"
+    Open-History
+    Save-Screen 'historique-coupe'
+    if (-not (Find-Item $kinds::Text 'interrompue : à vérifier$')) { Add-Ecart "l'Historique ne dit pas que cette séance a été interrompue" }
+    $fold = Wait-For '« Corrections de cette séance »' 30 { if ($g = Find-Item $kinds::Group '^Corrections de cette séance') { $g } else { Find-Button '^Corrections de cette séance' } }
+    if ($fold.Current.ControlType -eq $kinds::Group) { $fold.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand() } else { $fold.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle() }
+    $title = $broken.changeTitle -replace '[\u00A0\u202F]', ' ' -replace '\u2019', "'"
+    $undo = Wait-For '« Annuler cette correction »' 30 { Find-Button "^Annuler cette correction : $([regex]::Escape($title))" }
+    Save-Screen 'corrections-de-la-seance'
+    if (-not (Find-Item $kinds::Text "^$([regex]::Escape($title)).*interrompue : peut-être appliquée")) { Add-Ecart "« $title » n'est pas dite « interrompue » dans sa séance" }
+    Push-Button $undo
+    $mine = { (Get-Session | Where-Object { $_.id -eq $session.id }).entries | Where-Object { $_.changeId -eq $broken.changeId } }
+    $null = Wait-For 'correction interrompue, vérifiée par MAUS' 240 { -not @(& $mine | Where-Object { $_.state -notin 'Reverted', 'Failed' }).Count } -Answering
+    foreach ($entry in & $mine) {
+        Write-Host "  $($entry.changeTitle) : $($entry.state) $($entry.error)"
+        if (-not (Test-Same (Read-Setting $entry.key) $entry.before)) { Add-Ecart "$($entry.changeTitle) : interrompue, puis annulée, et la valeur d'origine n'est pas là" }
+    }
+    Start-Sleep -Seconds 3
+    Save-Screen 'interrompue-annulee'
+    Close-Maus
+    # Les corrections faites avant la coupure s'annulent, elles aussi. L'Historique a été lu : l'accueil ne parle plus de la coupure.
+    Open-Maus
+    Test-CutNotice $false "après la lecture de l'Historique"
+    Undo-FromHistory @($session.id)
+    Close-Maus
+}
+
+# La croix pendant les corrections, puis « Oui » à « Fermer MAUS ? » : la correction commencée va au bout, et les dernières ne sont pas faites.
+function Test-ClosedDuringFix {
+    $run = Start-Optimizing
+    Push-Button (Get-Answer (Wait-Question 'Protection du système coupée') 'Oui')
+    # Le point de restauration prend quelques secondes : la question s'ouvre pendant ce temps-là.
+    $question = Wait-For 'question « Fermer MAUS ? »' 60 {
+        $script:maus.Refresh()
+        $null = $script:maus.CloseMainWindow()
+        Start-Sleep -Seconds 1
+        Get-MausWindow | Where-Object { (Get-Name $_) -match '^Fermer MAUS' -and (Get-Answer $_ 'Oui') } | Select-Object -First 1
+    }
+    Save-Screen 'fermer-pendant'
+    if (-not (Find-Item $kinds::Text 'la correction commencée ira au bout, et les suivantes ne seront peut-être pas faites')) { Add-Ecart 'la croix pendant les corrections : la question ne dit pas ce qui va se passer' }
+    $cut = Suspend-Engine $run.Known { param($s) @($s.entries | Where-Object { $_.state -eq 'Applied' }).Count -ge 3 }
+    Push-Button (Get-Answer $question 'Oui')
+    Start-Sleep -Seconds 2
+    $null = [Essai.Ecran]::NtResumeProcess($cut.Engine.Handle)
+    Wait-NoMaus 'après la croix'
+    if ($script:maus.ExitCode -ne 0) { Add-Ecart "MAUS, fermé pendant les corrections, a rendu le code $($script:maus.ExitCode)" }
+    $session = Get-Session | Where-Object { $_.id -eq $cut.Session.id }
+    Compare-Cut $session $run.Checked
+    foreach ($entry in $session.entries) { if ($entry.state -eq 'Pending') { Add-Ecart "$($entry.changeTitle) : commencée, et pas menée au bout" } }
+    Open-Maus
+    Test-CutNotice $true 'après la croix'
+    Undo-FromHistory @($session.id)
+    Close-Maus
+}
+
+# ---- Ce que MAUS dit d'un réglage ----
+
+# « Voir tout le détail », puis « Chercher un constat », comme une personne. Rend le verdict, « Constaté : » et le texte de la carte.
+function Read-Finding([string]$Search, [string]$Title) {
+    if ($all = Find-Button '^Voir tout le détail$') { Push-Button $all; Start-Sleep -Seconds 3 } else { Open-Tab 'Constats' }
+    (Wait-For '« Chercher un constat »' 60 { Find-Item $kinds::Edit '^Chercher un constat$' }).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($Search)
+    Start-Sleep -Seconds 4
+    Save-Screen 'constats'
+    $texts = @(foreach ($window in Get-MausWindow) { Get-OfKind $window $kinds::Text | ForEach-Object { ((Get-Name $_) -replace '[\uE000-\uF8FF]', '').Trim() } }) | Where-Object { $_ }
+    $at = [array]::IndexOf($texts, $Title)
+    if ($at -lt 1) { throw "constat introuvable : $Title" }
+    # Dans la carte : le module, le verdict, le titre, « Constaté : » et sa valeur, « Attendu : » et la sienne, puis l'explication.
+    $found = [array]::IndexOf($texts, 'Constaté :', $at)
+    $card = @{ Verdict = $texts[$at - 1]; Found = $(if ($found -gt 0) { $texts[$found + 1] }); Text = ($texts[$at..([math]::Min($texts.Count - 1, $at + 12))] -join ' | ') }
+    Write-Host "« $Title » : $($card.Verdict) ; Constaté : $($card.Found)"
+    Write-Host "  $($card.Text)"
+    $card
+}
+
+function Test-Finding($Card, [string]$What, [string]$Verdict, [string]$Found, [string]$Text) {
+    if ($Card.Verdict -notmatch $Verdict) { Add-Ecart "$What : le verdict est « $($Card.Verdict) »" }
+    if ($Card.Found -notmatch $Found) { Add-Ecart "$What : MAUS a constaté « $($Card.Found) »" }
+    if ($Text -and $Card.Text -notmatch $Text) { Add-Ecart "$What : il manque « $Text »" }
+}
+
+# Un réglage du pare-feu imposé à Windows (stratégie locale), et ce que Windows applique vraiment, relu sans MAUS.
+function Set-FirewallPolicy([string]$Policy, [string]$Local, [string]$Expected) {
+    Set-NetFirewallProfile -Name Public -Enabled $Local
+    Set-NetFirewallProfile -PolicyStore localhost -Name Public -Enabled $Policy
+    $null = gpupdate.exe /target:computer /force
+    $applied = [string](Get-NetFirewallProfile -PolicyStore ActiveStore -Name Public).Enabled
+    Write-Host "Pare-feu du réseau public : réglage local $Local, réglage imposé $Policy, appliqué par Windows : $applied ; EnableFirewall = $(Read-Setting @{ kind = 'Registry'; hive = 'HKLM'; path = 'SOFTWARE\Policies\Microsoft\WindowsFirewall\PublicProfile'; name = 'EnableFirewall' })"
+    if ($applied -ne $Expected) { throw "Windows n'applique pas le réglage imposé du pare-feu : $applied, il fallait $Expected" }
+}
+
+function Test-Verdicts {
+    $profiles = Get-NetFirewallProfile | Select-Object Name, Enabled
+    Write-Host "Pare-feu avant : $(($profiles | ForEach-Object { "$($_.Name) $($_.Enabled)" }) -join ', ')"
+    try {
+        Set-NetFirewallProfile -Name Domain, Private -Enabled True
+        Set-FirewallPolicy 'True' 'False' 'True'
+        Start-Test
+        Test-Finding (Read-Finding 'pare-feu' 'Pare-feu Windows') 'pare-feu coupé, puis allumé par un réglage imposé' '^Conforme$' '^activé pour tous les réseaux$'
+        Set-FirewallPolicy 'False' 'True' 'False'
+        Open-Tab 'Accueil'
+        Start-Test
+        Test-Finding (Read-Finding 'pare-feu' 'Pare-feu Windows') 'pare-feu allumé, puis coupé par un réglage imposé' '^(?!Conforme|Info)' '^coupé pour : réseau public \(café, hôtel\) \(réglage imposé à Windows\)$'
+    }
+    finally {
+        Set-NetFirewallProfile -PolicyStore localhost -Name Public -Enabled NotConfigured
+        $null = gpupdate.exe /target:computer /force
+        foreach ($item in $profiles) { Set-NetFirewallProfile -Name $item.Name -Enabled $item.Enabled }
+    }
+    wevtutil.exe clear-log System
+    if ($LASTEXITCODE -ne 0) { throw "journal Système : Windows a refusé de le vider (code $LASTEXITCODE)" }
+    Open-Tab 'Accueil'
+    Start-Test
+    $today = (Get-Date).ToString('d', [Globalization.CultureInfo]'fr-FR')
+    Test-Finding (Read-Finding 'écrans bleus' 'Écrans bleus (arrêts sur erreur système)') 'journal de Windows vidé' '^Info$' '^aucun en \d+ jours$' "Windows n'a de traces dans son journal Système que depuis le $([regex]::Escape($today))"
+}
+
 # Fermer comme avec la croix. MAUS demande avant s'il vérifie encore : l'essai répond « Non », attend, et recommence.
 function Close-Maus {
     foreach ($attempt in 1..15) {
@@ -712,7 +956,7 @@ $system = Get-CimInstance Win32_OperatingSystem
 "Restauration du système : $(try { $null = Get-CimClass -Namespace root/default -ClassName SystemRestore -ErrorAction Stop; 'présente' } catch { 'absente' })"
 try { Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Stop } catch { "Taille de l'écran inchangée." }
 if ($Mode -eq 'refus') { Set-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -Name ConsentPromptBehaviorUser -Value 0 -Type DWord }
-if ($Mode -in 'comme-un-pc', 'disque-formate') { Set-SameAccount } elseif ($Mode -ne 'avec-droits') { New-Person -Administrator:($Mode -eq 'sans-droits') }
+if ($Mode -in 'comme-un-pc', 'disque-formate', 'accidents') { Set-SameAccount } elseif ($Mode -notin 'avec-droits', 'verdicts') { New-Person -Administrator:($Mode -eq 'sans-droits') }
 Start-Sleep -Seconds 1
 "Écran : $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds)"
 
@@ -735,6 +979,23 @@ try {
         Open-Maus
         Start-Test
         Test-Refusal
+        Close-Maus
+    }
+    elseif ($Mode -eq 'accidents') {
+        Install-Maus $Nouvelle
+        Open-Maus
+        Start-Test
+        Test-NoRestorePoint
+        # Protection du système encore coupée : sans point de restauration à attendre, les corrections commencent dès la réponse.
+        Test-KilledDuringFix
+        Open-Maus
+        Start-Test
+        Test-ClosedDuringFix
+    }
+    elseif ($Mode -eq 'verdicts') {
+        Install-Maus $Nouvelle
+        Open-Maus
+        Test-Verdicts
         Close-Maus
     }
     elseif ($Ancienne) {
@@ -812,5 +1073,7 @@ if ($script:personne) { Stop-Process -Id $script:personne.Garde.Id -Force -Error
 $script:notes | ForEach-Object { "À noter : $_" }
 if ($ecarts.Count) { $ecarts | Select-Object -First 30 | ForEach-Object { "::error title=Essai de réparation::$($_ -replace '\s+', ' ')" }; exit 1 }
 if ($Mode -eq 'refus') { 'TOUT EST BON : Windows a refusé les droits, MAUS l''a dit, aucune correction n''est notée, et les réglages surveillés n''ont pas changé.' }
+elseif ($Mode -eq 'accidents') { 'TOUT EST BON : point de restauration refusé, MAUS fermé puis arrêté d''un coup en pleine correction ; il l''a dit, et tout est revenu.' }
+elseif ($Mode -eq 'verdicts') { 'TOUT EST BON : pare-feu imposé et journal de Windows vidé, MAUS dit ce que Windows applique vraiment.' }
 else { 'TOUT EST BON : testé, réparé, optimisé, annulé, et chaque réglage relu dans Windows.' }
 exit 0

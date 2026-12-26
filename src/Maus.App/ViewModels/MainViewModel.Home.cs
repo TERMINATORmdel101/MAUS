@@ -324,6 +324,7 @@ public sealed partial class MainViewModel
     {
         ArgumentNullException.ThrowIfNull(preferences);
         ShowWeeklyNotification(preferences.WeeklyNotification);
+        TellFixesCutShort();
 
         // Lancé en administrateur, aucun changement de droits ne viendra remettre les cases sur le choix enregistré.
         if (EngineHost.IsElevated)
