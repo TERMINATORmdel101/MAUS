@@ -147,7 +147,7 @@ Le Store passe de la 0.8.9 à la 0.9.0. 1 500 caractères au plus par langue, sa
 >
 > **Deutsch** — Drei neue Szenen kommen in den Benchmark, im Vollbild anzusehen: die Erde aus dem Orbit, eine Morgendämmerung in den Bergen und eine Stadt im Regen. Seite „Benchmark“, Schaltfläche „Neue Szenen ansehen“: etwa fünf Minuten, ohne Punktzahl; Esc beendet alles. Sie sind bewusst anspruchsvoll: Wählen Sie mit integriertem Grafikchip oder einer Karte mit weniger als 3 GB zuerst „720p leicht“. Die gewerteten Tests ändern sich nicht: Ihre Punktzahlen aus 0.8.9 bleiben vergleichbar.
 >
-> Benchmark: Er startet schneller und sagt, warum er abgebrochen wurde (PC im Energiesparmodus, voller Arbeitsspeicher, fehlender Grafiktreiber, beschädigte Bilder). Bereits abgeschlossene Tests bleiben erhalten.
+> Benchmark: Er startet schneller und sagt, warum er abgebrochen wurde (PC im Energiesparmodus, voller Arbeits- oder Grafikspeicher, fehlender Grafiktreiber, beschädigte Bilder). Bereits abgeschlossene Tests bleiben erhalten.
 >
 > Festplatten und SATA-SSDs: Mit Administratorrechten liest MAUS jetzt Fehler, Temperatur und Betriebsstunden aus. Schon ein einziger Lesefehler, den der Datenträger nicht korrigieren konnte, genügt, damit MAUS Ihnen rät, Ihre Daten zu sichern. Ein Hinweis kann also erscheinen, ohne dass sich Ihr PC geändert hat (noch nicht mit einem echten Datenträger dieser Art ausprobiert).
 >

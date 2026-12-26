@@ -36,7 +36,7 @@ Trois nouvelles scènes entrent dans le benchmark, **à regarder seulement** : e
 - **Santé d'un disque dur ou d'un SSD SATA** : avec les droits administrateur, MAUS lit les erreurs, la température, les heures et l'usure que Windows tient pour ces disques. Il les demande maintenant disque par disque : la question posée jusqu'à la 0.8.9 reste sans réponse sous Windows 11.
   - Une seule erreur de lecture que le disque n'a pas pu corriger suffit à conseiller de sauvegarder et de prévoir son remplacement.
   - L'usure donnée par Windows est toujours écrite avec sa réserve, car certains SSD comptent à l'envers ; haute, elle n'est qu'une information.
-  - Une valeur que le disque ne donne pas est dite « non lue », jamais « bonne ». Sans le nombre d'erreurs de lecture, le constat reste indéterminé.
+  - Quand le disque ne donne pas ses erreurs de lecture, ou un SSD son usure, MAUS les dit « non lues », jamais « bonnes ». Sans le nombre d'erreurs de lecture, le constat reste indéterminé.
   - Pour un SSD NVMe dont le journal de santé est lu, rien ne change.
 - **Resizable BAR sur une carte AMD ou Intel Arc** : MAUS lit la taille réelle de la fenêtre mémoire de la carte et sait de nouveau dire s'il est actif ou non. Dans un boîtier externe (Thunderbolt ou USB4), un Resizable BAR inactif n'est qu'une information, sans conseil de BIOS.
 - **De nouveaux signalements sont possibles sans que votre PC ait changé**, et le score de santé peut bouger : un disque avec des erreurs de lecture passe en rouge, un Resizable BAR inactif en bleu.
