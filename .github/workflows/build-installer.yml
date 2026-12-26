@@ -63,11 +63,17 @@ jobs:
 
       - name: Tests (l'installateur n'est fabriqué que s'ils passent tous)
         shell: pwsh
+        # Une série à la fois, comme dans tests.yml : lancées ensemble sur cette petite machine, elles se ralentissent, et un essai qui
+        # mesure une durée peut échouer sans défaut dans MAUS.
         run: |
           dotnet build Maus.slnx -c Release -warnaserror --disable-build-servers
           if ($LASTEXITCODE -ne 0) { throw "Compilation en échec" }
-          dotnet test Maus.slnx -c Release --no-build
-          if ($LASTEXITCODE -ne 0) { throw "Tests en échec : pas d'installateur" }
+          $series = @(Get-ChildItem tests -Recurse -Filter *.Tests.csproj)
+          if ($series.Count -eq 0) { throw "Aucune série de tests trouvée" }
+          foreach ($serie in $series) {
+            dotnet test $serie.FullName -c Release --no-build
+            if ($LASTEXITCODE -ne 0) { throw "Tests en échec ($($serie.BaseName)) : pas d'installateur" }
+          }
 
       - name: Inno Setup 7.1.1 (empreinte vérifiée)
         shell: pwsh
