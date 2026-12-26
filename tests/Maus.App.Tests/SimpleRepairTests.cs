@@ -1243,6 +1243,38 @@ public sealed class SimpleRepairTests
         Assert.Null(bench.Reopen().SimpleHome.Notice);
     });
 
+    /// <summary>
+    /// Une coupure d'avant, et une réparation refusée : l'Historique n'a toujours rien montré, la note reste. Une réparation faite relit le
+    /// journal : la note s'en va avec l'avis.
+    /// </summary>
+    [Fact]
+    public void An_earlier_cut_is_only_forgotten_once_the_journal_was_read() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        var cut = DateTimeOffset.Now.AddDays(-1);
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new IOException("occupé");
+        bench.Store.Save(bench.Store.Load() with { FixStartedAt = cut });
+        DateTimeOffset? whileWriting = null;
+        bench.Fake.Answers["ApplyAsync"] = _ =>
+        {
+            whileWriting = bench.Store.Load().FixStartedAt;
+            return new Maus.Core.Engine.Broker.EngineDeclinedException("refusé");
+        };
+
+        await FixAsync(bench, SimpleFamily.Repair);
+
+        Assert.Equal(cut, whileWriting);
+        Assert.Equal(cut, bench.Store.Load().FixStartedAt);
+        Assert.Contains(CutShort, bench.Reopen().SimpleHome.Notice, StringComparison.Ordinal);
+
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new JournalListing(bench.Sessions, 0);
+        Answer(bench, id => Done(id));
+        await FixAsync(bench, SimpleFamily.Repair);
+
+        Assert.Null(bench.Store.Load().FixStartedAt);
+        Assert.Null(bench.Reopen().SimpleHome.Notice);
+    });
+
     /// <summary>MAUS fermé pendant les corrections (question acceptée) : la fermeture ne retire pas la note, l'ouverture suivante dit la même chose.</summary>
     [Fact]
     public void Closing_during_the_fixes_leaves_the_note_for_the_next_opening() => OnSimpleHome(async () =>

@@ -343,8 +343,8 @@ public sealed partial class MainViewModel
             StatusText = alert;
         }
 
-        // Relu en entier, le journal a dit ce qui a été fait avant la coupure. Pendant des corrections, la note est celle de la série en cours.
-        if (complete && !IsApplying)
+        // Relu en entier, le journal a dit ce qui a été fait avant la coupure.
+        if (complete && !_fixStartNoted)
         {
             await NoteFixStartAsync(null);
         }

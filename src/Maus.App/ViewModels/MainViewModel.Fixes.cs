@@ -623,10 +623,16 @@ public sealed partial class MainViewModel
     /// </summary>
     private bool _engineAsked;
 
+    /// <summary>La note de début (<see cref="NoteFixStartAsync"/>) est celle de la demande en cours : une lecture du journal ne l'efface pas.</summary>
+    private bool _fixStartNoted;
+
     private async Task<ApplyResult> ApplyViaEngineAsync(IReadOnlyList<string> ids, ApplyOptions options)
     {
-        _engineAsked = true;
-        await NoteFixStartAsync(DateTimeOffset.Now);
+        _engineAsked = _fixStartNoted = true;
+
+        // Une coupure d'avant, que l'Historique n'a pas encore montrée, garde sa note : cette demande peut être refusée.
+        var cutBefore = await Task.Run(FixesCutShort);
+        await NoteFixStartAsync(cutBefore ?? DateTimeOffset.Now);
         try
         {
             var result = await WriteAsync(() => Engine.ApplyAsync(ids, options, CancellationToken.None));
@@ -642,7 +648,8 @@ public sealed partial class MainViewModel
         finally
         {
             // Même en cas d'erreur : le compte rendu la dit tout de suite, l'ouverture suivante n'a plus à le faire.
-            await NoteFixStartAsync(null);
+            await NoteFixStartAsync(cutBefore);
+            _fixStartNoted = false;
         }
     }
 
