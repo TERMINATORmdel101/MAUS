@@ -27,14 +27,16 @@ Une scène neuve reste dans `BenchReference.Provisional` (`BenchmarkRunner.cs`) 
 
 `BenchmarkFreezeTests` compare les tests notés (ordre, durées, références), la formule des points, les shaders, leur compilation et les tests du processeur à un tableau, `tests/Maus.Core.Tests/Workshop/benchmark-gele.txt`. Le jour du gel, ce tableau se refait d'un seul geste :
 
-1. Finis d'abord le reste : plus aucune retouche des scènes, `Chosen` sur la suite livrée, ses références mesurées dans les quatre tables. `BenchmarkSuiteTests` doit être vert.
+1. Finis d'abord le reste : plus aucune retouche des scènes, `Chosen` sur la suite livrée, ses références mesurées dans les quatre tables de `BenchReference`, aucun de ses tests dans `Provisional`. `BenchmarkSuiteTests` doit être vert.
 2. Dans PowerShell, à la racine du dépôt :
 
    ```powershell
    $env:MAUS_NOTER_GEL='1'; dotnet test tests/Maus.Core.Tests --filter "FullyQualifiedName~BenchmarkFreezeTests"; $env:MAUS_NOTER_GEL=$null
    ```
 
-3. Relis `git diff tests/Maus.Core.Tests/Workshop/benchmark-gele.txt` : chaque ligne « test » donne la durée puis les quatre références, sans aucun 0. Enregistre le tableau dans le même commit que les références.
+   Arrêtée en plein milieu, elle laisse sa variable en place : ferme alors cette fenêtre, sinon chaque essai y referait le tableau sans rien dire.
+
+3. Relis `git diff tests/Maus.Core.Tests/Workshop/benchmark-gele.txt` : la première ligne donne l'édition livrée, puis chaque ligne « test » sa durée et ses quatre références, sans aucun 0. Enregistre le tableau dans le même commit que les références.
 
 Après ce jour, un échec de cet essai veut dire que les anciens points ne se comparent peut-être plus. Son message donne les deux cas et les lignes à recopier. Tranche avant de relancer la commande : elle rend l'essai vert dans les deux cas. Une nouvelle édition demande l'accord de l'auteur, un nouveau numéro dans `BenchmarkSuite.cs`, des références remesurées, puis ce même geste.
 
