@@ -220,6 +220,7 @@ public sealed class BenchmarkDetailTests
 
         Assert.Equal("", End(0));
         Assert.Contains("a cessé de répondre", End(3), StringComparison.Ordinal);
+        Assert.Contains("Une carte stable", End(3), StringComparison.Ordinal);
         Assert.Equal(WorkshopViewModel.FailureText(null, startedAt), End(4));
         Assert.Equal(WorkshopViewModel.SafetyStopText(null, startedAt), End(5));
         Assert.Equal(WorkshopViewModel.InterruptedText(null, startedAt), End(BenchmarkOutcome.Interrupted));
@@ -231,6 +232,12 @@ public sealed class BenchmarkDetailTests
         Assert.Contains("ne donne pas de score", WorkshopViewModel.EndText(new BenchmarkOutcome(0), () => null, startedAt, demonstration: true), StringComparison.Ordinal);
         Assert.Equal(BenchmarkTexts.DemonstrationInterrupted, WorkshopViewModel.EndText(new BenchmarkOutcome(BenchmarkOutcome.Interrupted), () => null, startedAt, demonstration: true));
         Assert.Contains("(code 42)", End(42), StringComparison.Ordinal);
+
+        // Les scènes à regarder sont lourdes : le premier conseil est de les alléger, pas de soupçonner la carte.
+        var lost = WorkshopViewModel.EndText(new BenchmarkOutcome(3), () => null, startedAt, demonstration: true);
+        Assert.StartsWith("La carte graphique a cessé de répondre pendant la démonstration", lost, StringComparison.Ordinal);
+        Assert.Contains("« 720p léger »", lost, StringComparison.Ordinal);
+        Assert.DoesNotContain("Une carte stable", lost, StringComparison.Ordinal);
     }
 
     [Fact]
