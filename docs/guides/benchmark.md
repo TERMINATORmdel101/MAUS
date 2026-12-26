@@ -25,7 +25,7 @@ Une scène neuve reste dans `BenchReference.Provisional` (`BenchmarkRunner.cs`) 
 
 ## Geler
 
-`BenchmarkFreezeTests` compare les durées, les références, les shaders et les tests du processeur à un tableau, `tests/Maus.Core.Tests/Workshop/benchmark-gele.txt`. Le jour du gel, ce tableau se refait d'un seul geste :
+`BenchmarkFreezeTests` compare les tests notés (ordre, durées, références), la formule des points, les shaders, leur compilation et les tests du processeur à un tableau, `tests/Maus.Core.Tests/Workshop/benchmark-gele.txt`. Le jour du gel, ce tableau se refait d'un seul geste :
 
 1. Finis d'abord le reste : plus aucune retouche des scènes, `Chosen` sur la suite livrée, ses références mesurées dans les quatre tables. `BenchmarkSuiteTests` doit être vert.
 2. Dans PowerShell, à la racine du dépôt :
@@ -38,7 +38,7 @@ Une scène neuve reste dans `BenchReference.Provisional` (`BenchmarkRunner.cs`) 
 
 Après ce jour, un échec de cet essai veut dire que les anciens points ne se comparent peut-être plus. Son message donne les deux cas et les lignes à recopier. Tranche avant de relancer la commande : elle rend l'essai vert dans les deux cas. Une nouvelle édition demande l'accord de l'auteur, un nouveau numéro dans `BenchmarkSuite.cs`, des références remesurées, puis ce même geste.
 
-L'essai ne voit ni le C# des scènes, ni une image remplacée dans le dépôt : relis-les à la main.
+L'essai ne voit ni le C# des scènes et de la mesure, ni une image remplacée dans le dépôt : relis-les à la main.
 
 ## Ajouter une scène, ou un test
 

@@ -7,14 +7,14 @@ using Maus.Core.Workshop.Benchmark;
 namespace Maus.Core.Tests.Workshop;
 
 /// <summary>
-/// Le benchmark gelé. Deux passes ne se comparent que si elles ont mesuré la même chose : benchmark-gele.txt, à côté de ce fichier, garde les
-/// durées et les références de la suite livrée, puis une empreinte de chaque shader et de chaque fichier des tests du processeur. Quand l'un
-/// d'eux change, l'essai le nomme et dit quoi faire.
+/// Le benchmark gelé. Deux passes ne se comparent que si elles ont mesuré la même chose : benchmark-gele.txt, à côté de ce fichier, garde
+/// l'ordre, les durées et les références de la suite livrée, la formule des points, puis une empreinte de chaque shader, de ce qui les
+/// compile et de chaque fichier des tests du processeur. Quand l'un d'eux change, l'essai le nomme et dit quoi faire.
 /// <para>
 /// Non couverts, à relire à la main. Le C# des scènes et de la mesure (caméra, nombre d'objets, anticrénelage) : un simple rangement y ferait
 /// échouer l'essai trop souvent. Les images, les modèles et les reliefs : ils ont déjà leur empreinte
 /// (<see cref="Maus.Bench.Render.SceneFiles"/>), mais elle est refaite à chaque fabrication. Elle arrête un fichier abîmé chez la personne,
-/// pas une image remplacée dans le dépôt. Les compilateurs de shaders : celui de Windows, et le paquet DXC.
+/// pas une image remplacée dans le dépôt. Le compilateur de shaders que .NET apporte (tools/ShaderPack) : il suit ses petites mises à jour.
 /// </para>
 /// </summary>
 public sealed class BenchmarkFreezeTests
@@ -109,15 +109,28 @@ public sealed class BenchmarkFreezeTests
         var suite = BenchmarkSuite.Current;
         var bench = Path.Combine(PublishedList.SourceFolder(), "Maus.Bench");
         var files = Directory.EnumerateFiles(bench, "*.hlsl*", SearchOption.AllDirectories)
-            .Concat(Directory.EnumerateFiles(Path.Combine(bench, "Cpu"), "*.cs"))
+            .Concat(Directory.EnumerateFiles(Path.Combine(bench, "Cpu"), "*.cs", SearchOption.AllDirectories))
+
+            // Les options de compilation des shaders, puis la version et les options de DXC : elles changent la vitesse, pas les shaders.
+            .Append(Path.Combine(bench, "Gpu", "ShaderCompiler.cs"))
+            .Append(Path.Combine(bench, "Maus.Bench.csproj"))
             .Select(file => Path.GetRelativePath(bench, file).Replace('\\', '/'))
 
             // ui.hlsl écrit les textes à l'écran : il ne dessine aucune scène.
             .Where(name => name != "Shaders/ui.hlsl" && name.Split('/')[0] is not ("bin" or "obj"))
             .Order(StringComparer.Ordinal);
+
+        // L'ordre compte : le PC chauffe pendant la passe, et les références ont été prises dans cet ordre.
+        var order = string.Join(", ", suite.Scored.Select(item => item.Id));
+
+        // Un total inventé, qui change avec la formule : une carte deux fois plus rapide que la référence à un test et deux fois plus lente à
+        // l'autre, un processeur deux fois plus lent.
+        var card = BenchmarkScoring.Combine([BenchmarkScoring.TestScore(2, 1), BenchmarkScoring.TestScore(1, 2)]);
+        var total = BenchmarkScoring.Overall(card, BenchmarkScoring.TestScore(1, 2));
         return
         [
-            FormattableString.Invariant($"suite livrée = édition {suite.Edition} ; mise en route : {BenchmarkSuite.WarmupSeconds} s ; points de la machine de référence : {BenchmarkScoring.ReferencePoints} ; poids : carte {BenchmarkScoring.GpuWeight}, processeur {BenchmarkScoring.CpuWeight}"),
+            FormattableString.Invariant($"suite livrée = édition {suite.Edition} ; ordre : {order} ; mise en route : {BenchmarkSuite.WarmupSeconds} s"),
+            FormattableString.Invariant($"formule des points = machine de référence : {BenchmarkScoring.ReferencePoints} ; poids : carte {BenchmarkScoring.GpuWeight}, processeur {BenchmarkScoring.CpuWeight} ; total inventé : {total:0}"),
             .. suite.Scored.Select(item => FormattableString.Invariant($"test {item.Id} = {item.MeasuredSeconds} s ; {References(item.Id)}")),
             .. files.Select(name => name + " = " + Fingerprint(File.ReadAllText(Path.Combine(bench, name)))),
         ];
@@ -170,7 +183,7 @@ public sealed class BenchmarkFreezeTests
 
             Deux cas, à trancher avant de toucher au tableau :
             - rangement : recopier l'empreinte. Un commentaire en bout de ligne, un nom, un fichier déplacé, un texte affiché, un shader ou une fonction dont aucune scène notée ne se sert : ni l'image ni la vitesse ne changent.
-            - image changée : nouvelle édition, avec l'accord de l'auteur. Tout le reste, même quand l'image a l'air pareille : un calcul, un nombre, une durée, une référence. Les références se remesurent alors. Sans cet accord, remettre le code comme il était.
+            - image changée : nouvelle édition, avec l'accord de l'auteur. Tout le reste, même quand l'image a l'air pareille : un calcul, un nombre, une durée, une référence, l'ordre des tests, la formule des points, une option ou un outil de compilation. Les références se remesurent alors. Sans cet accord, remettre le code comme il était.
             Au moindre doute, c'est le second cas : les points déjà obtenus deviendraient faux sans que personne ne le voie.
 
             Lignes à recopier dans {Table} (fichiers nommés depuis src/Maus.Bench) :

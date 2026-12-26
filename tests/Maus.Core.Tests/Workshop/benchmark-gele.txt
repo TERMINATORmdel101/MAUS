@@ -1,7 +1,9 @@
-# Le benchmark gelé : les durées et les références de la suite livrée, puis l'empreinte de chaque shader et de chaque fichier des tests
-# du processeur (nommés depuis src/Maus.Bench). Comparé par BenchmarkFreezeTests.cs : son message dit quoi faire quand une ligne change.
+# Le benchmark gelé : l'ordre, les durées et les références de la suite livrée, la formule des points, puis l'empreinte de chaque shader, de ce
+# qui les compile et de chaque fichier des tests du processeur (nommés depuis src/Maus.Bench). Comparé par BenchmarkFreezeTests.cs : son
+# message dit quoi faire quand une ligne change.
 # Refait d'un seul geste le jour du gel : docs/guides/benchmark.md, « Geler ».
-suite livrée = édition 4 ; mise en route : 3 s ; points de la machine de référence : 10000 ; poids : carte 0.75, processeur 0.25
+suite livrée = édition 4 ; ordre : ring, battle, galaxy, materials, fractal, raytracing, cpu-render, cpu-single, cpu-vector ; mise en route : 3 s
+formule des points = machine de référence : 10000 ; poids : carte 0.75, processeur 0.25 ; total inventé : 8000
 test ring = 96 s ; 1280x720 léger : 158.67 ; 1920x1080 : 35.42 ; 2560x1440 : 33.92 ; 3840x2160 : 30.73
 test battle = 96 s ; 1280x720 léger : 199.06 ; 1920x1080 : 36.85 ; 2560x1440 : 23.77 ; 3840x2160 : 11.91
 test galaxy = 96 s ; 1280x720 léger : 184.06 ; 1920x1080 : 39.63 ; 2560x1440 : 29.21 ; 3840x2160 : 15.67
@@ -14,6 +16,8 @@ test cpu-vector = 35 s ; 1280x720 léger : 8.74 ; 1920x1080 : 8.74 ; 2560x1440 :
 Cpu/CpuBenchTest.cs = bb2b3fd18040d821
 Cpu/MandelbrotTest.cs = 99c7186989defe0e
 Cpu/PathTracer.cs = 090841942ea94419
+Gpu/ShaderCompiler.cs = a0e096cf9daefe83
+Maus.Bench.csproj = 892341408c3e36f3
 Scenes/Desert/Shaders/desert_air.hlsl = 7b89dd8b7371832f
 Scenes/Desert/Shaders/desert_common.hlsli = 622ad09a874e50f3
 Scenes/Desert/Shaders/desert_grains.hlsl = 5fcb47d569c9abad
