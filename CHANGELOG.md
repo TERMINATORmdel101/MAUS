@@ -151,6 +151,7 @@ Windows rend parfois une liste vide, sans erreur, à une question qui a toujours
 - **Les courbes du carnet de santé montrent ce qui s'est passé** : un trait marque vos notes, vos corrections, une pièce changée ou une nouvelle version de Windows. Passez la souris sur la courbe pour lire les dates, ou ouvrez la liste sous les courbes ; quand le jour exact n'est pas connu, MAUS dit « Entre le … et le … », et ne trace pas de trait si des mesures ont été prises entre ces deux dates. Il ne dit pas que l'un explique l'autre. S'il n'a pas pu lire vos corrections, la carte le dit.
 - **Un onduleur n'est plus pris pour une batterie** dans le carnet de santé, ni dans « Le dossier du PC ».
 - Un bouton qui mène à un constat conforme le montre vraiment : MAUS coche « Afficher aussi ce qui est conforme ».
+- **L'audit de la semaine ne se programme plus depuis une clé USB ou une carte mémoire** (un lecteur que Windows dit amovible) : une fois la clé retirée, il ne se ferait plus. MAUS dit pourquoi, et qu'il faut d'abord installer MAUS sur le PC ; « Remettre en place » suit la même règle, et « Désactivé » reste toujours accepté. Depuis un autre dossier que Program Files ou celui du Microsoft Store, disque externe compris, la question prévient que l'audit ne se fera plus si ce dossier est déplacé ou supprimé.
 
 ### Rapport
 

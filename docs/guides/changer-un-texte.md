@@ -47,6 +47,19 @@ Exemple : une valeur absente s'écrivait « absente ». Elle s'écrit « réglag
 4. Ajoute le nouveau texte à la liste publiée. L'essai `Every_text_read_today_is_in_the_published_list` échoue et donne la commande (la même que l'étape 7 de [ajouter-une-regle.md](ajouter-une-regle.md)). N'enlève aucune ligne de `constates-publies.tsv`.
 5. Limite : cette liste ne connaît que les textes qu'un PC simulé affiche. Pour un cas rare, l'étape 3 est ta seule garde.
 
+## Ajouter une phrase à une question, ou refuser une action
+
+Exemple : « Audit automatique chaque semaine ». MAUS refuse de le programmer depuis une clé USB ; depuis un autre dossier que Program Files ou le Store, sa question a une phrase de plus. Ce sont `ScheduleRefusal` et `ScheduleRisk`, dans `src/Maus.App/ViewModels/MainViewModel.Schedule.cs`.
+
+1. Cherche tout ce qui lance la même action, par l'opération du moteur : `git grep -n "SetScheduleAsync" -- src/Maus.App`. Ici, la liste des jours et le bouton « Remettre en place » : le refus et la phrase vont aux deux.
+2. **Le refus** vient avant la question, et avant la demande de droits de Windows. Il dit pourquoi, et quoi faire à la place. Ce qui arrête, retire ou annule n'est jamais refusé : ici, « Désactivé ».
+3. **La phrase en plus** passe par `risk`, dans `ConfirmationText.Build` : elle a son propre paragraphe, « À savoir : … ». Au bout d'un long texte, personne ne la lirait. La question garde tout ce qu'elle disait déjà.
+4. `{0}` est ce que la phrase nomme : « un lecteur » se dit `E:\`, « ce dossier » se dit `D:\Outils\MAUS`.
+5. Ce qui se lit sur le PC (dossier de MAUS, type de lecteur) passe par une propriété que les essais remplacent : `CurrentExecutable`, `DriveTypeOf`. `tests/Maus.App.Tests/TestBench.cs` place MAUS dans Program Files : sinon, les essais dépendraient de l'endroit où est le dépôt. Pense à ce qui ne se lit pas : un partage réseau, `\\serveur\partage`, n'a pas de lettre, et .NET répond par une erreur.
+6. Un essai par cas : refusé, accepté avec la phrase, **et accepté sans la phrase**. Puis retire du code chaque condition, une à la fois : un essai doit tomber à chaque fois. Modèles : les essais `Weekly_audit_…`, dans `MainViewModelTests.cs`.
+7. Regarde la question en image ([images-des-pages.md](images-des-pages.md), « Ajouter une page ou une fenêtre »).
+8. Note le changement dans `CHANGELOG.md`, sous « À venir ». Puis relis, en français **et en anglais**, chaque phrase des documents qui parle de cette action : `git grep -n -i -E "audit automatique|audit de la semaine|weekly audit" -- README.md PRIVACY docs installer`. Est-elle encore vraie ? `docs/store-security-design.md` est lu par Microsoft : il doit rester exact, avec « since » et le numéro de la prochaine version. Ici, trois endroits : ce que la fenêtre lit (§2.6), le dossier de MAUS (§7) et les questions (§8).
+
 ## Ajouter une phrase à une ligne de l'écran
 
 Ce qui se voit doit aussi s'entendre avec un lecteur d'écran. Exemple : le gain, sur une ligne de la feuille « Réparer / Optimiser ». Les deux boutons ouvrent la même feuille : la phrase s'affiche dans les deux.

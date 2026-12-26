@@ -68,4 +68,5 @@ Tout est dans `tests/Maus.App.Pages.Tests`. Les contrôles : `PageChecks.cs`. L'
 - Une page ou une sous-partie ajoutée après la dernière : change aussi la fin des deux boucles de `VisitAsync` (`PagesTests.cs`), sinon cet essai ne la construit pas.
 - Une famille de tests : son nom dans `TestFamilies`, à la place de son numéro, et la fin de la boucle dans `DrawMainWindowAsync` si elle vient après la dernière.
 - Une fenêtre : une ligne dans `DrawOtherWindowsAsync` ; ses onglets sont trouvés seuls. Donne-lui des données inventées, et ne l'affiche jamais.
+- Une question : `QuestionWindow` y est dessinée avec un seul paragraphe, « Message d'essai. ». Pour relire la tienne, mets ses paragraphes à la place, le temps d'une image, puis remets celui-là.
 - Une donnée que MAUS lit lui-même sur le PC, sans passer par le moteur (lecteurs, Corbeille, cartes graphiques, batterie, version de Windows) : donne sa réponse inventée dans `UseInventedPc`. La recherche faite avant d'écrire une image ne connaît que des noms : elle ne verrait pas une taille.

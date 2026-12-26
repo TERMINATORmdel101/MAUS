@@ -1121,6 +1121,136 @@ public sealed class MainViewModelTests
         Assert.DoesNotContain("SetScheduleAsync", bench.Fake.Calls);
     });
 
+    private const string OnUsbStick = @"E:\Outils\MAUS\MAUS.exe";
+
+    /// <summary>Seul E: est une clé USB. Le vrai type des lecteurs de ce PC n'est jamais lu.</summary>
+    private static DriveType UsbStickOnE(string root) => root == @"E:\" ? DriveType.Removable : DriveType.Fixed;
+
+    /// <summary>Lancé depuis une clé USB : refusé avec la raison, sans aucune question, et la liste reprend le vrai jour ; « Désactivé » reste accepté.</summary>
+    [Fact]
+    public void Weekly_audit_is_refused_from_a_removable_drive_and_off_is_still_accepted() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.ViewModel.CurrentExecutable = OnUsbStick;
+        bench.ViewModel.DriveTypeOf = UsbStickOnE;
+        var days = new List<DayOfWeek?>();
+        bench.Fake.Answers["GetScheduleAsync"] = _ => new ScheduleState(DayOfWeek.Monday, "maus.exe");
+        bench.Fake.Answers["SetScheduleAsync"] = args =>
+        {
+            days.Add((DayOfWeek?)args[0]);
+            return null;
+        };
+        await bench.ViewModel.LoadWeeklySettingsAsync();
+        var listTold = false;
+        bench.ViewModel.PropertyChanged += (_, e) => listTold |= e.PropertyName == nameof(MainViewModel.ScheduleChoice);
+
+        bench.ViewModel.ScheduleChoice = bench.ViewModel.ScheduleOptions.Single(o => o.Value == DayOfWeek.Friday);
+        await Until(() => bench.ViewModel.HasScheduleResult && listTold);
+
+        Assert.Equal(@"Ce MAUS est lancé depuis E:\, un lecteur que l'on retire : l'audit de la semaine ne pourrait plus se faire. Installez MAUS, puis programmez l'audit.", bench.ViewModel.ScheduleResult);
+        Assert.Empty(bench.Questions);
+        Assert.Empty(days);
+        Assert.True(listTold);
+        Assert.Equal(DayOfWeek.Monday, bench.ViewModel.ScheduleChoice.Value);
+
+        bench.ViewModel.ScheduleChoice = bench.ViewModel.ScheduleOptions[0];
+        await Until(() => bench.ViewModel.ScheduleResult.StartsWith("Audit automatique", StringComparison.Ordinal));
+
+        Assert.Null(Assert.Single(days));
+        Assert.StartsWith("Audit automatique arrêté", bench.ViewModel.ScheduleResult, StringComparison.Ordinal);
+    });
+
+    /// <summary>Hors de Program Files et du Store, la question dit, dans son propre paragraphe, que l'audit ne se fera plus si ce dossier bouge. Il reste accepté.</summary>
+    [Fact]
+    public void Weekly_audit_from_another_folder_says_in_the_question_what_happens_if_it_moves() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.ViewModel.CurrentExecutable = @"D:\Outils\MAUS\MAUS.exe";
+        bench.ViewModel.DriveTypeOf = UsbStickOnE;
+        await bench.ViewModel.LoadWeeklySettingsAsync();
+
+        bench.ViewModel.ScheduleChoice = bench.ViewModel.ScheduleOptions.Single(o => o.Value == DayOfWeek.Friday);
+        await Until(() => bench.ViewModel.HasScheduleResult);
+
+        var paragraphs = Assert.Single(bench.Questions).Message.Split(Environment.NewLine + Environment.NewLine);
+        Assert.Equal(4, paragraphs.Length);
+        Assert.StartsWith("MAUS va créer une tâche", paragraphs[0], StringComparison.Ordinal);
+        Assert.Equal(@"À savoir : Ce MAUS est lancé depuis D:\Outils\MAUS : si ce dossier est déplacé ou supprimé, l'audit ne se fera plus.", paragraphs[1]);
+        Assert.Contains("« Désactivé »", paragraphs[2], StringComparison.Ordinal);
+        Assert.StartsWith("Audit automatique programmé", bench.ViewModel.ScheduleResult, StringComparison.Ordinal);
+    });
+
+    /// <summary>Un partage réseau n'a pas de lettre, et .NET refuse sa racine par une erreur : la question vient quand même, avec sa phrase de plus, et le jour est accepté.</summary>
+    [Fact]
+    public void Weekly_audit_from_a_network_share_is_asked_as_from_any_other_folder() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.ViewModel.CurrentExecutable = @"\\serveur\partage\MAUS\MAUS.exe";
+        Assert.Throws<ArgumentException>(() => bench.ViewModel.DriveTypeOf(@"\\serveur\partage"));
+        await bench.ViewModel.LoadWeeklySettingsAsync();
+
+        bench.ViewModel.ScheduleChoice = bench.ViewModel.ScheduleOptions.Single(o => o.Value == DayOfWeek.Friday);
+        await Until(() => bench.ViewModel.HasScheduleResult);
+
+        Assert.StartsWith("Audit automatique programmé", bench.ViewModel.ScheduleResult, StringComparison.Ordinal);
+        Assert.Contains(@"À savoir : Ce MAUS est lancé depuis \\serveur\partage\MAUS : si ce dossier est déplacé ou supprimé", Assert.Single(bench.Questions).Message, StringComparison.Ordinal);
+    });
+
+    /// <summary>MAUS installé, dans Program Files ou par le Store sur un autre disque : ni refus ni phrase de plus, même si Windows dit ce lecteur amovible.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData(@"E:\WindowsApps\Editeur.MAUS_0.8.6.0_x64__6c0b8wp3bzq1y\MAUS.exe")]
+    public void Weekly_audit_of_an_installed_maus_is_neither_refused_nor_warned_about(string? storeApp) => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.ViewModel.CurrentExecutable = storeApp ?? bench.ViewModel.CurrentExecutable;
+        bench.ViewModel.DriveTypeOf = _ => DriveType.Removable;
+        await bench.ViewModel.LoadWeeklySettingsAsync();
+
+        bench.ViewModel.ScheduleChoice = bench.ViewModel.ScheduleOptions.Single(o => o.Value == DayOfWeek.Friday);
+        await Until(() => bench.ViewModel.HasScheduleResult);
+
+        Assert.StartsWith("Audit automatique programmé", bench.ViewModel.ScheduleResult, StringComparison.Ordinal);
+        Assert.DoesNotContain("À savoir", Assert.Single(bench.Questions).Message, StringComparison.Ordinal);
+    });
+
+    /// <summary>« Remettre en place » pose la même tâche : même refus depuis une clé USB, même phrase de plus depuis un autre dossier.</summary>
+    [Fact]
+    public void Weekly_audit_is_not_put_back_from_a_removable_drive_either() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.ViewModel.CurrentExecutable = OnUsbStick;
+        bench.ViewModel.DriveTypeOf = UsbStickOnE;
+        bench.Fake.Answers["GetScheduleAsync"] = _ => new ScheduleState(DayOfWeek.Monday, "maus.exe", KeepsOldRights: true);
+        await bench.ViewModel.LoadWeeklySettingsAsync();
+        Assert.True(bench.ViewModel.IsScheduleOutdated);
+
+        bench.ViewModel.MoveScheduleCommand.Execute(null);
+        await Until(() => bench.ViewModel.StatusText.Contains("un lecteur que l'on retire", StringComparison.Ordinal));
+
+        Assert.StartsWith(@"Ce MAUS est lancé depuis E:\, un lecteur que l'on retire", bench.ViewModel.StatusText, StringComparison.Ordinal);
+        Assert.Empty(bench.Questions);
+        Assert.True(bench.ViewModel.IsScheduleOutdated);
+
+        bench.ViewModel.CurrentExecutable = @"D:\Outils\MAUS\MAUS.exe";
+        bench.Answer = (_, _) => false;
+        bench.ViewModel.MoveScheduleCommand.Execute(null);
+        await Until(() => bench.Questions.Count > 0);
+
+        Assert.Contains(@"À savoir : Ce MAUS est lancé depuis D:\Outils\MAUS : si ce dossier est déplacé ou supprimé", Assert.Single(bench.Questions).Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("SetScheduleAsync", bench.Fake.Calls);
+    });
+
+    /// <summary>Hors des essais, c'est Windows qui donne le type du lecteur : son propre disque est fixe.</summary>
+    [Fact]
+    public void Weekly_audit_asks_windows_for_the_type_of_the_drive() => UiThread.Run(() =>
+    {
+        using var bench = new TestBench();
+
+        Assert.Equal(DriveType.Fixed, bench.ViewModel.DriveTypeOf(Path.GetPathRoot(Environment.SystemDirectory)!));
+        return Task.CompletedTask;
+    });
+
     private static async Task Until(Func<bool> done)
     {
         for (var i = 0; i < 200 && !done(); i++)
