@@ -1552,6 +1552,12 @@ public sealed class SimpleRepairTests
         {
             bench.Fake.Answers["RunAuditAsync"] = _ =>
             {
+                // Essais lancés en administrateur, comme sur GitHub : un test ne s'arrête pas en route, il échoue.
+                if (end == "arrêté" && !testing!.CanStopAudit)
+                {
+                    words = "L'audit a échoué";
+                }
+
                 testing!.StopAudit();
                 return end switch
                 {
