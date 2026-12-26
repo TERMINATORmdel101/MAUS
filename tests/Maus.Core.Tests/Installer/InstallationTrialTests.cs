@@ -19,14 +19,14 @@ public sealed partial class InstallationTrialTests : IDisposable
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
-    private static string Root([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+    internal static string Root([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
 
     private static string Script => Path.Combine(Root(), "tools", "essai-installation.ps1");
 
-    private static string Quoted(string text) => "'" + text.Replace("'", "''", StringComparison.Ordinal) + "'";
+    internal static string Quoted(string text) => "'" + text.Replace("'", "''", StringComparison.Ordinal) + "'";
 
     /// <summary>Ce que PowerShell écrit, ligne par ligne, et son code de sortie. « modules » : le PSModulePath hérité, pour l'essayer.</summary>
-    private static async Task<(int Code, string[] Lines)> RunAsync(string command, string? modules = null)
+    internal static async Task<(int Code, string[] Lines)> RunAsync(string command, string? modules = null)
     {
         var start = new ProcessStartInfo(PowerShell)
         {

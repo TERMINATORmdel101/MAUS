@@ -13,7 +13,7 @@ Trois règles :
 
 | Quand | Quoi |
 |---|---|
-| Chaque version | Relire les pilotes le jour même (`tools/verifier-publication.ps1 -Dossier …` le contrôle avant la page). Passé 45 jours après `checkedOn`, MAUS ne dit plus « à jour » |
+| Chaque version | Relire les pilotes le jour même (`tools/verifier-publication.ps1 -Dossier …` le contrôle avant la page). Passé 45 jours après `checkedOn`, MAUS ne dit plus « à jour ». Une fois la version publiée, l'ajouter au travail « reparation » de `build-installer.yml`, avec son empreinte, à la place de la plus récente : la suivante devra savoir annuler ses corrections |
 | Chaque mois, de préférence entre le 9 et le 15 | Suivre le ticket que GitHub ouvre le 1er (voir « Le mois ») |
 | Janvier, avril, juillet, octobre | Les liens ; les bibliothèques de lecture de la mémoire ; les processeurs AMD du catalogue ; le microcode Intel ; les chiffres du matériel ; une copie du dépôt hors du PC |
 | Février | Les nouvelles cartes graphiques |

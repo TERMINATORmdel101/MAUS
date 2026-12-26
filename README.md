@@ -272,11 +272,11 @@ L'application graphique (`src/Maus.App`) s'ouvre sans droits administrateur et l
 | `src/Maus.App/Host` | Lanceur natif du `MAUS.exe` publié (C++) |
 | `tests` | Tests automatiques avec registre, WMI et matériel simulés |
 | `installer` | Installateur (Inno Setup), paquet du Microsoft Store (MSIX) ; les fiches winget sont dans [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs/tree/master/manifests/t/TERMINATORmdel101/MAUS) |
-| `tools` | Vérification complète avant d'enregistrer (`verifier.ps1`), contrôles d'une publication (`verifier-publication.ps1`, `fiches-winget.ps1`, `essai-installation.ps1`), outil des traductions, images de l'application, préparation des shaders du benchmark (`ShaderPack`, lancé par la compilation : plusieurs minutes la première fois) |
+| `tools` | Vérification complète avant d'enregistrer (`verifier.ps1`), contrôles d'une publication (`verifier-publication.ps1`, `fiches-winget.ps1`, `essai-installation.ps1`, `essai-reparation.ps1`), outil des traductions, images de l'application, préparation des shaders du benchmark (`ShaderPack`, lancé par la compilation : plusieurs minutes la première fois) |
 | `docs` | Document de conception de la sécurité du moteur, page pour un technicien (`docs/technicien.md`), essais à faire avant la 1.0.0 bêta et défauts connus (`docs/criteres-beta.md`), guides pour modifier MAUS (`docs/guides`), entretien (`docs/entretien.md`), captures d'écran |
 | `assets` | Logo |
 | `licenses` | Textes de la LGPL-2.1 (modules PawnIO) et de l'Apache-2.0 (HidSharp) |
-| `.github` | Fabrication de l'installateur (puis essai sur une machine neuve : installer, ouvrir, désinstaller) et du paquet du Store, tests, analyse CodeQL, rappel mensuel de l'entretien (catalogues, .NET, outils), Dependabot, modèles de tickets |
+| `.github` | Fabrication de l'installateur (puis essais sur des machines neuves : installer, ouvrir, réparer, annuler, désinstaller) et du paquet du Store, tests, analyse CodeQL, rappel mensuel de l'entretien (catalogues, .NET, outils), Dependabot, modèles de tickets |
 | `third-party` | PresentMon (outil d'Intel, licence MIT, qui mesure les images par seconde) et sa licence, livrés avec MAUS |
 
 ## Contribuer
