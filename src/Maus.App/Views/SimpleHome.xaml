@@ -674,6 +674,8 @@
                                                 <StackPanel>
                                                     <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
                                                     <TextBlock Text="{Binding Why}" Style="{StaticResource Muted}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" Visibility="{Binding HasWhy, Converter={StaticResource BoolToVisibility}}" />
+                                                    <!-- Ce que la ligne apporte, et souvent « sans gain de vitesse » : écrit ici, car la page Corrections ne le dit que sous « Plus de détails ». -->
+                                                    <TextBlock Text="{Binding Gain}" Style="{StaticResource Muted}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" Margin="0,2,0,0" Visibility="{Binding HasGain, Converter={StaticResource BoolToVisibility}}" />
                                                     <TextBlock Text="{Binding Risk}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" Margin="0,2,0,0" Visibility="{Binding HasRisk, Converter={StaticResource BoolToVisibility}}" />
                                                     <!-- La feuille est la seule confirmation : l'avertissement de la correction se lit ici, avec un pictogramme et en toutes lettres. -->
                                                     <DockPanel Margin="0,4,0,0" Visibility="{Binding HasWarning, Converter={StaticResource BoolToVisibility}}">

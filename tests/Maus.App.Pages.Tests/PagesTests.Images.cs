@@ -235,6 +235,10 @@ public sealed partial class PagesTests
         await UntilAsync(() => home.Step == SimpleStep.Confirm, "accueil, feuille des réparations");
         await Draw("accueil-reparer");
         home.BackCommand.Execute(null);
+        home.OptimizeCommand.Execute(null);
+        await UntilAsync(() => home.Step == SimpleStep.Confirm, "accueil, feuille des optimisations");
+        await Draw("accueil-optimiser");
+        home.BackCommand.Execute(null);
         home.DoItYourselfCommand.Execute(null);
         await Draw("accueil-a-faire");
         home.ShowDone(Maus.Core.Simple.SimpleFamily.Repair, 2, 0, canUndo: true);

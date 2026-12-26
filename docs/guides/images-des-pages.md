@@ -1,7 +1,7 @@
 # Relire les pages en images
 
 Pour l'IA (ou la personne) qui reprend MAUS. À faire après un changement d'écran, de texte long ou de traduction : une image montre ce qu'un essai ne voit pas.
-Aucune fenêtre ne s'ouvre, MAUS n'est pas lancé et rien n'est lu dans ses dossiers. Le PC montré est inventé.
+Aucune fenêtre ne s'ouvre, MAUS n'est pas lancé et rien n'est lu dans ses dossiers. Le PC montré est inventé. C'est le processeur qui dessine, sans la carte graphique et sans aucun son : tu peux le faire pendant que quelqu'un se sert du PC, même pour jouer.
 
 ## La commande
 
@@ -12,15 +12,18 @@ $env:MAUS_PAGES_IMAGES='X:\Images'; dotnet test tests/Maus.App.Pages.Tests --fil
 ```
 
 Compte une à deux minutes après la compilation. Sans la variable, l'essai ne dessine rien et n'écrit rien.
+Si quelqu'un se sert du PC, tape d'abord `(Get-Process -Id $PID).PriorityClass='Idle'` : tout ce que cette fenêtre PowerShell lance ensuite laisse passer ses programmes.
 
 | Variable | Valeurs | Sans elle |
 |---|---|---|
 | `MAUS_PAGES_IMAGES` | dossier, en chemin complet | rien n'est dessiné |
 | `MAUS_PAGES_LANGUE` | `fr`, `en`, `es`, `de`, `pt-BR` | `fr` |
 | `MAUS_PAGES_THEME` | `sombre`, `clair` | `sombre` |
-| `MAUS_PAGES_TAILLE` | taille de la fenêtre principale : largeur, `x`, hauteur, comme `960x700` ; 9999 au plus | `1240x820` |
+| `MAUS_PAGES_TAILLE` | taille de la fenêtre principale, sans sa barre de titre ni ses bords : largeur, `x`, hauteur ; 9999 au plus | `1240x820` |
 
 Une valeur fausse arrête l'essai et nomme la variable. Remets les variables à `$null` après usage : elles restent dans la fenêtre PowerShell.
+
+**Voir la plus petite fenêtre** : `$env:MAUS_PAGES_TAILLE='944x561'`. MAUS ne descend pas sous 960 x 600, barre de titre et bords compris.
 
 **Voir une page longue en entier** : `$env:MAUS_PAGES_TAILLE='1240x4000'`, et `1240x7000` pour Constats. Une barre de défilement à droite veut dire que la page continue : augmente la hauteur. Corrections, et Constats avec ses parties ouvertes, dépassent même 9999 : leur fin n'est pas dans l'image. Les autres fenêtres ne suivent pas cette taille : celles qui défilent ont d'office une image `…-entiere.png`.
 
@@ -32,7 +35,7 @@ Un sous-dossier par choix, par exemple `fr-sombre-1240x820`. Refaire la même co
 
 | Fichiers | Contenu |
 |---|---|
-| `accueil….png` | l'accueil à chaque étape : première fois, test, constat, réparations, points à faire soi-même, fin ; et l'accueil complet |
+| `accueil….png` | l'accueil à chaque étape : première fois, test, constat, feuille de « Réparer » (`accueil-reparer`), feuille de « Optimiser » (`accueil-optimiser`), points à faire soi-même, fin ; et l'accueil complet |
 | `constats`, `corrections`, `historique`, `benchmark`, `suivi` | les autres pages |
 | `atelier-….png` | une image par sous-partie de l'Atelier, et une par famille de tests : `atelier-tests-disque.png` |
 | `technicien-….png` | les mêmes, en mode technicien |
@@ -60,6 +63,7 @@ Avant d'écrire une image, l'essai cherche dans ses textes le nom du compte, le 
 Tout est dans `tests/Maus.App.Pages.Tests`. Les contrôles : `PageChecks.cs`. L'écriture des images : `PageImages.cs`. La liste des pages : `PagesTests.Images.cs`.
 
 - Une page de la fenêtre principale : une ligne dans `Parts`.
+- Une étape de l'accueil simple : dans `DrawMainWindowAsync`, amène l'accueil à cette étape, puis `await Draw("accueil-…")`. Modèle : `accueil-optimiser`.
 - Une sous-partie de l'Atelier : son nom dans `Sections`, à la place de son numéro, et la fin de la boucle dans `DrawMainWindowAsync` si elle vient après la dernière.
 - Une page ou une sous-partie ajoutée après la dernière : change aussi la fin des deux boucles de `VisitAsync` (`PagesTests.cs`), sinon cet essai ne la construit pas.
 - Une famille de tests : son nom dans `TestFamilies`, à la place de son numéro, et la fin de la boucle dans `DrawMainWindowAsync` si elle vient après la dernière.

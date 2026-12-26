@@ -616,12 +616,15 @@ public sealed partial class MainViewModel
             }
 
             // La feuille est la seule confirmation : elle reprend ce que disait la fenêtre habituelle (avertissements, moment de
-            // l'effet, stratégies de Windows ; le rappel légal est écrit sur la feuille), et le « À savoir » de l'onglet Corrections.
+            // l'effet, stratégies de Windows ; le rappel légal est écrit sur la feuille), et, de l'onglet Corrections, le « À savoir » et
+            // le « Gain » : sans lui, rien ne dirait qu'une optimisation ne rend pas toujours le PC plus rapide. Le mot reste devant :
+            // « Ce réglage ne coupe plus le pare-feu de Windows. », sans « Gain : », se lirait comme l'état du PC avant la réparation.
             home.OpenConfirm(
                 family,
                 SimpleRepairChoices.Select(c => new SimpleRow(c.Title, ShownText.For(c.Why)!, undoable: true, tag: c, warning: ShownText.For(WarningOf(c.Change)),
                     effect: EffectSentence(c.Change.Effect),
-                    risk: c.Change.RiskWithoutPolicy() is { } risk ? T("À savoir : {0}", ShownText.For(risk)) : null)),
+                    risk: c.Change.RiskWithoutPolicy() is { } risk ? T("À savoir : {0}", ShownText.For(risk)) : null,
+                    gain: c.Change.Gain is { } gain ? T("Gain : {0}", ShownText.For(gain)) : null)),
                 policyNotice: PlannedChange.PolicyNoticeFor([.. SimpleRepairChoices.Select(c => c.Change)]),
                 accountNotice: OtherAccountNotice);
             ShowJournalAlert(home);
