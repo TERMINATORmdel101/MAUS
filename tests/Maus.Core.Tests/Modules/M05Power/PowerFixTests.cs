@@ -122,6 +122,22 @@ public class PowerFixTests
         Assert.Equal(PowerSchemes.HighPerformance.ToString("D"), scheme.Writes.Single().Value!.Data);
     }
 
+    /// <summary>L'économiseur d'énergie actif est dit par le constat ; la correction, qui n'y touche pas, reste décrite comme sans lui.</summary>
+    [Fact]
+    public async Task A_fix_is_not_described_by_the_energy_saver_it_leaves_as_it_is()
+    {
+        var platform = new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced };
+        var audit = TestContext.Create(RegistryWithHighPerformance(), hardware: Desktop);
+        var module = new PowerModule(platform);
+        var usual = module.Plan(audit, await module.DetectAsync(audit, CancellationToken.None)).Single(c => c.Id == "M05.power-plan");
+
+        platform.EnergySaverOn = true;
+        var findings = await module.DetectAsync(audit, CancellationToken.None);
+
+        Assert.StartsWith("L'économiseur d'énergie de Windows est actif", findings.Single(f => f.Id == "M05.power-plan").Explanation, StringComparison.Ordinal);
+        Assert.Equal(usual.Description, module.Plan(audit, findings).Single(c => c.Id == "M05.power-plan").Description);
+    }
+
     /// <summary>Fixe tel que Windows le règle : aucun point perdu, rien de coché, et les deux corrections choisies se font puis s'annulent.</summary>
     [Fact]
     public async Task A_new_desktop_loses_no_point_for_its_power_settings_and_both_fixes_can_be_undone()

@@ -118,7 +118,7 @@ public sealed class PowerModule : Fixes.IFixableModule
         }
 
         // L'économiseur d'énergie est dit par le constat du mode sur secteur, ou par celui du mode de gestion quand le premier n'existe pas (fixe
-        // ordinaire). Un autre mode qu'« Utilisation normale », s'il est à changer, garde sa raison : l'étape Plan la reprend pour sa correction.
+        // ordinaire). Un autre mode qu'« Utilisation normale », s'il est à changer, garde sa raison : l'accueil simple la montre avec sa correction.
         var energySaverOnAc = IsEnergySaverOnAc(context.Windows, effectiveMode);
         var hasAcMode = plan?.Kind == SchemeKind.Balanced && profile is PowerProfile.Laptop or PowerProfile.DesktopX3D or PowerProfile.DesktopHybrid or PowerProfile.DesktopModernStandby;
         if (energySaverOnAc && !hasAcMode && (plan?.Kind == SchemeKind.Balanced || !planFinding.IsDeviation))
@@ -209,7 +209,8 @@ public sealed class PowerModule : Fixes.IFixableModule
                     Id = plan.Id,
                     ModuleId = Id,
                     Title = T("Passer au mode de gestion « {0} »", PowerSchemes.Label(toHighPerformance ? SchemeKind.HighPerformance : SchemeKind.Balanced)),
-                    Description = plan.Explanation,
+                    // Cette correction ne touche pas à l'économiseur d'énergie : sa phrase reste au constat.
+                    Description = plan.Explanation.Replace(EnergySaverNote + " ", string.Empty, StringComparison.Ordinal),
                     Category = PlanCategory,
                     Gain = toHighPerformance
                         ? T("Le processeur reste plus souvent à haute fréquence.")
@@ -587,6 +588,8 @@ public sealed class PowerModule : Fixes.IFixableModule
         ? finding with { Advice = advice + " " + FasterModeNote }
         : finding with { Explanation = finding.Explanation + " " + FasterModeNote };
 
+    private static string EnergySaverNote => T("L'économiseur d'énergie de Windows est actif alors que le PC est branché : il réduit la consommation, au prix d'un peu de vitesse.");
+
     /// <summary>
     /// Dit que l'économiseur d'énergie est actif sur un PC branché. « Conforme » devient une information, jamais un écart : c'est peut-être
     /// voulu. Le conseil déjà donné vient après : tant que l'économiseur est actif, le mode d'alimentation ne se change pas dans Paramètres
@@ -602,7 +605,7 @@ public sealed class PowerModule : Fixes.IFixableModule
         var advice = T("Rien à faire si c'est votre choix. Sinon, désactivez l'économiseur d'énergie dans {0}.", powerPage);
         finding = finding with
         {
-            Explanation = T("L'économiseur d'énergie de Windows est actif alors que le PC est branché : il réduit la consommation, au prix d'un peu de vitesse.") + " " + finding.Explanation,
+            Explanation = EnergySaverNote + " " + finding.Explanation,
             Advice = finding.Advice is null ? advice : advice + " " + finding.Advice,
             SettingsPage = PowerSettingsPage,
         };
