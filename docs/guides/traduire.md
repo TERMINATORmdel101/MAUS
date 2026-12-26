@@ -7,7 +7,7 @@ Les commandes et les pièges du code sont dans [changer-un-texte.md](changer-un-
 
 1. `dotnet run tools/i18n.cs -- missing en` donne en JSON les textes à traduire. Refais-le pour `es`, `de` et `pt-BR`.
 2. Lis dans le code l'endroit où chaque texte s'affiche. Un mot seul (« Fréquence », « Annuler ») ne se traduit pas sans son contexte.
-3. Cherche comment MAUS a déjà traduit les mêmes mots : `git grep -n "point de restauration" -- src/Maus.Core/Localization/i18n/de.json`
+3. Cherche comment MAUS a déjà traduit les mêmes mots, dans chaque langue : `git grep -n "point de restauration" -- src/Maus.Core/Localization/i18n/de.json`. Cherche aussi le début de ta phrase : si une autre commence pareil en français, reprends ses mots.
 4. Écris un fichier JSON par langue, hors du dépôt, en UTF-8 : clé = le français exact, valeur = la traduction.
 5. `dotnet run tools/i18n.cs -- merge en fichier.json`, puis les autres langues.
 6. `dotnet test tests/Maus.Core.Tests --filter "FullyQualifiedName~Localization"`
