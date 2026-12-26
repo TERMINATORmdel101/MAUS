@@ -269,7 +269,7 @@ Nouveautés des versions précédentes : `CHANGELOG.md`.
 >
 > Avant de désinstaller MAUS, annulez vos corrections (« Plus d'outils » > Historique) si vous voulez retrouver vos réglages d'origine, et désactivez l'audit de la semaine si vous l'avez activé (Paramètres de MAUS, onglet « Comportement »). La désinstallation ne le fait pas à votre place ; elle laisse aussi les dossiers MAUS de %ProgramData% et de %LOCALAPPDATA%, et le pilote PawnIO si vous l'avez installé.
 >
-> MAUS est conçu et codé avec Claude, une IA d'Anthropic, sous la direction de son auteur, technicien de maintenance en informatique. Version alpha : sauvegardez vos données avant d'appliquer des corrections.
+> MAUS est conçu et codé avec Claude, une IA d'Anthropic, sous la direction de son auteur, technicien de maintenance en informatique. Version bêta : sauvegardez vos données avant d'appliquer des corrections.
 
 ### Description (English)
 
@@ -287,7 +287,7 @@ Nouveautés des versions précédentes : `CHANGELOG.md`.
 >
 > Before uninstalling MAUS, undo your fixes ("More tools" > History) if you want your original settings back, and turn off the weekly audit if you turned it on (MAUS Settings, "Behavior" tab). Uninstalling does not do it for you; it also leaves the MAUS folders in %ProgramData% and %LOCALAPPDATA%, and the PawnIO driver if you installed it.
 >
-> MAUS is designed and coded with Claude, an AI by Anthropic, under the direction of its author, an IT maintenance technician. Alpha version: back up your data before applying fixes.
+> MAUS is designed and coded with Claude, an AI by Anthropic, under the direction of its author, an IT maintenance technician. Beta version: back up your data before applying fixes.
 
 ### Description (español)
 
@@ -305,7 +305,7 @@ Nouveautés des versions précédentes : `CHANGELOG.md`.
 >
 > Antes de desinstalar MAUS, deshaga sus correcciones («Más herramientas» > Historial) si quiere recuperar sus ajustes originales, y desactive la auditoría semanal si la activó (Configuración de MAUS, pestaña «Comportamiento»). La desinstalación no lo hace por usted; también deja las carpetas MAUS de %ProgramData% y %LOCALAPPDATA%, y el controlador PawnIO si lo instaló.
 >
-> MAUS está diseñado y programado con Claude, una IA de Anthropic, bajo la dirección de su autor, técnico de mantenimiento informático. Versión alfa: haga una copia de seguridad de sus datos antes de aplicar correcciones.
+> MAUS está diseñado y programado con Claude, una IA de Anthropic, bajo la dirección de su autor, técnico de mantenimiento informático. Versión beta: haga una copia de seguridad de sus datos antes de aplicar correcciones.
 
 ### Description (Deutsch)
 
@@ -323,7 +323,7 @@ Nouveautés des versions précédentes : `CHANGELOG.md`.
 >
 > Bevor Sie MAUS deinstallieren, machen Sie Ihre Korrekturen rückgängig („Weitere Werkzeuge“ > Verlauf), wenn Sie Ihre ursprünglichen Einstellungen zurückhaben möchten, und schalten Sie das wöchentliche Audit aus, falls Sie es eingeschaltet haben (Einstellungen von MAUS, Registerkarte „Verhalten“). Die Deinstallation erledigt das nicht für Sie; sie lässt auch die MAUS-Ordner in %ProgramData% und %LOCALAPPDATA% zurück sowie den Treiber PawnIO, falls Sie ihn installiert haben.
 >
-> MAUS wird mit Claude, einer KI von Anthropic, unter der Leitung seines Autors, eines IT-Wartungstechnikers, entworfen und programmiert. Alpha-Version: Sichern Sie Ihre Daten, bevor Sie Korrekturen anwenden.
+> MAUS wird mit Claude, einer KI von Anthropic, unter der Leitung seines Autors, eines IT-Wartungstechnikers, entworfen und programmiert. Beta-Version: Sichern Sie Ihre Daten, bevor Sie Korrekturen anwenden.
 
 ### Description (português do Brasil)
 
@@ -341,5 +341,5 @@ Nouveautés des versions précédentes : `CHANGELOG.md`.
 >
 > Antes de desinstalar o MAUS, desfaça as suas correções (“Mais ferramentas” > Histórico) se quiser recuperar as suas configurações originais, e desative a auditoria semanal se você a ativou (Configurações do MAUS, guia “Comportamento”). A desinstalação não faz isso por você; ela também deixa as pastas do MAUS em %ProgramData% e %LOCALAPPDATA%, e o driver PawnIO, se você o instalou.
 >
-> O MAUS é projetado e programado com o Claude, uma IA da Anthropic, sob a direção do seu autor, técnico de manutenção em informática. Versão alfa: faça backup dos seus dados antes de aplicar correções.
+> O MAUS é projetado e programado com o Claude, uma IA da Anthropic, sob a direção do seu autor, técnico de manutenção em informática. Versão beta: faça backup dos seus dados antes de aplicar correções.
 

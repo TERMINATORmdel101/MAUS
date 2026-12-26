@@ -8,7 +8,7 @@
 
 > MAUS est conçu et codé avec Claude, une IA d'Anthropic, sous la direction de son auteur, technicien de maintenance en informatique.
 
-**Gratuit · Libre (GPL-3.0) · Aucune donnée collectée · Version alpha 0.8.9**
+**Gratuit · Libre (GPL-3.0) · Aucune donnée collectée · Version bêta 0.8.9**
 
 > **Nouveau, la 0.8.9 (23 décembre 2026) :** la version corrigée. Plusieurs centaines de défauts réglés : conseils plus justes, moins de fausses alertes, tests qui disent ce qu'ils n'ont pas pu mesurer, retour en arrière plus facile à trouver.
 >
@@ -35,9 +35,9 @@ MAUS is a free, open-source Windows 11 utility. Click “Test my PC” ([screens
 
 **Undo your fixes.** “More tools”, History page, “See my fixes”, then “Undo everything” or “Undo all of today” (if a button is not shown, go on to the next one). MAUS puts the original values back, unless stated otherwise; a value that has changed since is left as it is. Before the fixes, MAUS tries to create a restore point and tells you if it cannot (recommended; you can untick it on the Fixes page).
 
-Available in English, French, Spanish, German and Brazilian Portuguese; the translations are made with Claude and have not been checked by native speakers yet. Alpha version, designed and coded with Claude, an AI by Anthropic, under the direction of its author, an IT maintenance technician. A problem, or a mistake in a text? Open an [issue](https://github.com/TERMINATORmdel101/MAUS/issues) (free GitHub account needed) or, without an account, write to the address given on the [MAUS help site](https://sites.google.com/view/maus-help/accueil), with your MAUS version. If MAUS stopped on an error, attach the latest `erreur-…` file from `%LocalAppData%\MAUS\logs`; read it first, issues are public.
+Available in English, French, Spanish, German and Brazilian Portuguese; the translations are made with Claude and have not been checked by native speakers yet. Beta version, designed and coded with Claude, an AI by Anthropic, under the direction of its author, an IT maintenance technician. A problem, or a mistake in a text? Open an [issue](https://github.com/TERMINATORmdel101/MAUS/issues) (free GitHub account needed) or, without an account, write to the address given on the [MAUS help site](https://sites.google.com/view/maus-help/accueil), with your MAUS version. If MAUS stopped on an error, attach the latest `erreur-…` file from `%LocalAppData%\MAUS\logs`; read it first, issues are public.
 
-**Install.** The easiest way is the [Microsoft Store](https://apps.microsoft.com/detail/9NXNPZX2LFQF): that version is signed by Microsoft and updates itself. Or run `winget install TERMINATORmdel101.MAUS` in a terminal, or download `MAUS-<version>-installation.exe` from the [latest release](https://github.com/TERMINATORmdel101/MAUS/releases/latest). In the Store, the publisher is named TERMINATEURmdel101; on GitHub and winget, TERMINATORmdel101: it is the same author. You need an x64 processor; .NET is included. Tried on Windows 11 26H2. Installs from 23H2, a version Microsoft no longer maintains. MAUS opens in the display language of Windows, or in English if it does not have that language. Try it first on a PC whose data is backed up.
+**Install.** The easiest way is the [Microsoft Store](https://apps.microsoft.com/detail/9NXNPZX2LFQF): that version is signed by Microsoft and updates itself. In a terminal, `winget install 9NXNPZX2LFQF --source msstore` installs the same one, once you accept the terms of the Store. Or run `winget install TERMINATORmdel101.MAUS`, or download `MAUS-<version>-installation.exe` from the [latest release](https://github.com/TERMINATORmdel101/MAUS/releases/latest). In the Store, the publisher is named TERMINATEURmdel101; on GitHub and winget, TERMINATORmdel101: it is the same author. You need an x64 processor; .NET is included. Tried on Windows 11 26H2. Installs from 23H2, a version Microsoft no longer maintains. On a PC with an ARM64 processor, Windows can run MAUS through emulation, but nobody has tried it yet. MAUS opens in the display language of Windows, or in English if it does not have that language. Try it first on a PC whose data is backed up.
 
 **Tried on the author's Windows PCs**, with versions 0.8.6 to 0.8.7.2, and 0.8.9 for the first two lines:
 
@@ -51,6 +51,7 @@ Available in English, French, Spanish, German and Brazilian Portuguese; the tran
 **Not tried on a real PC yet**, only checked by simulated tests and by reading the code:
 
 - the "Repair" button of the simple home screen, most of what is new in 0.8.8 and most of the corrections in 0.8.9;
+- installing, updating and uninstalling this version (installer, winget, Microsoft Store), and the winget command that installs the Store version;
 - the Windows repair (DISM, then SFC), a complete software update through winget, actions on the graphics driver, installing or removing PawnIO, undoing fixes after reinstalling MAUS;
 - the benchmark with administrator rights, or complete in 1080p and 720p;
 - battery wear history on a real laptop, memory details on other AMD processors, the Curve Optimizer test on AMD, dedicated AMD and Intel graphics cards, the health counters of a hard disk or a SATA SSD;
@@ -134,7 +135,7 @@ Ces droits ne sont donnés qu'à un **moteur** séparé : il n'accepte qu'une li
 
 ## État du projet
 
-Version actuelle : **0.8.9** (23 décembre 2026), en **alpha** : à essayer d'abord sur un PC dont les données sont sauvegardées. Elle paraît d'abord sur GitHub, puis sur winget et le Microsoft Store, après leur validation. Elle passe plus de 6 800 tests automatiques, avec registre, WMI et matériel simulés.
+Version actuelle : **0.8.9** (23 décembre 2026), en **bêta** : essayée en vrai sur très peu de PC. Commencez par un PC dont les données sont sauvegardées. Elle paraît d'abord sur GitHub, puis sur winget et le Microsoft Store, après leur validation. Elle passe plus de 6 800 tests automatiques, avec registre, WMI et matériel simulés. Ses [défauts connus](docs/criteres-beta.md#défauts-connus) sont publiés, avec ce qu'il reste à essayer.
 
 **Essayé en vrai**, sur les PC Windows de l'auteur, avec les versions 0.8.6 à 0.8.7.2, et la 0.8.9 pour les deux premières lignes :
 
@@ -148,6 +149,7 @@ Version actuelle : **0.8.9** (23 décembre 2026), en **alpha** : à essayer d'ab
 **Pas encore essayé en vrai** (vérifié seulement par les tests simulés et la lecture du code) :
 
 - le bouton « Réparer » de l'accueil simple, la plupart des nouveautés de la 0.8.8 et des corrections de la 0.8.9 ;
+- l'installation, la mise à jour et la désinstallation de cette version (installateur, winget, Microsoft Store), et la commande winget qui installe celle du Store ;
 - la réparation DISM puis SFC avec sa progression, une mise à jour de logiciel par winget menée jusqu'au bout, une action sur le pilote graphique, PawnIO installé ou retiré sans droits, le bouton « Remettre en place », l'annulation de corrections après avoir réinstallé MAUS ;
 - une passe du benchmark lancée avec les droits administrateur, le benchmark complet en 1080p et en 720p ;
 - la capacité passée de la batterie sur un vrai portable, la fiche mémoire détaillée sur les autres processeurs AMD, le test Curve Optimizer sur un processeur AMD, les cartes graphiques AMD dédiées et Intel, les compteurs de santé d'un disque dur ou d'un SSD SATA ;
@@ -163,11 +165,11 @@ Dernières versions (toutes sont dans [CHANGELOG.md](CHANGELOG.md)) :
 
 ## Installer
 
-Configuration requise : Windows 11, processeur x64. Essayé sur Windows 11 26H2. S'installe à partir de 23H2 (build 22631), version que Microsoft n'entretient plus.
+Configuration requise : Windows 11, processeur x64. Essayé sur Windows 11 26H2. S'installe à partir de 23H2 (build 22631), version que Microsoft n'entretient plus. Sur un PC à processeur ARM (ARM64), Windows peut lancer MAUS par émulation, mais personne ne l'a encore essayé.
 
 **Le plus simple : le [Microsoft Store](https://apps.microsoft.com/detail/9NXNPZX2LFQF)**. Le paquet du Store est signé par Microsoft : Windows n'affiche pas l'avertissement SmartScreen, et le Store installe les mises à jour. Sur le Store, l'éditeur s'appelle TERMINATEURmdel101 ; sur GitHub et winget, TERMINATORmdel101 : c'est le même auteur.
 
-**Ou avec winget**, le gestionnaire de logiciels intégré à Windows 11 : `winget install TERMINATORmdel101.MAUS`. Mise à jour : **fermez MAUS**, sinon elle échoue, puis `winget upgrade TERMINATORmdel101.MAUS`.
+**Ou avec winget**, le gestionnaire de logiciels intégré à Windows 11 : `winget install TERMINATORmdel101.MAUS`. Mise à jour : **fermez MAUS**, sinon elle échoue, puis `winget upgrade TERMINATORmdel101.MAUS`. C'est le fichier de GitHub, sans signature. Pour la version signée du Microsoft Store : `winget install 9NXNPZX2LFQF --source msstore` ; winget vous demande d'accepter les conditions du Store, et cette version peut en avoir une de retard.
 
 **Ou à la main :** téléchargez `MAUS-<version>-installation.exe` dans la [dernière version](https://github.com/TERMINATORmdel101/MAUS/releases/latest) et lancez-le. .NET est inclus. Mise à jour : dans MAUS, « À propos » > « Y a-t-il une nouvelle version ? » ouvre la page de la dernière version ; fermez MAUS, puis lancez le nouvel installateur. Ensuite, « À propos » > « Vérifier mon installation » donne une empreinte à comparer au fichier `MAUS-<version>-programme.sha256` publié avec cette version. Chaque installateur est fabriqué par GitHub à partir du code public (à vérifier avec `gh attestation verify MAUS-<version>-installation.exe -R TERMINATORmdel101/MAUS`).
 
@@ -258,7 +260,7 @@ L'application graphique (`src/Maus.App`) s'ouvre sans droits administrateur et l
 | `tests` | Tests automatiques avec registre, WMI et matériel simulés |
 | `installer` | Installateur (Inno Setup), paquet du Microsoft Store (MSIX) ; les fiches winget sont dans [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs/tree/master/manifests/t/TERMINATORmdel101/MAUS) |
 | `tools` | Vérification complète avant d'enregistrer (`verifier.ps1`), contrôles d'une publication (`verifier-publication.ps1`, `fiches-winget.ps1`, `essai-installation.ps1`), outil des traductions, images de l'application, préparation des shaders du benchmark (`ShaderPack`, lancé par la compilation : plusieurs minutes la première fois) |
-| `docs` | Document de conception de la sécurité du moteur, page pour un technicien (`docs/technicien.md`), essais à faire avant la 1.0.0 bêta (`docs/criteres-beta.md`), guides pour modifier MAUS (`docs/guides`), entretien (`docs/entretien.md`), captures d'écran |
+| `docs` | Document de conception de la sécurité du moteur, page pour un technicien (`docs/technicien.md`), essais à faire avant la 1.0.0 bêta et défauts connus (`docs/criteres-beta.md`), guides pour modifier MAUS (`docs/guides`), entretien (`docs/entretien.md`), captures d'écran |
 | `assets` | Logo |
 | `licenses` | Textes de la LGPL-2.1 (modules PawnIO) et de l'Apache-2.0 (HidSharp) |
 | `.github` | Fabrication de l'installateur (puis essai sur une machine neuve : installer, ouvrir, désinstaller) et du paquet du Store, tests, analyse CodeQL, rappel mensuel de l'entretien (catalogues, .NET, outils), Dependabot, modèles de tickets |

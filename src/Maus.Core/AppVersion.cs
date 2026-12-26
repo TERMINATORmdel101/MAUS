@@ -2,7 +2,7 @@ using System.Reflection;
 
 namespace Maus.Core;
 
-/// <summary>Version de MAUS telle qu'elle est affichée (par exemple « 0.3.2-alpha »), sans l'empreinte du commit.</summary>
+/// <summary>Version de MAUS telle qu'elle est affichée (« 0.8.9 », ou « 1.0.0-essai » pour une copie d'essai), sans l'empreinte du commit.</summary>
 public static class AppVersion
 {
     public static string Display { get; } = Clean(
@@ -18,6 +18,13 @@ public static class AppVersion
 
     /// <summary>Version et commit : « 0.7.6 (00155f5) », ou la version seule si le commit est inconnu.</summary>
     public static string Full => Commit is { } commit ? $"{Display} ({commit})" : Display;
+
+    /// <summary>
+    /// La 1.0.0 et ses corrections (1.0.x) sont la bêta. Le mot suit le numéro, sans en faire partie : le Microsoft Store n'accepte que
+    /// des chiffres. La version finale portera un numéro plus grand, et le mot s'en ira tout seul de « À propos ».
+    /// </summary>
+    public static bool IsBeta(string version) =>
+        Version.TryParse(version.Split('-')[0], out var number) && number is { Major: 1, Minor: 0 };
 
     public static string? CommitOf(string? informationalVersion)
     {

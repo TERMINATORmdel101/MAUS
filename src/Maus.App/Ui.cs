@@ -315,7 +315,11 @@ public static class Ui
 
     public static string AboutTitle => T("À propos de MAUS");
 
-    public static string AboutVersion => T("Version {0}", Maus.Core.AppVersion.Full);
+    public static string AboutVersion => VersionLine(Maus.Core.AppVersion.Display, Maus.Core.AppVersion.Full);
+
+    /// <summary>« bêta » se dit ici, à côté du numéro : venu du Store ou de winget, on ne lit pas le README.</summary>
+    internal static string VersionLine(string version, string full) =>
+        Maus.Core.AppVersion.IsBeta(version) ? T("Version bêta {0}", full) : T("Version {0}", full);
 
     public static string AboutMadeBy => T("Conçu et codé avec Claude, une IA d'Anthropic, sous la direction de son auteur, technicien de maintenance en informatique. MAUS audite d'abord sans rien modifier ; chaque correction est expliquée, ne s'applique qu'avec votre accord et peut être annulée, sauf mention contraire.");
 

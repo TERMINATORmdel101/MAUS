@@ -4654,6 +4654,7 @@
   "Verrou facultatif, sans l'app Xbox ni le Game Pass : la stratégie interdit l'enregistrement des jeux pour tous les utilisateurs de ce PC.": "Optional lock, without the Xbox app or Game Pass: the policy forbids game recording for all users of this PC.",
   "Verrouiller l'enregistrement des jeux pour tous les comptes": "Lock game recording for all accounts",
   "Version": "Version",
+  "Version bêta {0}": "Beta version {0}",
   "Version de DirectX": "DirectX version",
   "Version de Windows": "Windows version",
   "Version du BIOS": "BIOS version",

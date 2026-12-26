@@ -12,6 +12,29 @@ public sealed partial class AboutTextsTests
 {
     private const string Translations = " Le texte français est la clé de ses quatre traductions : les reprendre aussi.";
 
+    /// <summary>Le mot est écrit dans les cinq langues, avant un numéro qui reste entier ; il part avec la version finale.</summary>
+    [Theory]
+    [InlineData("fr", "Version bêta 1.0.0 (00155f5)")]
+    [InlineData("en", "Beta version 1.0.0 (00155f5)")]
+    [InlineData("es", "Versión beta 1.0.0 (00155f5)")]
+    [InlineData("de", "Beta-Version 1.0.0 (00155f5)")]
+    [InlineData("pt-BR", "Versão beta 1.0.0 (00155f5)")]
+    public void The_beta_says_so_next_to_its_number(string language, string expected)
+    {
+        var before = Texts.Language;
+        try
+        {
+            Texts.Use(language);
+
+            Assert.Equal(expected, Ui.VersionLine("1.0.0", "1.0.0 (00155f5)"));
+            Assert.DoesNotContain("beta", Ui.VersionLine("1.1.0", "1.1.0 (00155f5)").Replace('ê', 'e'), StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Texts.Use(before);
+        }
+    }
+
     [Fact]
     public void The_sensor_library_has_the_version_that_is_shipped()
     {

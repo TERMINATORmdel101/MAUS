@@ -8,7 +8,7 @@ Signalez-la en privé par GitHub : onglet **Security and quality** du dépôt, p
 
 Merci d'indiquer : la version de MAUS (fenêtre « À propos »), la version de Windows, ce qu'il faut faire pour reproduire le problème et ce qu'un attaquant pourrait obtenir.
 
-MAUS est un projet bénévole en version alpha : nous répondons dès que possible, sans délai garanti. Une correction est publiée dans une nouvelle version, et le signalement est rendu public une fois la correction disponible, en vous citant si vous le souhaitez.
+MAUS est un projet bénévole en version bêta : nous répondons dès que possible, sans délai garanti. Une correction est publiée dans une nouvelle version, et le signalement est rendu public une fois la correction disponible, en vous citant si vous le souhaitez.
 
 Seule la **dernière version** publiée reçoit des corrections de sécurité.
 
@@ -20,7 +20,7 @@ Report it privately through GitHub: **Security and quality** tab of the reposito
 
 Please include: the MAUS version ("About" window), the Windows version, the steps to reproduce the problem and what an attacker could achieve.
 
-MAUS is a volunteer alpha project: we answer as soon as we can, without a guaranteed delay. A fix is released in a new version, and the report is made public once the fix is available, with credit to you if you wish.
+MAUS is a volunteer beta project: we answer as soon as we can, without a guaranteed delay. A fix is released in a new version, and the report is made public once the fix is available, with credit to you if you wish.
 
 Only the **latest released version** receives security fixes.
 

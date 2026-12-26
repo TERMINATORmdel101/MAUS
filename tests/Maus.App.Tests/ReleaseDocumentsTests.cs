@@ -55,7 +55,7 @@ public sealed partial class ReleaseDocumentsTests
     }
 
     [Theory]
-    [InlineData("Version alpha {0}**")]
+    [InlineData("Version bêta {0}**")]
     [InlineData("Version actuelle : **{0}**")]
     [InlineData("| **{0}** |")]
     public void The_readme_names_this_version_everywhere(string passage)
@@ -65,9 +65,26 @@ public sealed partial class ReleaseDocumentsTests
         Assert.True(Read("README.md").Contains(expected, StringComparison.Ordinal), $"README.md : passage « {expected} » introuvable.");
     }
 
+    /// <summary>MAUS a quitté l'alpha : un texte oublié le dirait encore à une partie des gens, dans une seule langue.</summary>
+    [Theory]
+    [InlineData("README.md")]
+    [InlineData("SECURITY.md")]
+    [InlineData("docs/technicien.md")]
+    [InlineData("installer/msix/README.md")]
+    public void No_public_text_still_says_alpha(string name)
+    {
+        var left = Alpha().Match(Read(name));
+
+        Assert.False(left.Success, $"{name} : « {left.Value} » est à remplacer par « bêta » (beta).");
+    }
+
     private static string Read(string name, [CallerFilePath] string here = "") =>
         File.ReadAllText(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", name));
 
     [GeneratedRegex(@"^## (?<version>\d[^\s]*)", RegexOptions.Multiline)]
     private static partial Regex NumberedTitle();
+
+    /// <summary>« alfa » : en espagnol et en portugais.</summary>
+    [GeneratedRegex(@"\bal(?:ph|f)a\b.{0,40}", RegexOptions.IgnoreCase)]
+    private static partial Regex Alpha();
 }
