@@ -144,6 +144,7 @@ jobs:
             cat <<'FIN'
           - [ ] Pilotes graphiques (`src/Maus.Core/Catalog/m09-gpu-drivers.json`) : seules les pages d'AMD demandent un vrai navigateur. Une version non lue ne se devine pas.
           - [ ] NVIDIA Game Ready et pilote de sécurité R580 (Maxwell, Pascal, Volta) : https://www.nvidia.com/fr-fr/drivers/ . Le service de recherche de pilotes de NVIDIA donne la version et la date sans navigateur, pour les RTX (https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/services/AjaxDriverService.php?func=DriverManualLookup&psid=127&pfid=1001&osID=135&languageCode=1033&beta=0&isWHQL=1&dltype=-1&dch=1&upCRD=0&sort1=0&numberOfResults=1) et pour la série 10 (même adresse avec `psid=101&pfid=815`). Ce service n'est pas documenté par NVIDIA : s'il se tait, passer par la page ordinaire.
+          - [ ] NVIDIA Quadro M, P et GV, sur la même page : un autre pilote R580 que celui des GeForce, avec son propre numéro et sa propre date. Même service de recherche, avec `psid=73&pfid=841`.
           - [ ] AMD Adrenalin (RX 5000 à RX 9000) et Polaris / Vega : https://www.amd.com/fr/support/download/drivers.html (vrai navigateur obligatoire ; la version « Recommended », pas « Optional »).
           - [ ] Intel Arc et Core Ultra : https://www.intel.com/content/www/us/en/download/785597/intel-arc-graphics-windows.html (la page se lit sans navigateur).
           - [ ] Intel 11e à 14e génération : https://www.intel.com/content/www/us/en/download/864990/intel-11th-14th-gen-processor-graphics-windows.html
