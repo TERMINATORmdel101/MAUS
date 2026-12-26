@@ -177,7 +177,7 @@ public sealed class SceneFilesTests(ITestOutputHelper output) : IDisposable
 
     /// <summary>
     /// L'installateur et le paquet du Store sont faits du dossier publié, entier ; la publication échoue si une image y manque. Une mise à
-    /// jour retire d'abord les images de la version précédente.
+    /// jour n'efface aucun dossier : installé ailleurs que dans Program Files, MAUS peut côtoyer un dossier « Assets » de la personne.
     /// </summary>
     [Fact]
     public void The_installer_and_the_store_package_take_the_whole_published_folder()
@@ -187,8 +187,13 @@ public sealed class SceneFilesTests(ITestOutputHelper output) : IDisposable
         Assert.Contains("<Target Name=\"CheckPublishedSceneFiles\" AfterTargets=\"Publish\">", Read("src", "Maus.App", "Maus.App.csproj"), StringComparison.Ordinal);
 
         var setup = Read("installer", "MAUS.iss");
-        var delete = setup.IndexOf("Type: filesandordirs; Name: \"{app}\\Assets\"", StringComparison.Ordinal);
-        Assert.InRange(delete, setup.IndexOf("[InstallDelete]", StringComparison.Ordinal), setup.IndexOf("[Files]", StringComparison.Ordinal));
+        var start = setup.IndexOf("[InstallDelete]", StringComparison.Ordinal);
+        string[] deleted = [.. setup[start..setup.IndexOf("[Files]", start, StringComparison.Ordinal)].Split('\n').Where(line => line.StartsWith("Type:", StringComparison.Ordinal))];
+        Assert.NotEmpty(deleted);
+        Assert.All(deleted, line => Assert.StartsWith("Type: files; Name: \"{app}\\", line, StringComparison.Ordinal));
+
+        // Une image se retire par son nom : « * » prendrait aussi les fichiers de la personne.
+        Assert.DoesNotContain(deleted, line => line.Contains("\\Assets", StringComparison.OrdinalIgnoreCase) && line.Contains('*', StringComparison.Ordinal));
         Assert.Contains("Source: \"{#SourceDir}\\*\"; DestDir: \"{app}\"; Flags: ignoreversion recursesubdirs", setup, StringComparison.Ordinal);
 
         const string Publish = "dotnet publish (Join-Path $root 'src\\Maus.App\\Maus.App.csproj') -c Release -r win-x64 --self-contained true -o $files";

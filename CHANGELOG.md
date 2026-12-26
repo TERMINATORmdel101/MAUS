@@ -24,7 +24,7 @@ Trois nouvelles scènes entrent dans le benchmark, **à regarder seulement** : e
   - mémoire pleine : MAUS le dit et conseille de fermer des programmes, aussi pendant une démonstration.
 - **Il vérifie avant de commencer**, et la page dit quoi faire :
   - aucune carte graphique utilisable (pilote manquant, par exemple) : MAUS conseille d'installer le pilote de la carte. Avant, il pouvait donner un score qui était celui du processeur ;
-  - images du benchmark manquantes ou abîmées : elles sont contrôlées avant de commencer, au lieu d'arrêter une passe au milieu. Une mise à jour par l'installateur retire celles qui ne servent plus.
+  - images du benchmark manquantes ou abîmées : elles sont contrôlées avant de commencer, au lieu d'arrêter une passe au milieu.
 - **La durée annoncée est calculée** d'après les tests choisis ; la page et l'écran de présentation disent la même.
 - **Comparer deux résultats** : MAUS rappelle qu'un écart de quelques pour cent d'une mesure à l'autre est normal.
 - **Lecteur d'écran** : les tuiles du benchmark disent leur score, et les boutons « Comparer à la dernière » et « Corriger » disent de quoi il s'agit.
