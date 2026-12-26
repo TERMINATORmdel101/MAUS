@@ -223,7 +223,7 @@ images/s). Le plus lourd est le lever du soleil au-dessus du gros orage.
 
 ## Non vérifié
 
-Mesure d'une passe continue de 96 s : regardée en entier en plein écran le 23/12/2026, sans mesure, avant la correction des nuages
-et de la mer. RTX 5080 (12 à 18 ms estimés), cartes AMD et Intel. Vérifiés par des captures le 23/12/2026 : mode léger (plus de grain,
+Mesure d'une passe continue de 96 s : la scène a été regardée en entier en plein écran le 24/12/2026, nuages et mer corrigés, mais
+sans mesure. RTX 5080 (12 à 18 ms estimés), cartes AMD dédiées et cartes Intel. Vérifiés par des captures le 23/12/2026 : mode léger (plus de grain,
 voulu) et Direct3D 11, même image que Direct3D 12 à l'œil ; 0,2 à 0,5 % des points diffèrent de plus de 8 niveaux, au bord très fin des
 nuages (0,02 à 0,05 % avant), sans cause trouvée.
