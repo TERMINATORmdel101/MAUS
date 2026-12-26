@@ -44,6 +44,14 @@ public static class ShellLauncher
     /// <summary>Le dossier Téléchargements de la personne, où qu'il soit, dans l'Explorateur.</summary>
     public static void OpenDownloads() => Start("shell:Downloads");
 
+    /// <summary>
+    /// Le Moniteur de fiabilité, dans l'Explorateur : page du Panneau de configuration « Microsoft.ActionCenter » (Microsoft Learn, « Canonical
+    /// Names of Control Panel Items »). Pas « perfmon /rel » : ce programme-là s'ouvre avec les droits administrateur.
+    /// </summary>
+    public static void OpenReliabilityMonitor() => Start(ReliabilityMonitor);
+
+    internal const string ReliabilityMonitor = @"shell:::{BB64F8A7-BEE7-4E1A-AB8D-7D8273F7FDB6}\pageReliabilityView";
+
     public static void OpenFolder(string path)
     {
         if (Directory.Exists(path))

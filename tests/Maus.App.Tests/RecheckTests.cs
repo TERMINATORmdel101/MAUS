@@ -362,6 +362,56 @@ public sealed class RecheckTests
         Assert.DoesNotContain("redémarrage", home.Notice, StringComparison.Ordinal);
     });
 
+    /// <summary>
+    /// Le bouton « Redémarrer le PC » va avec cette phrase : dans le bandeau sur « À faire vous-même », en bas du constat. Il part avec la
+    /// réponse suivante, un nouveau test ou des corrections ; le rappel, lui, ne parle que de ce que MAUS a fait.
+    /// </summary>
+    [Fact]
+    public void The_restart_button_comes_and_goes_with_the_sentence_that_speaks_of_it() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(elevated: false, ByHand());
+        await bench.ViewModel.RunAuditAsync();
+        SetRead(bench, ByHand());
+        var home = bench.ViewModel.SimpleHome;
+        var told = new List<string?>();
+        home.PropertyChanged += (_, e) => told.Add(e.PropertyName);
+
+        async Task AnswerAsync(bool pending)
+        {
+            home.DoItYourselfCommand.Execute(null);
+            bench.RestartPending = pending;
+            told.Clear();
+            await ClickAsync(bench);
+            AssertButton(shown: pending);
+            Assert.Equal(pending, home.Notice!.Contains("redémarrage", StringComparison.Ordinal));
+        }
+
+        void AssertButton(bool shown)
+        {
+            Assert.Equal((shown, shown), (home.MustRestartPc, home.ShowRestartPcInNotice));
+            Assert.Null(home.RestartNote);
+        }
+
+        await AnswerAsync(pending: false);
+        await AnswerAsync(pending: true);
+        Assert.Contains(nameof(home.MustRestartPc), told);
+        Assert.Contains(nameof(home.ShowRestartPcInNotice), told);
+
+        // Sur le constat, le bouton du bas suffit.
+        told.Clear();
+        home.BackCommand.Execute(null);
+        Assert.Equal((true, false), (home.MustRestartPc, home.ShowRestartPcInNotice));
+        Assert.Contains(nameof(home.ShowRestartPcInNotice), told);
+
+        await AnswerAsync(pending: false);
+        await AnswerAsync(pending: true);
+        home.BeginTest(canStop: true);
+        Assert.False(home.MustRestartPc);
+        await AnswerAsync(pending: true);
+        home.BeginWork("Corrections en cours");
+        Assert.False(home.MustRestartPc);
+    });
+
     /// <summary>Un ancien plantage ne se règle pas : aucun bouton, ni sur la page, ni dans le bloc rouge.</summary>
     [Fact]
     public void A_dated_fact_gets_no_button() => OnSimpleHome(async () =>

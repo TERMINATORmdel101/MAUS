@@ -76,7 +76,7 @@ internal static class PageChecks
     /// Les éléments affichés de la page. Rien n'est jamais à l'écran ici, donc <c>IsVisible</c> est toujours faux : c'est
     /// <c>Visibility</c> qui compte, sur l'élément et sur tout ce qui le contient.
     /// </summary>
-    private static IEnumerable<T> Shown<T>(DependencyObject parent)
+    public static IEnumerable<T> Shown<T>(DependencyObject parent)
         where T : DependencyObject
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)

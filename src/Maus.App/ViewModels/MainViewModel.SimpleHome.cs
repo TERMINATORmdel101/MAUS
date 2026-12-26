@@ -152,6 +152,8 @@ public sealed partial class MainViewModel
                 return Task.CompletedTask;
             },
             RestartExplorer = RestartExplorerFromSimpleHomeAsync,
+            RestartPc = RestartPcFromSimpleHomeAsync,
+            ToolOf = ToolOf,
             SeeDetails = () =>
             {
                 OpenWholeFindings();
@@ -812,6 +814,7 @@ public sealed partial class MainViewModel
     {
         var text = ShownText.WithSignsKept(FindingRecheck.Sentence(answer, before, restartPending))!;
         home.EndStepNotice();
+        home.WindowsWaitsForRestart = restartPending;
         StatusText = text;
         if (!IsSimpleHomeShown)
         {
@@ -923,6 +926,39 @@ public sealed partial class MainViewModel
             home.Notice = answer;
         }
     }
+
+    /// <summary>« Redémarrer le PC » : la même question et le même geste que dans Corrections, réponse dans le bandeau.</summary>
+    private async Task RestartPcFromSimpleHomeAsync()
+    {
+        if (await RestartPcAsync() is { } answer && _simpleHome is { } home)
+        {
+            home.Notice = answer;
+        }
+    }
+
+    /// <summary>
+    /// Le bouton d'un point « À faire vous-même » : l'outil que nomme son conseil, par la commande ou l'ouverture déjà employée ailleurs dans
+    /// MAUS. Aucun ne change rien sans sa question habituelle.
+    /// </summary>
+    private SimpleTool? ToolOf(Finding finding) => finding.Id switch
+    {
+        "M02.pending-reboot" or "M02.volume-dirty" => new(Ui.RestartPc, new AsyncCommand(RestartPcFromSimpleHomeAsync)),
+        "M02.reliability-index" => new(Ui.OpenReliabilityMonitor, new AsyncCommand(OpenReliabilityMonitor)),
+
+        // Non réparable par cet outil : « Ouvrir dans Windows » mène déjà à la page Récupération.
+        "M02.component-store" when finding.SettingsPage is null => new(Ui.RepairWindows, new AsyncCommand(RepairWindowsOnItsPage)),
+        "M02.disk-space" or "M11.free-space" => new(Ui.HealthLogSpace, OpenHealthLogSpaceCommand),
+
+        // Paramètres > Comptes > Sauvegarde Windows (Microsoft Support, « Sauvegarder et restaurer avec la Sauvegarde Windows »).
+        "M19.personal-files" => new(Ui.OpenWindowsBackup, new AsyncCommand(() => OpenSettingsPage("ms-settings:sync"))),
+        "M20.software-updates" => new(Ui.UpdateSoftware, new AsyncCommand(() => RunOnFixesPage(UpdateSoftwareCommand))),
+        _ => null,
+    };
+
+    /// <summary>Les deux ouvertures ci-dessus ; remplaçables pour les tests, qui n'ouvrent rien.</summary>
+    internal Action OpenReliabilityMonitor { get; init; } = ShellLauncher.OpenReliabilityMonitor;
+
+    internal Action<string> OpenSettingsPage { get; init; } = ShellLauncher.OpenSettings;
 
     /// <summary>
     /// « Annuler ces réparations » : la séance appliquée depuis cet écran, par l'annulation habituelle. La question vient avant de

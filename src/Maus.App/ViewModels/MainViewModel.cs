@@ -77,6 +77,7 @@ public sealed partial class MainViewModel : ObservableObject
         SaveReportCommand = new AsyncCommand(SaveReportAsync);
         SaveCheckReportCommand = new AsyncCommand(SaveCheckReportAsync);
         RestartExplorerCommand = new AsyncCommand(RestartExplorerAsync);
+        RestartPcCommand = new AsyncCommand(RestartPcAsync);
         Profiles = FixProfile.All.Select(p => new ProfileViewModel(p, () => ApplyProfile(p))).ToList();
         _gameBarChoice = GameBarOptions[0];
         _laptopChoice = LaptopOptions[0];

@@ -718,11 +718,14 @@ public sealed partial class MainViewModel
     private string? _busyAnswer;
 
     /// <summary>Met cette phrase au-dessus du compte rendu, à la place de la précédente.</summary>
-    private void SayAboveReport(string answer)
+    private void SayAboveReport(string answer) => AnswerRevert(WithBusyAnswer(answer));
+
+    /// <summary>Le compte rendu avec cette phrase au-dessus, à la place de la précédente ; elle part avec le travail qu'elle nomme.</summary>
+    private string WithBusyAnswer(string answer)
     {
         RemoveBusyAnswer();
         _busyAnswer = answer;
-        AnswerRevert(AboveFixReport(answer));
+        return AboveFixReport(answer);
     }
 
     /// <summary>
@@ -748,6 +751,17 @@ public sealed partial class MainViewModel
         FixReport = FixReport == answer
             ? string.Empty
             : FixReport.Replace(answer + Environment.NewLine + Environment.NewLine, string.Empty, StringComparison.Ordinal);
+    }
+
+    /// <summary>Une mesure ou un outil de Windows peut finir sans audit ni correction : « attendez… » part alors avec lui.</summary>
+    private async Task EndBusyAnswerWhenFreeAsync()
+    {
+        while (_busyAnswer is not null && IsBusyForLanguageChange)
+        {
+            await Task.Delay(500);
+        }
+
+        EndBusyAnswer();
     }
 
     /// <summary>Une réponse passagère, au-dessus du compte rendu affiché, qui reste ; une seule fois si elle y est déjà.</summary>
