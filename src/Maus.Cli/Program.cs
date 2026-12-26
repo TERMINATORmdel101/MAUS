@@ -172,7 +172,8 @@ if (htmlPath is not null && HtmlReportFile.Problem(htmlPath) is { } htmlProblem)
     return 3;
 }
 
-var context = AuditContext.CreateDefault();
+// Sans droits, les mêmes choix que la fenêtre : la copie de l'utilisateur, pour ceux qui ne cachent rien.
+var context = AuditContext.CreateDefault().WithUserCopy(() => new FilePreferencesStore(FilePreferencesStore.UserDirectory, new UserDirectoryProtector()).Load());
 
 // Module décoché dans la fenêtre : ni constats ni corrections ici non plus, sauf s'il est demandé par --module.
 IReadOnlyCollection<string> skipped = only.Count > 0

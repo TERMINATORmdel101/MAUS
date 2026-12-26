@@ -65,4 +65,10 @@ public sealed record AuditContext
 
     /// <summary>Même contexte, avec d'autres préférences (après un choix de l'utilisateur).</summary>
     public AuditContext WithPreferences(UserPreferences preferences) => this with { Preferences = preferences };
+
+    /// <summary>
+    /// Sans les droits, le fichier protégé des choix n'est pas lisible : le test suit la copie de l'utilisateur pour les choix qui ne cachent
+    /// rien (<see cref="UserPreferences.ForLimitedAudit"/>). Avec les droits, rien ne change : ce fichier a été lu.
+    /// </summary>
+    public AuditContext WithUserCopy(Func<UserPreferences> copy) => IsElevated ? this : WithPreferences(copy().ForLimitedAudit());
 }

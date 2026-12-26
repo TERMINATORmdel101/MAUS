@@ -458,6 +458,51 @@ public class SimpleVerdictTests
         Assert.Equal(managed, SimpleVerdict.From(results, changes, fixesBlocked: true).Headline);
     }
 
+    /// <summary>
+    /// Le test sans droits annonçait des réparations et le test complet n'en laisse aucune : MAUS dit ce qu'est devenu chaque point, sinon la
+    /// personne croit qu'il n'arrive pas à réparer.
+    /// </summary>
+    [Fact]
+    public void Points_announced_before_the_rights_are_explained_when_nothing_is_left_to_do()
+    {
+        ModuleResult[] before =
+        [
+            Module("M01", Found("M01.fine", FindingStatus.Warning, fixable: true), Found("M01.gone", FindingStatus.Warning, fixable: true), Found("M01.wanted", FindingStatus.Problem, fixable: true)),
+            Module("M02", Found("M02.unread", FindingStatus.Warning, fixable: true), Found("M02.yours", FindingStatus.Warning, fixable: true), Found("M02.better", FindingStatus.Warning, fixable: true)),
+            Module("M03", Found("M03.skipped", FindingStatus.Warning, fixable: true)),
+            Module("M04", Found("M04.broken", FindingStatus.Warning, fixable: true)),
+        ];
+        var announced = SimpleVerdict.From(before, null).LinesOf(SimpleFamily.Repair);
+        Assert.Equal(8, announced.Count);
+        ModuleResult[] after =
+        [
+            Module("M01", Found("M01.fine", FindingStatus.Ok), Found("M01.wanted", FindingStatus.Info) with { AcknowledgedFrom = FindingStatus.Problem }),
+            Module("M02", Found("M02.unread", FindingStatus.Unknown), Found("M02.yours", FindingStatus.Warning), Found("M02.better", FindingStatus.Improvable, fixable: true)),
+            new ModuleResult("M03", "M03", [], TimeSpan.Zero, "Module non choisi pour cet audit.", NotChosen: true),
+            new ModuleResult("M04", "M04", [], TimeSpan.Zero, "panne"),
+        ];
+
+        var verdict = SimpleVerdict.From(after, [Change("M02.better")]);
+        var lines = verdict.WhyNothingIsLeft(announced, after)!.Split(Environment.NewLine);
+
+        Assert.Equal("La première liste était une estimation. Voici ce que dit le test fait avec votre autorisation :", lines[0]);
+        Assert.Equal(
+            [
+                "• Titre M01.fine : rien à changer.",
+                "• Titre M01.gone : rien à changer.",
+                "• Titre M01.wanted : marqué « voulu » par vous.",
+                "• Titre M02.unread : MAUS n'a pas pu le vérifier.",
+                "• Titre M02.yours : à voir par vous-même.",
+                "• Titre M03.skipped : dans une partie que vous avez choisi de ne pas tester.",
+                "• Titre M04.broken : MAUS n'a pas pu le vérifier.",
+            ],
+            lines[1..].Order(StringComparer.Ordinal));
+
+        // « M02.better » est passé dans la carte « À optimiser », qui le montre : seul, il ne demande aucune phrase. Rien d'annoncé : rien à dire.
+        Assert.Null(verdict.WhyNothingIsLeft([.. announced.Where(l => l.FindingId == "M02.better")], after));
+        Assert.Null(verdict.WhyNothingIsLeft([], after));
+    }
+
     /// <summary>Le rond de l'accueil n'est rouge que si un point est rouge, que MAUS le répare seul ou non.</summary>
     [Fact]
     public void Only_a_red_point_makes_the_verdict_a_problem()

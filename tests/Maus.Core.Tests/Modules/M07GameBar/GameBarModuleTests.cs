@@ -330,6 +330,24 @@ public class GameBarModuleTests
         Assert.Contains("n'est pas posée", absent.Explanation, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Ryzen X3D, profil 1 choisi à la main, enregistrement coupé par ce profil. Sans les droits, MAUS oubliait ce choix et annonçait une
+    /// réparation ; après l'autorisation, il n'avait « rien à réparer seul » (signalement du 26/12/2026).
+    /// </summary>
+    [Fact]
+    public async Task A_test_without_rights_promises_no_repair_that_the_chosen_profile_rules_out()
+    {
+        var registry = DefaultRegistry().Set(Hklm, GameDvrPolicy, "AllowGameDVR", 0);
+        var limited = TestContext.Create(registry, hardware: X3DDesktop, packages: new FakePackages().Add(GameBarPackage)) with { IsElevated = false };
+
+        async Task<IEnumerable<string>> Promised(AuditContext context) =>
+            Maus.Core.Simple.SimpleVerdict.From([new ModuleResult("M07", "Xbox Game Bar", await new GameBarModule().DetectAsync(context, CancellationToken.None), TimeSpan.Zero)], null)
+                .Repair.Select(l => l.FindingId);
+
+        Assert.Equal(["M07.gamedvr-policy"], await Promised(limited));
+        Assert.Empty(await Promised(limited.WithUserCopy(() => new Maus.Core.Preferences.UserPreferences { GameBarProfile = 1 })));
+    }
+
     [Fact]
     public async Task Unreadable_package_inventory_gives_unknown_findings_not_problems()
     {

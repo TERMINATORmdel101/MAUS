@@ -156,6 +156,13 @@ public sealed record UserPreferences
     /// <summary>Fréquences d'écran gardées après un essai, annulables depuis l'Historique.</summary>
     public IReadOnlyList<KeptRefreshRate> KeptRefreshRates { get; init; } = [];
 
+    /// <summary>
+    /// Ce qu'un test sans droits suit de la copie de l'utilisateur : le profil Game Bar et l'alimentation du portable, qui disent seulement
+    /// quoi proposer. Sans eux, il annonce une réparation que le test avec les droits ne propose plus (signalement du porteur, 26/12/2026). Les
+    /// marques « voulu » et les parties à ne pas tester n'y sont jamais : elles retirent un constat, et seul le fichier protégé en décide.
+    /// </summary>
+    public UserPreferences ForLimitedAudit() => new() { GameBarProfile = GameBarProfile, LaptopPower = LaptopPower };
+
     /// <summary>Taille de l'affichage de la fenêtre principale (1 = normale) : Paramètres, ou Ctrl + molette.</summary>
     public double UiZoom { get; init; } = 1;
 
