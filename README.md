@@ -139,7 +139,7 @@ Ces droits ne sont donnés qu'à un **moteur** séparé : il n'accepte qu'une li
 
 ## État du projet
 
-Version actuelle : **0.9.0** (26 décembre 2026), en **alpha** : à essayer d'abord sur un PC dont les données sont sauvegardées. Elle paraît d'abord sur GitHub, puis sur winget et le Microsoft Store, après leur validation. Elle passe plus de 7 300 tests automatiques, avec registre, WMI et matériel simulés.
+Version actuelle : **0.9.0** (26 décembre 2026), en **alpha** : à essayer d'abord sur un PC dont les données sont sauvegardées. Elle paraît d'abord sur GitHub, puis sur winget et le Microsoft Store, après leur validation. Elle passe plus de 7 400 tests automatiques, avec registre, WMI et matériel simulés.
 
 **Essayé en vrai**, sur les PC Windows de l'auteur, avec les versions 0.8.6 à 0.8.7.2, la 0.8.9 pour les deux premières lignes, et la 0.9.0 avant ses dernières retouches pour la troisième :
 
