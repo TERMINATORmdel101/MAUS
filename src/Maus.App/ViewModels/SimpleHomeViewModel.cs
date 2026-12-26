@@ -22,7 +22,7 @@ public enum SimpleStep
 }
 
 /// <summary>Une ligne de l'écran simple : un titre court, le « pourquoi » et, pour « À faire vous-même », la marche à suivre.</summary>
-public sealed class SimpleRow(string title, string why, bool undoable = false, object? tag = null, string? advice = null, string? warning = null, string? effect = null, string? risk = null) : ObservableObject
+public sealed class SimpleRow(string title, string why, bool undoable = false, object? tag = null, string? advice = null, string? warning = null, string? effect = null, string? risk = null, string? gain = null) : ObservableObject
 {
     private bool _isChecked = true;
 
@@ -33,6 +33,11 @@ public sealed class SimpleRow(string title, string why, bool undoable = false, o
     public string Why { get; } = ShownText.WithSignsKept(why)!;
 
     public bool HasWhy => !string.IsNullOrWhiteSpace(Why);
+
+    /// <summary>Ce que la ligne apporte (« Gain : … »), écrit en gris sous la raison ; <c>null</c> si la correction n'en dit pas.</summary>
+    public string? Gain { get; } = ShownText.WithSignsKept(gain);
+
+    public bool HasGain => !string.IsNullOrWhiteSpace(Gain);
 
     /// <summary>Peut être défait ensuite : la feuille de confirmation le dit en toutes lettres, pas seulement par une couleur.</summary>
     public bool Undoable { get; } = undoable;
@@ -161,8 +166,8 @@ public sealed class SimpleRow(string title, string why, bool undoable = false, o
 
     public bool HasEffect => !string.IsNullOrWhiteSpace(Effect);
 
-    /// <summary>Tout ce que la ligne dit sous son titre, pour un lecteur d'écran : la raison, ce qu'il faut savoir, l'avertissement, le moment de l'effet.</summary>
-    public string Help => string.Join(" ", new[] { Why, Risk, Warning, Effect }.Where(part => !string.IsNullOrWhiteSpace(part)));
+    /// <summary>Tout ce que la ligne dit sous son titre, pour un lecteur d'écran : la raison, le gain, ce qu'il faut savoir, l'avertissement, le moment de l'effet.</summary>
+    public string Help => string.Join(" ", new[] { Why, Gain, Risk, Warning, Effect }.Where(part => !string.IsNullOrWhiteSpace(part)));
 
     /// <summary>Coché d'avance dans la feuille de confirmation ; la personne peut décocher.</summary>
     public bool IsChecked

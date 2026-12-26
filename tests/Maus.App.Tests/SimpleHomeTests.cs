@@ -868,6 +868,22 @@ public sealed class SimpleHomeTests
     });
 
     [Fact]
+    public void The_sheet_line_says_what_the_fix_brings_under_its_reason_and_for_screen_readers()
+    {
+        // « Optimiser » dit ce que chaque ligne apporte : le gain vient juste après la raison, et le lecteur d'écran l'entend aussi.
+        var withGain = new SimpleRow("Optimisation 1", "Parce que", gain: "Gain : Plus de confidentialité, sans gain de vitesse.", risk: "À savoir : ceci.");
+        var withoutGain = new SimpleRow("Optimisation 2", "Parce que");
+
+        Assert.True(withGain.HasGain);
+        Assert.Equal(TestBench.Shown("Gain : Plus de confidentialité, sans gain de vitesse."), withGain.Gain);
+        Assert.Equal(TestBench.Shown("Parce que Gain : Plus de confidentialité, sans gain de vitesse. À savoir : ceci."), withGain.Help);
+
+        // Sans gain écrit, la ligne ne montre rien de plus.
+        Assert.False(withoutGain.HasGain);
+        Assert.Equal("Parce que", withoutGain.Help);
+    }
+
+    [Fact]
     public void The_sheet_is_the_only_confirmation_so_it_says_what_must_be_read_before() => UiThread.Run(() =>
     {
         var model = WithResults(repair: 2, optimize: 0);

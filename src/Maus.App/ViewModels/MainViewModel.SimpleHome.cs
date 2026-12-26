@@ -621,7 +621,8 @@ public sealed partial class MainViewModel
                 family,
                 SimpleRepairChoices.Select(c => new SimpleRow(c.Title, ShownText.For(c.Why)!, undoable: true, tag: c, warning: ShownText.For(WarningOf(c.Change)),
                     effect: EffectSentence(c.Change.Effect),
-                    risk: c.Change.RiskWithoutPolicy() is { } risk ? T("À savoir : {0}", ShownText.For(risk)) : null)),
+                    risk: c.Change.RiskWithoutPolicy() is { } risk ? T("À savoir : {0}", ShownText.For(risk)) : null,
+                    gain: c.Change.Gain is { } gain ? T("Gain : {0}", ShownText.For(gain)) : null)),
                 policyNotice: PlannedChange.PolicyNoticeFor([.. SimpleRepairChoices.Select(c => c.Change)]),
                 accountNotice: OtherAccountNotice);
             ShowJournalAlert(home);
