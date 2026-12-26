@@ -75,5 +75,5 @@ Writes = [new SettingWrite(SettingKey.Registry("HKLM", CodeIntegrityConfigKey, "
 - Nouveau genre de réglage (ni registre, ni tâche, ni effet visuel, ni alimentation) : `SettingKind`, `SettingsAccessor`, un faux pour les essais et la liste blanche. Demande à l'auteur avant.
 - Une correction qui en défait une autre s'essaie à part : `RoundTrip` applique tout le plan d'un coup.
 - Un scénario existant de `FixableScenarios.cs` ne se renomme pas et ne se change pas : ajoutes-en un autre.
-- Un essai se sert de `FakeRegistry`. Celui qui a vraiment besoin du registre travaille dans une clé d'essai à lui, sous `HKCU\Software`, et la supprime à la fin, même s'il échoue.
+- Un essai se sert de `FakeRegistry`. Celui qui a vraiment besoin du registre : [ecrire-un-essai.md](ecrire-un-essai.md), « Le faux d'abord, le vrai ensuite ».
 - Une garde tombe : corrige le code, ou demande à l'auteur. N'allonge pas une liste de garde pour la faire taire.
