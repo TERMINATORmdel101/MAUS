@@ -30,6 +30,7 @@ Les versions 0.8.3, 0.7.1, 0.6.1, 0.6.0, 0.5.3, 0.5.1 et toutes celles d'avant n
 - **« Voir le constat »** : dans « À faire vous-même », une ligne qui n'avait aucun bouton a maintenant celui-ci, qui ouvre la page Constats au bon endroit.
 - **« Pourquoi ce score ? » mène à chaque constat** qui retire des points, avec le même bouton. Chaque ligne dit dans quelle partie des Constats la chercher, au lieu d'un code comme « M13.cpu-mitigations », qui reste en mode technicien.
 - **Avant de réparer ou d'optimiser, chaque ligne dit ce qu'elle apporte**, sous sa raison : « Gain : Plus de confidentialité, sans gain de vitesse. », par exemple. Il fallait jusqu'ici le chercher dans la page Corrections, sous « Plus de détails ». Un lecteur d'écran le dit aussi.
+- **Sur un compte Windows tout neuf, MAUS pouvait mélanger le clair et le sombre**, avec du texte blanc sur des cartes claires. Tant qu'aucun des deux n'a été choisi dans Windows, MAUS s'affiche maintenant en clair, comme les applications de Windows. Votre choix dans les Paramètres de MAUS passe toujours avant.
 
 ### Droits administrateur et annulation
 
@@ -40,6 +41,7 @@ Les versions 0.8.3, 0.7.1, 0.6.1, 0.6.0, 0.5.3, 0.5.1 et toutes celles d'avant n
 - Deux tâches de démarrage au nom presque identique, rangées dans deux dossiers, ne peuvent plus être confondues au moment de corriger.
 - Les textes qui renvoient à un bouton pour défaire une correction donnent son vrai nom : « Annuler cette correction », dans l'Historique.
 - Marquer un point « voulu » alors que les droits administrateur s'étaient refermés : MAUS dit qu'il refait d'abord son contrôle, et que cela peut prendre une minute.
+- **Une règle du PC interdit les droits administrateur à ce compte ?** MAUS le dit et explique quoi faire, au lieu de conseiller de réessayer ou de redémarrer.
 
 ### Changer de langue
 
@@ -143,6 +145,8 @@ Windows rend parfois une liste vide, sans erreur, à une question qui a toujours
 - **Pendant une réparation, la fenêtre dit depuis combien de minutes elle est en cours** et de quand date le dernier message de l'outil.
 - Quand la liste des logiciels à mettre à jour est très longue, MAUS annonce le nombre vraiment lancé, et non le nombre coché.
 - **Des gains plus justes** : réactiver le Mode Jeu, couper les captures ou rendre la Game Bar disponible dit maintenant ce que cela apporte. Pour les effets visuels, la ligne ne commence plus par « Gain : Gain », et réactiver le lissage des polices ne promet plus un Windows plus réactif.
+- **« Désactiver les Widgets » prévient d'avance** que Windows peut refuser ce changement, même avec les droits administrateur : c'est le cas sur un Windows 11 25H2 (build 26200). MAUS vous le dit alors, et rien n'est changé.
+- **« Attendez » dans l'Historique** : une annulation demandée pendant qu'une autre se termine, ou pendant un audit, reçoit la réponse « attendez ». Cette réponse s'en va maintenant quand le travail est fini ; avant, elle restait affichée, comme si MAUS travaillait toujours.
 
 ### Suivi
 
@@ -204,12 +208,13 @@ Windows rend parfois une liste vide, sans erreur, à une question qui a toujours
 - **Message d'erreur** : un bouton « Copier le texte » (ou Ctrl + C) copie l'erreur pour demander de l'aide. Votre nom d'utilisateur et le nom du PC sont masqués.
 - **« À propos » dit quels dossiers MAUS laisse sur le PC** et ce qu'il faut faire avant de les supprimer. Deux boutons les montrent dans l'Explorateur.
 
-### Documents
+### Documents et fabrication
 
 - **[MAUS pour un technicien](docs/technicien.md)** : une page pour dépanner le PC de quelqu'un d'autre, de l'installation au rapport à remettre.
 - **[Critères de la bêta](docs/criteres-beta.md)** : ce qu'elle doit réussir, les essais en vrai et leur résultat, et les défauts connus.
 - **README** : la commande winget qui installe la version signée du Microsoft Store, et la limite des PC à processeur ARM (jamais essayé).
 - **Pour qui veut modifier MAUS** : deux guides de plus, [écrire un essai](docs/guides/ecrire-un-essai.md) et [relire les pages en images](docs/guides/images-des-pages.md).
+- **Chaque nouvel installateur est essayé sur des machines neuves de GitHub** ([essai-reparation.ps1](tools/essai-reparation.ps1)) : un programme ouvre le vrai MAUS, teste, répare, optimise et annule, puis relit chaque réglage dans Windows. Il vérifie aussi que cette version annule les corrections d'une version publiée avant elle.
 
 ## 0.9.0 — 26/12/2026 — trois nouvelles scènes à regarder dans le benchmark, et la santé des disques mieux lue
 

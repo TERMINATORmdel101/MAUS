@@ -41,6 +41,11 @@ public static class ErrorText
             T("Un fichier ou un dossier attendu est introuvable. Que faire : si MAUS vient d'être déplacé ou mis à jour, fermez-le et rouvrez-le ; sinon, réinstallez-le."),
         Win32Exception { NativeErrorCode: 1460 } or TimeoutException =>
             T("Windows n'a pas répondu à temps. Que faire : réessayez dans un instant ; si cela continue, redémarrez le PC."),
+
+        // ERROR_ACCESS_DISABLED_BY_POLICY : une règle du PC interdit les droits à ce compte, ou bloque le programme. Réessayer ou redémarrer
+        // n'y change rien.
+        Win32Exception { NativeErrorCode: 1260 } =>
+            T("Windows bloque cette action, à cause d'une règle de ce PC. Que faire : essayez depuis un compte administrateur, ou demandez à la personne qui gère ce PC."),
         Win32Exception win32 => T("Windows a renvoyé une erreur (code {0}). Que faire : réessayez ; si cela continue, redémarrez le PC.", win32.NativeErrorCode),
         PathTooLongException => T("Le chemin du fichier est trop long pour Windows. Que faire : choisissez un dossier moins profond."),
         IOException { HResult: unchecked((int)0x80070020) or unchecked((int)0x80070021) } =>

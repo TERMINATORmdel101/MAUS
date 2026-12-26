@@ -421,6 +421,7 @@ public sealed partial class MainViewModel : ObservableObject
             CanStopAudit = false;
             _notReadAgain = !fresh && (_notReadAgain || _onlyVerifying);
             IsRunning = false;
+            EndBusyAnswer();
             StopAuditClock();
             RefreshShownFollowCards();
 

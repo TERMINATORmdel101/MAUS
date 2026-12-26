@@ -136,6 +136,105 @@ jobs:
           PANNE: ${{ inputs.panne }}
         run: ./tools/essai-installation.ps1 -Dossier artifacts/installer -Panne $env:PANNE
 
+  # Le vrai MAUS, sur des machines neuves : tester, réparer, optimiser, annuler, et chaque réglage relu dans Windows sans lui
+  # (tools/essai-reparation.ps1). « corrigé par » : une version publiée corrige, celle-ci est installée par-dessus et annule.
+  reparation:
+    name: reparation (${{ matrix.nom }})
+    needs: installateur
+    if: ${{ !inputs.panne || inputs.panne == 'aucune' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nom: Windows 11
+            dossier: w11
+            machine: windows-11-arm
+            mode: comme-un-pc
+          - nom: Windows Server
+            dossier: serveur
+            machine: windows-2025
+            mode: comme-un-pc
+          - nom: corrigé par la 0.8.8, Windows 11
+            dossier: 088-w11
+            machine: windows-11-arm
+            ancienne: 0.8.8
+            mode: comme-un-pc
+          - nom: corrigé par la 0.8.8, avec les droits, Windows Server
+            dossier: 088-serveur
+            machine: windows-2025
+            ancienne: 0.8.8
+            mode: avec-droits
+          - nom: corrigé par la 0.9.0, Windows 11
+            dossier: 090-w11
+            machine: windows-11-arm
+            ancienne: 0.9.0
+            mode: comme-un-pc
+          - nom: corrigé par la 0.9.0, avec les droits, Windows Server
+            dossier: 090-serveur
+            machine: windows-2025
+            ancienne: 0.9.0
+            mode: avec-droits
+          - nom: second compte, Windows Server
+            dossier: second-compte
+            machine: windows-2025
+            mode: sans-droits
+          - nom: compte standard, droits refusés, Windows 11
+            dossier: refus
+            machine: windows-11-arm
+            mode: refus
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 30
+    # Comme pour « essai » : un échec se voit sur la page du passage, sans rien bloquer.
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - name: Code du dépôt
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Installateur fabriqué ci-dessus
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: MAUS-installation
+          path: artifacts/nouvelle
+
+      # Fichier public, pris à son adresse, sans aucun droit sur le dépôt ; son empreinte est celle de la page de sa version.
+      - name: Version publiée
+        if: ${{ matrix.ancienne }}
+        shell: pwsh
+        env:
+          ANCIENNE: ${{ matrix.ancienne }}
+        run: |
+          $hashes = @{
+            '0.8.8' = 'FC095A8D55F72B18D626E562E29A7430B928187E8D9773E4B3081FBB8CD2F8A5'
+            '0.9.0' = 'DE63FFDCA189FA69A89558B36C04AF65B70325B19F61CD83EF69D9EEB42239C7'
+          }
+          $null = New-Item -ItemType Directory -Force artifacts/ancienne
+          $file = "artifacts/ancienne/MAUS-$env:ANCIENNE-installation.exe"
+          Invoke-WebRequest -Uri "https://github.com/TERMINATORmdel101/MAUS/releases/download/$env:ANCIENNE/MAUS-$env:ANCIENNE-installation.exe" -OutFile $file
+          $hash = (Get-FileHash -Algorithm SHA256 $file).Hash
+          if (-not $hashes[$env:ANCIENNE] -or $hash -ne $hashes[$env:ANCIENNE]) { throw "Empreinte inattendue pour $env:ANCIENNE : $hash" }
+
+      - name: Ouvrir, tester, corriger, annuler
+        shell: pwsh
+        env:
+          ANCIENNE: ${{ matrix.ancienne }}
+          MODE: ${{ matrix.mode }}
+        run: |
+          $old = if ($env:ANCIENNE) { 'artifacts/ancienne' } else { '' }
+          ./tools/essai-reparation.ps1 -Nouvelle artifacts/nouvelle -Ancienne $old -Images artifacts/images -Mode $env:MODE
+
+      - name: Images de l'écran
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: images-${{ matrix.dossier }}
+          path: artifacts/images
+          retention-days: 7
+          if-no-files-found: ignore
+
   # Branche d'essai seulement : la version publiée, puis celle-ci par-dessus, sur une machine neuve.
   mise-a-jour:
     needs: installateur

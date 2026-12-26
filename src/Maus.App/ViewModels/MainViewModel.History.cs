@@ -204,6 +204,7 @@ public sealed partial class MainViewModel
         }
 
         OnPropertyChanged(nameof(CanApply));
+        EndBusyAnswer();
     }
 
     private bool _journalRead;
@@ -597,10 +598,31 @@ public sealed partial class MainViewModel
             : null;
         if (busy is not null)
         {
+            _busyAnswer = busy;
             AnswerRevert(AboveFixReport(busy));
         }
 
         return busy is not null;
+    }
+
+    /// <summary>« Attendez… », affiché au-dessus du compte rendu tant que le travail nommé n'est pas fini.</summary>
+    private string? _busyAnswer;
+
+    /// <summary>
+    /// Plus rien en cours : « attendez… » s'en va, le compte rendu en dessous reste. La page ne bouge pas : ce n'est pas une nouvelle réponse.
+    /// Un compte rendu écrit entre-temps l'a déjà remplacé : il n'y a alors rien à retirer.
+    /// </summary>
+    private void EndBusyAnswer()
+    {
+        if (_busyAnswer is not { } answer || IsWriting || IsRunning)
+        {
+            return;
+        }
+
+        _busyAnswer = null;
+        FixReport = FixReport == answer
+            ? string.Empty
+            : FixReport.Replace(answer + Environment.NewLine + Environment.NewLine, string.Empty, StringComparison.Ordinal);
     }
 
     /// <summary>Une réponse passagère, au-dessus du compte rendu affiché, qui reste ; une seule fois si elle y est déjà.</summary>
