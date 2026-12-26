@@ -8,11 +8,11 @@
 
 > MAUS est conçu et codé avec Claude, une IA d'Anthropic, sous la direction de son auteur, technicien de maintenance en informatique.
 
-**Gratuit · Libre (GPL-3.0) · Aucune donnée collectée · Version alpha 0.8.9**
+**Gratuit · Libre (GPL-3.0) · Aucune donnée collectée · Version alpha 0.9.0**
 
-> **Nouveau, la 0.8.9 (23 décembre 2026) :** la version corrigée. Plusieurs centaines de défauts réglés : conseils plus justes, moins de fausses alertes, tests qui disent ce qu'ils n'ont pas pu mesurer, retour en arrière plus facile à trouver.
+> **Nouveau, la 0.9.0 (26 décembre 2026) :** trois nouvelles scènes à regarder en plein écran dans le benchmark, sans score : la Terre vue de l'orbite, une aube en montagne et une ville sous la pluie. Le benchmark démarre plus vite et dit pourquoi il s'est arrêté. Avec les droits administrateur, MAUS lit aussi les erreurs des disques durs et des SSD SATA (pas encore essayé sur un vrai disque de ce type).
 >
-> *New in 0.8.9 (December 23, 2026): the corrected version. Several hundred defects fixed: more accurate advice, fewer false alarms, tests that say what they could not measure, an undo that is easier to find.*
+> *New in 0.9.0 (December 26, 2026): three new scenes to watch in full screen in the benchmark, without a score: the Earth from orbit, dawn in the mountains and a city in the rain. The benchmark starts faster and says why it stopped. With administrator rights, MAUS also reads the errors of hard drives and SATA SSDs (not yet tried on a real drive of this kind).*
 
 **Disponible sur le [Microsoft Store](https://apps.microsoft.com/detail/9NXNPZX2LFQF)** depuis novembre 2026. Ou avec winget :
 
@@ -37,12 +37,13 @@ MAUS is a free, open-source Windows 11 utility. Click “Test my PC” ([screens
 
 Available in English, French, Spanish, German and Brazilian Portuguese; the translations are made with Claude and have not been checked by native speakers yet. Alpha version, designed and coded with Claude, an AI by Anthropic, under the direction of its author, an IT maintenance technician. A problem, or a mistake in a text? Open an [issue](https://github.com/TERMINATORmdel101/MAUS/issues) (free GitHub account needed) or, without an account, write to the address given on the [MAUS help site](https://sites.google.com/view/maus-help/accueil), with your MAUS version. If MAUS stopped on an error, attach the latest `erreur-…` file from `%LocalAppData%\MAUS\logs`; read it first, issues are public.
 
-**Install.** The easiest way is the [Microsoft Store](https://apps.microsoft.com/detail/9NXNPZX2LFQF): that version is signed by Microsoft and updates itself. Or run `winget install TERMINATORmdel101.MAUS` in a terminal, or download `MAUS-<version>-installation.exe` from the [latest release](https://github.com/TERMINATORmdel101/MAUS/releases/latest). In the Store, the publisher is named TERMINATEURmdel101; on GitHub and winget, TERMINATORmdel101: it is the same author. You need an x64 processor; .NET is included. Tried on Windows 11 26H2. Installs from 23H2, a version Microsoft no longer maintains. MAUS opens in the display language of Windows, or in English if it does not have that language. Try it first on a PC whose data is backed up.
+**Install.** The easiest way is the [Microsoft Store](https://apps.microsoft.com/detail/9NXNPZX2LFQF): that version is signed by Microsoft and updates itself. Or run `winget install TERMINATORmdel101.MAUS` in a terminal, or download `MAUS-<version>-installation.exe` from the [latest release](https://github.com/TERMINATORmdel101/MAUS/releases/latest). In the Store, the publisher is named TERMINATEURmdel101; on GitHub and winget, TERMINATORmdel101: it is the same author. You need an x64 processor; .NET is included. Since 0.9.0 the download is clearly larger: it contains the pictures of the new benchmark scenes. Tried on Windows 11 26H2. Installs from 23H2, a version Microsoft no longer maintains. MAUS opens in the display language of Windows, or in English if it does not have that language. Try it first on a PC whose data is backed up.
 
-**Tried on the author's Windows PCs**, with versions 0.8.6 to 0.8.7.2, and 0.8.9 for the first two lines:
+**Tried on the author's Windows PCs**, with versions 0.8.6 to 0.8.7.2, 0.8.9 for the first two lines, and 0.9.0 before its last changes for the third:
 
 - the simple home screen: the PC test, one optimization with administrator rights and its restore point, the check that follows, then the undo from the History page;
 - the detailed memory reading on an AMD Ryzen 9 9900X3D (DDR5): current timings, clocks and voltages identical to those of ZenTimings;
+- two of the three new benchmark scenes, the Earth and the city, watched in full screen on a GeForce RTX 2080 Ti;
 - the audit with and without administrator rights, a fix applied then undone, a restore point, the Follow-up page;
 - the full benchmark in 1440p and 4K (Intel processor);
 - the audit without administrator rights on an AMD Ryzen 9 9900X3D PC (DDR5, NVIDIA card, AMD integrated graphics);
@@ -52,8 +53,9 @@ Available in English, French, Spanish, German and Brazilian Portuguese; the tran
 
 - the "Repair" button of the simple home screen, most of what is new in 0.8.8 and most of the corrections in 0.8.9;
 - the Windows repair (DISM, then SFC), a complete software update through winget, actions on the graphics driver, installing or removing PawnIO, undoing fixes after reinstalling MAUS;
-- the benchmark with administrator rights, or complete in 1080p and 720p;
-- battery wear history on a real laptop, memory details on other AMD processors, the Curve Optimizer test on AMD, dedicated AMD and Intel graphics cards, the health counters of a hard disk or a SATA SSD.
+- the "Watch the new scenes" button of the benchmark, and these scenes on a dedicated AMD card, an Intel card or a laptop;
+- the benchmark with administrator rights, or complete in 1080p and 720p, or stopped by sleep, full memory or a missing graphics driver;
+- battery wear history on a real laptop, memory details on other AMD processors, the Curve Optimizer test on AMD, dedicated AMD and Intel graphics cards and their Resizable BAR, the health counters of a hard drive or a SATA SSD.
 
 <details>
 <summary><b>“Unknown publisher” warning, update, uninstall</b></summary>
@@ -89,7 +91,7 @@ The rest of this page is in French, except the [code signing policy](#code-signi
 | Atelier > Tests | Benchmark |
 |---|---|
 | ![Onglet Tests de l'Atelier : processeur, mémoire, carte graphique, disque, réseau, écran et périphériques, avec « Tout tester »](docs/captures/atelier-tests.png) | ![Page Benchmark : tests, DirectX 11 ou 12, résolution, lancer de rayons, avec un résultat d'exemple](docs/captures/benchmark.png) |
-| Processeur, mémoire vive et mémoire vidéo testés à fond, avec arrêt automatique en cas de surchauffe quand la température et sa limite sont lisibles. | Benchmark visuel en plein écran : cinq scènes, un test de lancer de rayons, le processeur. |
+| Processeur, mémoire vive et mémoire vidéo testés à fond, avec arrêt automatique en cas de surchauffe quand la température et sa limite sont lisibles. | Benchmark visuel en plein écran : cinq scènes, un test de lancer de rayons, le processeur. Et trois nouvelles scènes à regarder, sans score. |
 
 <p align="center"><img src="docs/captures/surveillance.png" alt="Fenêtre de surveillance : images par seconde, erreurs matérielles et de Windows, températures, consommation et fréquences en direct" width="360"></p>
 
@@ -113,7 +115,7 @@ The rest of this page is in French, except the [code signing policy](#code-signi
 - **Atelier matériel** : fiche d'identité du PC (mémoire et carte graphique comprises), jauges de sécurité (températures, tensions), mesures en direct, gestionnaire des tâches qui explique les processus courants et signale les autres, « Pourquoi mon PC est lent ? », capacité passée de la batterie, tests du processeur (dont, en mode technicien, un programme complet pour valider un Curve Optimizer ou un undervolt), de la mémoire vive et de la mémoire vidéo. Un test s'arrête de lui-même si la carte graphique atteint son seuil de ralentissement (NVIDIA seulement), si le processeur dépasse sa limite de 5 °C ou plus, ou s'il reste 10 minutes à cette limite (Intel et la plupart des Ryzen de bureau depuis la série 2000). La température du processeur demande le pilote PawnIO : sans elle, ou sans limite connue, pas d'arrêt sur ce critère, et MAUS le dit avant le test.
 - **Mémoire en détail** (avec le pilote libre PawnIO, installé seulement si vous le voulez) : en mode technicien, puce SPD de chaque barrette (profils JEDEC, XMP, EXPO), timings réels sur Ryzen et Intel Core, FCLK / UCLK / MCLK sur Ryzen (timings comparés à d'autres outils sur deux processeurs seulement : CPU-Z sur un Core i7-8700K, ZenTimings sur un Ryzen 9 9900X3D) ; pour tous, vraie température, tension et consommation du processeur.
 - **Images par seconde** au-dessus du jeu, **relevé pendant une partie** (températures, goulots d'étranglement, bilan clair, export CSV) et **vos résultats précédents** (Atelier, onglet Tests) pour voir l'effet d'un réglage.
-- **Benchmark visuel** (DirectX 11 et 12, lancer de rayons, processeur), avec arrêt de sécurité si la carte graphique atteint son seuil de ralentissement (NVIDIA seulement, quand la carte donne ce seuil ; la chaleur du processeur n'arrête normalement pas une passe, ni sur Intel ni sur les Ryzen), et comparaison avec un ami. Une passe dure une douzaine de minutes. Un second bouton montre trois nouvelles scènes en démonstration, sans score.
+- **Benchmark visuel** (DirectX 11 et 12, lancer de rayons, processeur), avec arrêt de sécurité si la carte graphique atteint son seuil de ralentissement (NVIDIA seulement, quand la carte donne ce seuil ; la chaleur du processeur n'arrête normalement pas une passe, ni sur Intel ni sur les Ryzen), et comparaison avec un ami. Une passe dure une douzaine de minutes. « Voir les nouvelles scènes » montre, pendant environ cinq minutes, la Terre vue de l'orbite, une aube en montagne et une ville sous la pluie : une démonstration sans score, faite pour être lourde (« 720p léger » d'abord avec une puce graphique intégrée ou une carte de moins de 3 Go).
 - **Audit automatique chaque semaine** (au choix, avec « Toutes les fonctionnalités » : Paramètres de MAUS, onglet « Comportement ») : MAUS se signale selon votre choix (par défaut : seulement un problème rouge). Avec la version du Microsoft Store, chaque mise à jour de MAUS l'arrête : à l'ouverture suivante, l'accueil propose de le remettre en place.
 - **Stockage** : ce qui prend de la place sur le disque (sans rien supprimer ni faire télécharger ; les dossiers de Windows sont expliqués) et test de vitesse du disque.
 - **Autres tests** (Atelier > Tests) : refroidissement, vraie capacité d'une clé USB, latence des pilotes, écran, clavier et souris, haut-parleurs, batterie, signal Wi-Fi. « Enregistrer le contrôle technique » réunit sur une page le dernier audit, les résultats des tests et les corrections faites depuis l'ouverture de MAUS.
@@ -133,12 +135,13 @@ Ces droits ne sont donnés qu'à un **moteur** séparé : il n'accepte qu'une li
 
 ## État du projet
 
-Version actuelle : **0.8.9** (23 décembre 2026), en **alpha** : à essayer d'abord sur un PC dont les données sont sauvegardées. Elle paraît d'abord sur GitHub, puis sur winget et le Microsoft Store, après leur validation. Elle passe plus de 6 800 tests automatiques, avec registre, WMI et matériel simulés.
+Version actuelle : **0.9.0** (26 décembre 2026), en **alpha** : à essayer d'abord sur un PC dont les données sont sauvegardées. Elle paraît d'abord sur GitHub, puis sur winget et le Microsoft Store, après leur validation. Elle passe plus de 7 300 tests automatiques, avec registre, WMI et matériel simulés.
 
-**Essayé en vrai**, sur les PC Windows de l'auteur, avec les versions 0.8.6 à 0.8.7.2, et la 0.8.9 pour les deux premières lignes :
+**Essayé en vrai**, sur les PC Windows de l'auteur, avec les versions 0.8.6 à 0.8.7.2, la 0.8.9 pour les deux premières lignes, et la 0.9.0 avant ses dernières retouches pour la troisième :
 
 - l'accueil simple : le test du PC, une optimisation avec les droits administrateur et son point de restauration, la vérification qui suit, puis l'annulation depuis l'Historique ;
 - la lecture détaillée de la mémoire sur un AMD Ryzen 9 9900X3D (DDR5) : timings en cours, horloges et tensions identiques à ceux de ZenTimings ;
+- deux des trois nouvelles scènes du benchmark, la Terre et la ville, regardées en plein écran sur une GeForce RTX 2080 Ti ;
 - l'audit avec et sans droits administrateur, une correction appliquée puis annulée, un point de restauration, la page Suivi, la fenêtre de confirmation du moteur, « Refermer les droits » ;
 - le benchmark complet en 1440p et en 4K (processeur Intel) ;
 - l'audit sans droits administrateur sur un PC AMD Ryzen 9 9900X3D (mémoire DDR5, carte NVIDIA, puce graphique AMD) ;
@@ -148,20 +151,22 @@ Version actuelle : **0.8.9** (23 décembre 2026), en **alpha** : à essayer d'ab
 
 - le bouton « Réparer » de l'accueil simple, la plupart des nouveautés de la 0.8.8 et des corrections de la 0.8.9 ;
 - la réparation DISM puis SFC avec sa progression, une mise à jour de logiciel par winget menée jusqu'au bout, une action sur le pilote graphique, PawnIO installé ou retiré sans droits, le bouton « Remettre en place », l'annulation de corrections après avoir réinstallé MAUS ;
-- une passe du benchmark lancée avec les droits administrateur, le benchmark complet en 1080p et en 720p ;
-- la capacité passée de la batterie sur un vrai portable, la fiche mémoire détaillée sur les autres processeurs AMD, le test Curve Optimizer sur un processeur AMD, les cartes graphiques AMD dédiées et Intel, les compteurs de santé d'un disque dur ou d'un SSD SATA.
+- le bouton « Voir les nouvelles scènes » du benchmark, et ces scènes sur une carte AMD dédiée, une carte Intel ou un portable ;
+- une passe du benchmark lancée avec les droits administrateur, le benchmark complet en 1080p et en 720p, une passe arrêtée par une mise en veille, une mémoire pleine ou un pilote graphique manquant ;
+- la capacité passée de la batterie sur un vrai portable, la fiche mémoire détaillée sur les autres processeurs AMD, le test Curve Optimizer sur un processeur AMD, les cartes graphiques AMD dédiées et Intel et leur Resizable BAR, les compteurs de santé d'un disque dur ou d'un SSD SATA.
 
 Dernières versions (toutes sont dans [CHANGELOG.md](CHANGELOG.md)) :
 
 | Version | Nouveautés |
 |---|---|
+| **0.9.0** | Trois nouvelles scènes à regarder dans le benchmark, sans score : la Terre vue de l'orbite, une aube en montagne, une ville sous la pluie ; benchmark plus rapide à démarrer, qui dit pourquoi il s'est arrêté ; santé des disques durs et des SSD SATA, et Resizable BAR des cartes AMD et Intel Arc, demandés autrement à Windows ; téléchargement plus gros |
 | **0.8.9** | La version corrigée, plusieurs centaines de corrections : un même problème compté une seule fois, moins de fausses alertes, conseils en français courant, tests qui disent ce qu'ils n'ont pas pu mesurer, fin de réparation détaillée avec un rapport, bouton « Voir mes corrections » dans l'Historique |
 | **0.8.8.1** | Petite correction : les constats portent un nom neutre, et l'accueil dit l'état constaté et l'état attendu, ou ce que MAUS va faire |
 | **0.8.8** | Nouvel accueil simple « Tester mon PC » ; fiches de la mémoire et de la carte graphique plus complètes ; outils de passionnés rangés dans le mode technicien ; image de votre PC à partager ; allemand et portugais du Brésil |
 
 ## Installer
 
-Configuration requise : Windows 11, processeur x64. Essayé sur Windows 11 26H2. S'installe à partir de 23H2 (build 22631), version que Microsoft n'entretient plus.
+Configuration requise : Windows 11, processeur x64. Essayé sur Windows 11 26H2. S'installe à partir de 23H2 (build 22631), version que Microsoft n'entretient plus. Depuis la 0.9.0, le téléchargement est nettement plus gros : il contient les images des nouvelles scènes du benchmark.
 
 **Le plus simple : le [Microsoft Store](https://apps.microsoft.com/detail/9NXNPZX2LFQF)**. Le paquet du Store est signé par Microsoft : Windows n'affiche pas l'avertissement SmartScreen, et le Store installe les mises à jour. Sur le Store, l'éditeur s'appelle TERMINATEURmdel101 ; sur GitHub et winget, TERMINATORmdel101 : c'est le même auteur.
 
