@@ -152,6 +152,8 @@
                     </Border>
                     <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.ShowSavedReport}" Command="{Binding ShowSavedReportCommand}" VerticalAlignment="Center" Margin="12,0,0,0"
                             Visibility="{Binding HasSavedReport, Converter={StaticResource BoolToVisibility}}" />
+                    <Button DockPanel.Dock="Right" Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.RestartPc}" ToolTip="{x:Static app:Ui.RestartPcTip}" Command="{Binding RestartPcCommand}" VerticalAlignment="Center" Margin="12,0,0,0"
+                            Visibility="{Binding ShowRestartPcInNotice, Converter={StaticResource BoolToVisibility}}" />
                     <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" VerticalAlignment="Center" />
                 </DockPanel>
             </ContentControl>

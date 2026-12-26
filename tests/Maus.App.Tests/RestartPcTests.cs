@@ -5,6 +5,7 @@ using Maus.App.Views;
 using Maus.Core;
 using Maus.Core.Engine.Broker;
 using Maus.Core.Fixes;
+using Maus.Core.Follow;
 using Maus.Core.Simple;
 
 namespace Maus.App.Tests;
@@ -243,6 +244,100 @@ public sealed class RestartPcTests
         await finish();
         Assert.Equal(report, bench.ViewModel.FixReport);
         Assert.Single(bench.PcRestarts);
+    });
+
+    /// <summary>winget travaille dans sa fenêtre et MAUS ne sait pas s'il a fini : la question le dit, sans refuser. Rien si aucune ne s'est ouverte.</summary>
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void The_question_warns_about_software_updates_started_by_maus(bool? opened, bool warned) => OnPage(simple: false, async bench =>
+    {
+        if (opened is { } ran)
+        {
+            bench.SoftwareList = () => new(true, [new("Logiciel A", "A.A", "1", "2")]);
+            bench.PickSoftware = all => all;
+            bench.ViewModel.StartSoftwareUpdates = chosen => (new ToolOutcome(ran), chosen.Count);
+            bench.ViewModel.UpdateSoftwareCommand.Execute(null);
+            await Until(() => bench.ViewModel.UpdateSoftwareCommand.CanExecute(null));
+        }
+
+        await ClickAsync(bench, simple: false);
+
+        var message = Assert.Single(bench.Questions).Message;
+        Assert.Equal(warned, message.Contains("une mise à jour de logiciels lancée par MAUS est peut-être encore en cours dans sa fenêtre de commande. Attendez qu'elle ait fini.", StringComparison.Ordinal));
+        Assert.Single(bench.PcRestarts);
+    });
+
+    private static async Task RepairAsync(TestBench bench, bool ran = true)
+    {
+        bench.Fake.Answers["RunToolAsync"] = _ => new ToolOutcome(ran, "SFC : fini.");
+        bench.ViewModel.RepairWindowsCommand.Execute(null);
+        await Until(() => bench.ViewModel.RepairWindowsCommand.CanExecute(null));
+    }
+
+    /// <summary>« Réparer les fichiers de Windows » finit par un redémarrage : le bouton et le rappel suivent, seulement si les outils ont travaillé.</summary>
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    public void A_repair_of_windows_offers_the_button_once_done(bool accepted, bool ran, bool offered) => UiThread.Run(async () =>
+    {
+        var before = AppearanceManager.Current;
+        AppearanceManager.Apply(before with { TechnicianMode = false, RestartPendingSince = null });
+        try
+        {
+            using var bench = new TestBench { Answer = (_, _) => accepted };
+            var home = bench.ViewModel.SimpleHome;
+
+            await RepairAsync(bench, ran);
+
+            Assert.Equal("Réparer les fichiers de Windows ?", Assert.Single(bench.Questions).Title);
+            Assert.Equal(offered, bench.ViewModel.HasRestartPending);
+            Assert.Equal(offered, home.MustRestartPc);
+            Assert.Equal(offered, home.RestartNote?.Contains("réparations", StringComparison.Ordinal) == true);
+        }
+        finally
+        {
+            AppearanceManager.Apply(before);
+        }
+    });
+
+    /// <summary>
+    /// Le journal ne connaît pas les réparations de Windows : annuler la seule correction qui attendait un redémarrage ne fait pas oublier
+    /// celui de la réparation, même si MAUS a été fermé entre-temps. Une réparation d'avant le dernier redémarrage ne retient plus rien.
+    /// </summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void Undoing_the_last_fix_keeps_the_reminder_of_a_repair_made_since_the_restart(bool since, bool reopened) => OnPage(simple: true, async bench =>
+    {
+        if (since)
+        {
+            await RepairAsync(bench);
+        }
+        else
+        {
+            new RepairRunStore(bench.RepairsPath).Add(new(DateTimeOffset.Now.AddYears(-1), "SFC : fini."));
+        }
+
+        var model = reopened ? bench.Reopen() : bench.ViewModel;
+        await Until(() => model.HasLastRepair);
+        await model.RunAuditAsync();
+        Assert.True(model.HasRestartPending);
+        bench.Fake.Answers["RevertAsync"] = _ =>
+        {
+            var entry = Assert.Single(bench.Sessions[0].Entries);
+            (entry.State, entry.RevertedAt) = (EntryState.Reverted, DateTimeOffset.Now);
+            return new RevertResult(null, [new RevertOutcome(entry.ChangeId, entry.ChangeTitle, "réglage", RevertStatus.Reverted, "Valeur d'origine remise.", ChangeEffect.Restart, DateTimeOffset.Now)]);
+        };
+
+        await model.RevertEverythingAsync();
+
+        Assert.Contains("RevertAsync", bench.Fake.Calls);
+        Assert.Equal(since, model.HasRestartPending);
+        Assert.Equal(since, model.SimpleHome.MustRestartPc);
     });
 
     /// <summary>Le bouton suit le redémarrage attendu : ni après une correction immédiate, ni pour fermer sa session, ni pour l'Explorateur.</summary>

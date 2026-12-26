@@ -1244,6 +1244,31 @@ public sealed partial class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMa
         await FinishAsync();
     });
 
+    /// <summary>« C'est fait, vérifiez » répond que Windows attend un redémarrage : un seul bouton pour le faire, sur le constat et sur « À faire vous-même ».</summary>
+    [Fact]
+    public Task The_answer_that_windows_waits_for_a_restart_shows_one_button() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: false);
+        var model = new SimpleHomeViewModel();
+        var screen = new SimpleHome { DataContext = model, Say = _ => { } };
+        using var page = new HwndSource(new HwndSourceParameters("essai") { WindowStyle = 0, ParentWindow = new IntPtr(-3) }) { RootVisual = screen };
+        Finding[] findings = [TestBench.Finding("M06.main", FindingStatus.Problem, fixable: false)];
+        model.ShowResults(SimpleVerdict.From([new ModuleResult("M06", "Module", findings, TimeSpan.Zero)], null), string.Empty, DateTimeOffset.Now, estimated: true);
+        model.Notice = "essai";
+
+        foreach (var (step, waits) in new[] { (SimpleStep.Results, true), (SimpleStep.DoItYourself, true), (SimpleStep.Results, false), (SimpleStep.DoItYourself, false) })
+        {
+            model.Step = step;
+            model.WindowsWaitsForRestart = waits;
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            var shown = Find<Button>(screen).Where(b => b.IsVisible && Equals(b.Content, Ui.RestartPc)).ToList();
+            Assert.True(shown.Count == (waits ? 1 : 0), $"{step}, redémarrage {(waits ? "attendu" : "pas attendu")} : {shown.Count} bouton(s) « {Ui.RestartPc} »");
+            Assert.All(shown, b => Assert.Same(model.RestartPcCommand, b.Command));
+        }
+
+        await FinishAsync();
+    });
+
     /// <summary>
     /// L'outil d'un point a son bouton dans le bloc rouge et sur « À faire vous-même », nommé avec le point pour un lecteur d'écran ; un point
     /// sans outil n'a pas de bouton vide.

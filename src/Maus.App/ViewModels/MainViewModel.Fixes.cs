@@ -699,7 +699,10 @@ public sealed partial class MainViewModel
         Announce(Announcer.Join(ended.ReplaceLineEndings("\n").Split('\n')));
         if (outcome.Ran)
         {
-            await KeepRepairAsync(ended, DateTimeOffset.Now);
+            // Dans cet ordre : une annulation finie entre les deux effacerait le rappel d'une réparation pas encore notée.
+            var at = DateTimeOffset.Now;
+            await KeepRepairAsync(ended, at);
+            RememberRestart(at);
         }
     });
 
@@ -933,7 +936,8 @@ public sealed partial class MainViewModel
 
     /// <summary>
     /// Mises à jour de logiciels lancées depuis l'ouverture de MAUS : l'heure et le nombre. Le rapport montre celles faites depuis le jour de
-    /// l'audit. En mémoire seulement, car winget travaille dans sa propre fenêtre et MAUS ne sait pas ce qu'il a fait.
+    /// l'audit. En mémoire seulement, car winget travaille dans sa propre fenêtre et MAUS ne sait pas ce qu'il a fait, ni s'il a fini :
+    /// « Redémarrer le PC » en prévient (<see cref="RestartPcRisk"/>).
     /// </summary>
     private readonly List<(DateTimeOffset At, int Count)> _softwareLaunches = [];
 
@@ -1021,7 +1025,7 @@ public sealed partial class MainViewModel
     {
         // Regardé de nouveau après la question : un travail a pu commencer pendant qu'elle était ouverte.
         if (SaysBusyBeforeRestart()
-            || !Confirm(T("Redémarrer le PC ?"), Maus.Core.Reporting.ConfirmationText.Build(PcRestart.Warning, reminder: Maus.Core.Legal.Disclaimer.OperationReminder))
+            || !Confirm(T("Redémarrer le PC ?"), Maus.Core.Reporting.ConfirmationText.Build(PcRestart.Warning, risk: RestartPcRisk, reminder: Maus.Core.Legal.Disclaimer.OperationReminder))
             || SaysBusyBeforeRestart())
         {
             return null;
@@ -1034,6 +1038,11 @@ public sealed partial class MainViewModel
         AnnounceEnd(answer);
         return answer;
     }
+
+    /// <summary>Ce que la question dit de plus quand MAUS a ouvert la fenêtre de commande de winget. Pas un refus : elle reste ouverte une fois tout fini.</summary>
+    private string? RestartPcRisk => _softwareLaunches.Count == 0
+        ? null
+        : T("une mise à jour de logiciels lancée par MAUS est peut-être encore en cours dans sa fenêtre de commande. Attendez qu'elle ait fini.");
 
     /// <summary>
     /// Le redémarrage du PC, demandé à Windows par la fenêtre elle-même (jamais par le moteur administrateur). Remplaçable pour les tests, et
@@ -1100,7 +1109,7 @@ public sealed partial class MainViewModel
         IsRestartStillDue(_restartPendingSince, LastBoot, SessionOpened, _restartPendingSession, Environment.TickCount64, _restartPendingUptime);
 
     public string RestartPendingNote => _restartPendingSince is { } since
-        ? ShownText.For(T("Redémarrage à faire : les corrections ou annulations du {0} ne prennent tout leur effet qu'après un redémarrage du PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter »). Jusque-là, ce que MAUS constate peut ne pas correspondre à l'effet réel.", since.ToLocalTime().ToString("d", Culture)))!
+        ? ShownText.For(T("Redémarrage à faire : les corrections, annulations ou réparations du {0} ne prennent tout leur effet qu'après un redémarrage du PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter »). Jusque-là, ce que MAUS constate peut ne pas correspondre à l'effet réel.", since.ToLocalTime().ToString("d", Culture)))!
         : string.Empty;
 
     private DateTimeOffset? _restartPendingSince = AppearanceManager.Current.RestartPendingSince;
@@ -1132,14 +1141,17 @@ public sealed partial class MainViewModel
     /// <summary>
     /// Après une annulation : le rappel s'efface si le journal, relu en entier, ne contient plus rien qui attende un redémarrage.
     /// Journal non relu, ou en partie seulement, ou annulation qui demande elle-même un redémarrage : le rappel reste. De même si une seule
-    /// des deux dates possibles du dernier redémarrage laisse une correction en attente.
+    /// des deux dates possibles du dernier redémarrage laisse une correction en attente, ou si une réparation de Windows, que le journal ne
+    /// connaît pas, a fini depuis la plus ancienne des deux.
     /// </summary>
     private void ForgetRestartIfUndone(IReadOnlyList<RevertOutcome> undone)
     {
+        var restarted = SessionUser.LastRestart(SessionOpened, LastBoot);
         if (undone.Count > 0 && RevertNeeds.Of(undone, LastBoot).Effect != ChangeEffect.Restart
             && _restartPendingSince is not null && _journalRead && _journalListing is { Unreadable: 0, Untrusted: 0 }
+            && !_repairs.Any(r => r.At > restarted)
             && !RevertNeeds.RestartStillDue(Sessions.Select(s => s.Session), LastBoot)
-            && !RevertNeeds.RestartStillDue(Sessions.Select(s => s.Session), SessionUser.LastRestart(SessionOpened, LastBoot)))
+            && !RevertNeeds.RestartStillDue(Sessions.Select(s => s.Session), restarted))
         {
             RememberRestart(null);
         }

@@ -255,6 +255,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
     private DateTimeOffset? _lastTest;
     private DateTimeOffset? _lastFix;
     private string? _restartNote;
+    private bool _windowsWaitsForRestart;
     private bool _moreToolsShown;
     private double _progress;
     private string _verdict = string.Empty;
@@ -515,7 +516,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
             {
                 EndStepNotice();
                 Refresh(nameof(IsReady), nameof(ShowSymptomsOnReady), nameof(ShowLastFix), nameof(ShowRestartNote), nameof(IsTesting), nameof(IsResults), nameof(IsConfirm), nameof(IsWorking), nameof(IsDone), nameof(IsDoItYourself), nameof(ShowStop), nameof(ShowConfetti),
-                    nameof(ShowGoFurther), nameof(ShowSmallMoreTools), nameof(ShowWeeklyProblems));
+                    nameof(ShowGoFurther), nameof(ShowSmallMoreTools), nameof(ShowWeeklyProblems), nameof(ShowRestartPcInNotice));
             }
         }
     }
@@ -587,7 +588,8 @@ public sealed class SimpleHomeViewModel : ObservableObject
     public bool ShowLastFix => IsReady && LastFix is not null;
 
     /// <summary>
-    /// Des corrections ou des annulations attendent encore un redémarrage du PC, peut-être demandé avant que MAUS se ferme ; <c>null</c> sinon.
+    /// Des corrections, des annulations ou une réparation de Windows attendent encore un redémarrage du PC, peut-être demandé avant que MAUS se
+    /// ferme ; <c>null</c> sinon.
     /// Sur l'accueil et sur le constat, qui peut ne pas dire l'effet réel ; l'écran de fin d'une réparation le dit déjà.
     /// </summary>
     public string? RestartNote
@@ -602,8 +604,24 @@ public sealed class SimpleHomeViewModel : ObservableObject
         }
     }
 
+    /// <summary>La dernière réponse de « C'est fait, vérifiez » dit que Windows attend un redémarrage. Faux dès qu'un test ou un travail commence.</summary>
+    public bool WindowsWaitsForRestart
+    {
+        get => _windowsWaitsForRestart;
+        set
+        {
+            if (SetProperty(ref _windowsWaitsForRestart, value))
+            {
+                Refresh(nameof(MustRestartPc), nameof(ShowRestartPcInNotice));
+            }
+        }
+    }
+
     /// <summary>« Redémarrer le PC » : sur l'accueil, le constat et la fin d'une réparation, tant que ce redémarrage est attendu.</summary>
-    public bool MustRestartPc => RestartNote is not null;
+    public bool MustRestartPc => RestartNote is not null || WindowsWaitsForRestart;
+
+    /// <summary>« À faire vous-même » n'a pas ce bouton en bas de sa liste, souvent longue : il est dans le bandeau, à côté de cette réponse.</summary>
+    public bool ShowRestartPcInNotice => IsDoItYourself && WindowsWaitsForRestart;
 
     /// <summary>Après « Voir ce qu'il reste », le bandeau le demande déjà : une seule fois par écran.</summary>
     public bool ShowRestartNote => RestartNote is not null
@@ -1088,6 +1106,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
     public void BeginTest(bool canStop)
     {
         Notice = null;
+        WindowsWaitsForRestart = false;
         WaitingText = null;
         CanStop = canStop;
         ReportProgress([], 0);
@@ -1226,6 +1245,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
     public void BeginWork(string text)
     {
         Notice = null;
+        WindowsWaitsForRestart = false;
         _workingText = text;
         OnPropertyChanged(nameof(WorkingText));
         WorkingDetail = null;

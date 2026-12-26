@@ -814,6 +814,7 @@ public sealed partial class MainViewModel
     {
         var text = ShownText.WithSignsKept(FindingRecheck.Sentence(answer, before, restartPending))!;
         home.EndStepNotice();
+        home.WindowsWaitsForRestart = restartPending;
         StatusText = text;
         if (!IsSimpleHomeShown)
         {
