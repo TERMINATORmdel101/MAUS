@@ -27,7 +27,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File installer\msix\build-msix.ps
 
 Résultat : `artifacts\msix\MAUS-<version>.msix`, non signé (le Store le signe après la certification), son empreinte (`MAUS-<version>.msix.sha256`) et celle du programme (`MAUS-<version>-programme.sha256` : l'empreinte de `MAUS.dll`, celle qu'affiche « Vérifier mon installation »).
 Numéro du paquet : le Store veut x.y.z.0. Depuis la 0.8.7.2, la 3e partie vaut z × 100 + w pour une version x.y.z.w
-(0.8.7.2 → 0.8.702.0, 0.8.9 → 0.8.900.0, 1.0.0 → 1.0.0.0) ; MAUS affiche toujours son propre numéro (« 0.8.7.2 »).
+(0.8.7.2 → 0.8.702.0, 0.8.9 → 0.8.900.0, 0.9.1 → 0.9.100.0, 1.0.0 → 1.0.0.0) ; MAUS affiche toujours son propre numéro (« 0.8.7.2 »).
 Les outils `makeappx` et `makepri` viennent du paquet NuGet officiel `Microsoft.Windows.SDK.BuildTools`
 (`msix-tools.csproj`) ; ils ne sont pas livrés avec MAUS. Il faut aussi le SDK .NET 10 et Visual C++ (voir « Compiler » dans le `README.md` du dépôt) : sans Visual C++, la fabrication échoue.
 

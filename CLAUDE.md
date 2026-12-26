@@ -105,7 +105,7 @@ GitHub et winget : seulement avec l'accord du porteur.
 
 ## État (1.0.0, 26/12/2026)
 
-- **Version de ce code** : 1.0.0, date à écrire. Avant : 0.9.0 (26/12/2026).
+- **Version de ce code** : 1.0.0, date à écrire. Avant : 0.9.1 (26/12/2026).
 - **Prochaine version** : partir de `main` (`git fetch` d'abord). Si une branche locale non fusionnée est plus récente que `main`, hors `bench2/*`, demander au porteur avant de commencer.
 
 À valider (en plus de `README.md`, « Pas encore essayé en vrai ») :

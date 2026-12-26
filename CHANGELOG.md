@@ -217,6 +217,17 @@ Windows rend parfois une liste vide, sans erreur, à une question qui a toujours
 - **Pour qui veut modifier MAUS** : deux guides de plus, [écrire un essai](docs/guides/ecrire-un-essai.md) et [relire les pages en images](docs/guides/images-des-pages.md).
 - **Chaque nouvel installateur est essayé sur des machines neuves de GitHub** ([essai-reparation.ps1](tools/essai-reparation.ps1)) : un programme ouvre le vrai MAUS, teste, répare, optimise et annule, puis relit chaque réglage dans Windows. Il vérifie aussi que cette version annule les corrections d'une version publiée avant elle.
 
+## 0.9.1 — 26/12/2026 — petite version de correction : sur certains PC, aucune correction n'était appliquée
+
+Une petite version de correction, parue le même jour que la 0.9.0. Aucune vérification, aucune correction et aucun seuil ne change ; le moteur administrateur garde ses 31 opérations.
+
+**Essais** : les tests automatiques passent (plus de 7 400). Le refus a été reproduit sur deux machines neuves de GitHub (Windows 11 et Windows Server) : avec les mêmes droits à la racine du disque, la 0.9.0 y refusait tout ; la version corrigée a appliqué les corrections conseillées, puis les a annulées, et un nouvel audit a retrouvé les valeurs d'origine. C'est l'outil en ligne de commande qui a servi, pas la fenêtre. Pas encore essayé sur un vrai PC qui avait ce défaut.
+
+### Correction
+
+- **« MAUS refuse d'y garder ses fichiers » : sur certains PC, toutes les corrections étaient refusées.** Avant de corriger, MAUS vérifie les droits des dossiers où il garde de quoi annuler. À la racine du disque de Windows (`C:\`), il comptait comme un danger le droit « Supprimer » donné aux utilisateurs du PC. C'est le formatage qui pose ce droit, et certains PC l'ont gardé. Or la racine d'un disque ne peut être ni supprimée, ni renommée, ni déplacée : ce droit n'y donne rien. MAUS ne le compte plus à cet endroit. Partout ailleurs, et pour tous les autres droits, le contrôle reste le même. Le défaut existait depuis la 0.8.6.
+- **Un refus plus clair.** Quand un autre compte peut vraiment déplacer un dossier de Windows ou en changer les droits, MAUS refuse toujours, et il nomme maintenant ce compte. Pour le disque de Windows, il dit aussi le geste qui débloque, dans les propriétés de sécurité du disque.
+
 ## 0.9.0 — 26/12/2026 — trois nouvelles scènes à regarder dans le benchmark, et la santé des disques mieux lue
 
 Trois nouvelles scènes entrent dans le benchmark, **à regarder seulement** : elles ne donnent pas de score. Les tests notés et leurs références n'ont pas changé : un score de la 0.8.9 se compare à un score de la 0.9.0. Le benchmark démarre plus vite et dit mieux pourquoi il s'est arrêté. Ailleurs, MAUS demande autrement à Windows la santé des disques durs et des SSD SATA, qu'il ne recevait pas. Le moteur administrateur garde ses 31 opérations.
