@@ -31,7 +31,7 @@ Publier plus vite, avec l'accord de l'auteur : un défaut grave, une faille, ou 
 ## Le mois
 
 1. **Pilotes** : `src/Maus.Core/Catalog/m09-gpu-drivers.json`. Seules les pages d'AMD demandent un vrai navigateur. Le ticket donne aussi l'adresse du service de recherche de NVIDIA (non documentée : si elle se tait, la page ordinaire).
-   - NVIDIA : https://www.nvidia.com/fr-fr/drivers/ (les séries récentes, puis la série 10, qui a sa propre branche).
+   - NVIDIA : https://www.nvidia.com/fr-fr/drivers/ (trois pilotes, chacun avec son numéro et sa date : les séries récentes ; la série 10 ; les Quadro M, P et GV).
    - AMD : https://www.amd.com/fr/support/download/drivers.html (la version « Recommended », pas « Optional »).
    - Intel : les adresses `downloadUrl` du catalogue.
    - Change la version, sa date et le commentaire des sources. `checkedOn` seulement si **toutes** les branches ont été lues.
