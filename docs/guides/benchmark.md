@@ -6,7 +6,7 @@ Pour l'IA (ou la personne) qui reprend MAUS. Le dessin est dans `src/Maus.Bench`
 
 - Lancer une passe en plein écran sans l'accord du porteur : elle prend tout l'écran et occupe la carte pendant plusieurs minutes. Dis avant combien de temps elle dure.
 - Écrire une référence inventée ou calculée. Une référence est une mesure faite sur la machine de référence, sinon la scène n'a pas de points.
-- Changer une scène notée, une référence ou une durée sans changer d'édition : les anciens points se compareraient aux nouveaux.
+- Changer une scène notée, une référence ou une durée sans changer d'édition : les anciens points se compareraient aux nouveaux. Un essai le voit, sauf dans le C# des scènes (« Geler », plus bas).
 - Se servir de la vraie carte graphique dans un essai : `GraphicsCardAccess` la refuse. Dessine avec `Warp` (`tests/Maus.Core.Tests/Workshop/Warp.cs`, rendu logiciel de Windows), en petites tailles.
 
 ## Voir une scène sans plein écran
@@ -22,6 +22,23 @@ Pour l'IA (ou la personne) qui reprend MAUS. Le dessin est dans `src/Maus.Bench`
 Une seule ligne le dit : `BenchmarkSuite.Chosen`, dans `BenchmarkSuite.cs`. `Former` est l'édition 4, `New` l'édition 5. La page, la passe, les points et la durée annoncée la suivent.
 
 Une scène neuve reste dans `BenchReference.Provisional` (`BenchmarkRunner.cs`) tant qu'elle n'a pas ses quatre mesures : 720p, 1080p, 1440p et 4K. Tant qu'elle y est, `BenchmarkSuiteTests` refuse de livrer une suite qui la note.
+
+## Geler
+
+`BenchmarkFreezeTests` compare les durées, les références, les shaders et les tests du processeur à un tableau, `tests/Maus.Core.Tests/Workshop/benchmark-gele.txt`. Le jour du gel, ce tableau se refait d'un seul geste :
+
+1. Finis d'abord le reste : plus aucune retouche des scènes, `Chosen` sur la suite livrée, ses références mesurées dans les quatre tables. `BenchmarkSuiteTests` doit être vert.
+2. Dans PowerShell, à la racine du dépôt :
+
+   ```powershell
+   $env:MAUS_NOTER_GEL='1'; dotnet test tests/Maus.Core.Tests --filter "FullyQualifiedName~BenchmarkFreezeTests"; $env:MAUS_NOTER_GEL=$null
+   ```
+
+3. Relis `git diff tests/Maus.Core.Tests/Workshop/benchmark-gele.txt` : chaque ligne « test » donne la durée puis les quatre références, sans aucun 0. Enregistre le tableau dans le même commit que les références.
+
+Après ce jour, un échec de cet essai veut dire que les anciens points ne se comparent peut-être plus. Son message donne les deux cas et les lignes à recopier. Tranche avant de relancer la commande : elle rend l'essai vert dans les deux cas. Une nouvelle édition demande l'accord de l'auteur, un nouveau numéro dans `BenchmarkSuite.cs`, des références remesurées, puis ce même geste.
+
+L'essai ne voit ni le C# des scènes, ni une image remplacée dans le dépôt : relis-les à la main.
 
 ## Ajouter une scène, ou un test
 
