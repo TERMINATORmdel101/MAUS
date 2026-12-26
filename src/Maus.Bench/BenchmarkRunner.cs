@@ -776,7 +776,9 @@ internal sealed class BenchmarkRunner : IDisposable
             }
         }
 
-        _ui.Text(T("Préparation du test…"), cx, barY + (18 * s), 18 * s, UiColors.Grey(0.85f * ease), align: TextAlign.Center);
+        // Le chargement bloque le dessin et les touches ; celui des nouvelles scènes est le plus long : l'écran prévient.
+        var preparing = _options.Demonstration ? T("Préparation… La première fois, elle peut être longue : l'image reste fixe, et Échap n'agit qu'à la fin.") : T("Préparation du test…");
+        _ui.Text(preparing, cx, barY + (18 * s), 18 * s, UiColors.Grey(0.85f * ease), align: TextAlign.Center);
 
         // Les tests du déroulé : image et score de ceux qui sont passés, le nom seul pour les autres.
         const float Margin = 60f;

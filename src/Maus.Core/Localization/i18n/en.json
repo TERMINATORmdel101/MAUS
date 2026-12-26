@@ -3418,6 +3418,7 @@
   "Proxy": "Proxy",
   "Préférez Windows Update (Paramètres > Windows Update > Options avancées > Mises à jour facultatives > Pilotes) ou le site du fabricant du PC. Évitez les logiciels « de mise à jour de pilotes » : ils installent parfois des pilotes inadaptés.": "Prefer Windows Update (Settings > Windows Update > Advanced options > Optional updates > Drivers) or the PC manufacturer's website. Avoid \"driver updater\" programs: they sometimes install unsuitable drivers.",
   "Préparation du test…": "Preparing the test…",
+  "Préparation… La première fois, elle peut être longue : l'image reste fixe, et Échap n'agit qu'à la fin.": "Preparing… The first time, this can take a while: the picture stays still, and Esc only works at the end.",
   "Prépare un résumé du dernier audit, à relire avant de le copier.": "Prepares a summary of the last audit, to read again before copying it.",
   "Préparer le dossier": "Prepare the summary",
   "Prérequis des réparations": "Repair prerequisites",
