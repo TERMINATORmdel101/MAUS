@@ -130,7 +130,6 @@ Windows rend parfois une liste vide, sans erreur, à une question qui a toujours
 - **Un onduleur n'est plus pris pour une batterie dans l'Atelier** : la mesure de l'autonomie n'est plus proposée sur un PC fixe, comme sur l'accueil. Un portable dont Windows ne décrit pas la batterie garde sa carte « Batterie ».
 - **Mon PC : des profils XMP / EXPO que le BIOS empêche de lire sont dits « non lus »**, et non plus « aucun ».
 - **Fiche mémoire (mode technicien)** : FCLK, UCLK et MCLK sur les Threadripper 7000 et 9000 et sur plusieurs portables Ryzen récents. Les valeurs que la source ne garantit pas sont affichées « à vérifier ».
-- **Benchmark** : quand la mémoire est pleine dès le premier test, la page le dit et conseille de fermer des programmes.
 - **Relevé pendant un jeu** : MAUS attend qu'il ait démarré avant de changer de langue. Il demande aussi avant de se fermer si le relevé démarre ou si son bilan n'est pas fini.
 - **Portable** : si vous répondez « plus tard » à la question sur l'alimentation, elle ne revient plus après un changement de langue.
 - La courbe d'usure d'un disque rappelle que certains SSD comptent à l'envers.
@@ -207,7 +206,7 @@ Windows rend parfois une liste vide, sans erreur, à une question qui a toujours
 - **[MAUS pour un technicien](docs/technicien.md)** : une page pour dépanner le PC de quelqu'un d'autre, de l'installation au rapport à remettre.
 - **[Critères de la bêta](docs/criteres-beta.md)** : ce qu'elle doit réussir, les essais en vrai et leur résultat, et les défauts connus.
 - **README** : la commande winget qui installe la version signée du Microsoft Store, et la limite des PC à processeur ARM (jamais essayé).
-- **Pour qui veut aider** : des guides d'une ou deux pages pour ajouter une correction ou une règle, changer un texte, traduire ou relire les pages en images (`docs/guides`).
+- **Pour qui veut aider** : un guide de plus, [relire les pages en images](docs/guides/images-des-pages.md).
 
 ## À venir : 0.9.0, le nouveau benchmark
 
