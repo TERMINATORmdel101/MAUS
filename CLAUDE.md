@@ -103,9 +103,9 @@ GitHub et winget : seulement avec l'accord du porteur.
 6. Store : voir `installer/msix/README.md` ; garder `docs/store-security-design.md` exact pour la version soumise. Ne pas le déplacer, ni `PRIVACY`, `SECURITY.md` et les modèles de `.github/ISSUE_TEMPLATE` : le Store et les MAUS installés les ouvrent à cette adresse (`PublicationFilesTests`).
 7. **Entretien** : `docs/entretien.md`. .NET et les catalogues sont livrés dans MAUS, seule une nouvelle version les met à jour.
 
-## État (0.8.9, 23/12/2026)
+## État (0.9.0, 26/12/2026)
 
-- **Dernière version publiée** : 0.8.9 (GitHub, winget, Store).
+- **Version de ce code** : 0.9.0. Avant elle : 0.8.9 (23/12/2026), sur GitHub, winget et au Store.
 - **Prochaine version** : partir de `main` (`git fetch` d'abord). Si une branche locale non fusionnée est plus récente que `main`, hors `bench2/*`, demander au porteur avant de commencer.
 
 À valider (en plus de `README.md`, « Pas encore essayé en vrai ») :
@@ -122,4 +122,4 @@ Non codé : nommer le pilote en cause d'un écran bleu (minidumps, dbgeng ; poin
 - **PowerShell 5.1** : pas de `&&` ; lit un `.ps1` UTF-8 sans BOM comme de l'ANSI (l'enregistrer avec BOM). Chemins de plus de 260 caractères = erreurs.
 - WPF : un pinceau rangé dans `Application.Resources` est figé (`Pastel.Apply` y met des copies). Le thème Fluent pose lui-même le fond de la fenêtre : ne pas faire `ClearValue` dessus.
 - Ne jamais mettre `ThrowIfNull` sur un paramètre `T?` (`SettingsAccessor.Write(key, null)` = supprimer).
-- **Benchmark** : le guide dit tout (suite livrée = `BenchmarkSuite.Chosen`, éditions et références, scène neuve, codes de sortie). Jamais de référence inventée.
+- **Benchmark** : le guide dit tout (suite livrée = `BenchmarkSuite.Chosen`, éditions, scène neuve, codes de sortie). Jamais de référence inventée : Terre, montagne et ville restent **sans score** tant qu'elles ne sont pas mesurées.

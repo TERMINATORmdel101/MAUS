@@ -27,7 +27,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File installer\msix\build-msix.ps
 
 Résultat : `artifacts\msix\MAUS-<version>.msix`, non signé (le Store le signe après la certification), son empreinte (`MAUS-<version>.msix.sha256`) et celle du programme (`MAUS-<version>-programme.sha256` : l'empreinte de `MAUS.dll`, celle qu'affiche « Vérifier mon installation »).
 Numéro du paquet : le Store veut x.y.z.0. Depuis la 0.8.7.2, la 3e partie vaut z × 100 + w pour une version x.y.z.w
-(0.8.7.2 → 0.8.702.0, 0.8.9 → 0.8.900.0) ; MAUS affiche toujours son propre numéro (« 0.8.7.2 »).
+(0.8.7.2 → 0.8.702.0, 0.8.9 → 0.8.900.0, 0.9.0 → 0.9.0.0) ; MAUS affiche toujours son propre numéro (« 0.8.7.2 »).
 Les outils `makeappx` et `makepri` viennent du paquet NuGet officiel `Microsoft.Windows.SDK.BuildTools`
 (`msix-tools.csproj`) ; ils ne sont pas livrés avec MAUS. Il faut aussi le SDK .NET 10 et Visual C++ (voir « Compiler » dans le `README.md` du dépôt) : sans Visual C++, la fabrication échoue.
 
@@ -53,40 +53,40 @@ Différences avec l'installateur classique :
 
 ## Textes à coller dans la soumission (en anglais)
 
-Ces textes sont écrits pour la 0.8.9. Le Store a la 0.8.8, en ligne depuis le 19/12/2026 ; la 0.8.8.1 n'y a pas été envoyée. Avant de coller : remplacer `COMMIT` par le commit soumis, pour que le lien du document de sécurité ne bouge plus, et ouvrir ce lien.
+Ces textes sont écrits pour la 0.9.0. Le Store a la 0.8.9, en ligne depuis le 23/12/2026. Avant de coller : remplacer `COMMIT` par le commit soumis, pour que le lien du document de sécurité ne bouge plus, et ouvrir ce lien.
 
 ### Restricted capabilities notes (« Notes sur les fonctionnalités restreintes »)
 
 Le texte long d'`allowElevation` ci-dessous sert de référence : son champ, dans le Partner Center, coupe vers 500 caractères (constaté en octobre 2026). Si ce champ est redemandé (en général, il ne l'est pas pour une mise à jour sans nouvelle capacité), y coller ce résumé :
 
 ```text
-UPDATE TO MAUS 0.8.9. Detailed report answering your ten points one by one: https://github.com/TERMINATORmdel101/MAUS/blob/COMMIT/docs/store-security-design.md Why: MAUS opens without admin rights. A separate engine (closed list of 31 operations) is elevated only after a user click and accepted UAC, to read admin-only data and run the fixes, repairs and driver actions the user confirms.
+UPDATE TO MAUS 0.9.0. Detailed report answering your ten points one by one: https://github.com/TERMINATORmdel101/MAUS/blob/COMMIT/docs/store-security-design.md Why: MAUS opens without admin rights. A separate engine (closed list of 31 operations) is elevated only after a user click and accepted UAC, to read admin-only data and run the fixes, repairs and driver actions the user confirms.
 ```
 
 > **runFullTrust** — MAUS is a WPF desktop application (.NET 10) that runs as a full-trust packaged desktop app.
 >
 > **allowElevation** — Since version 0.8.1, MAUS opens without administrator rights and without any UAC prompt. In this limited mode, the read-only audit stays available without rights (with a partial score), and the options that need administrator rights are greyed out (applying or undoing a fix, the history of fixes, Windows repair with DISM/SFC, graphics driver actions and driver backups, restore points (list and creation), the protected choices (for example marking a finding as wanted or choosing the audited modules), memory module details (Workshop > My PC > Memory, shown in technician mode since 0.8.8), driver latency measurement, the frame counter, the optional weekly audit task; reading sensors through the optional PawnIO driver also needs the rights, installing it from MAUS does not), except the few made to ask for them when clicked, listed next. Only when the user clicks "All features" (the banner at the top of the window, a card of the Follow-up page or, in technician mode, the window shown at opening), "Repair" or "Optimize" on the simple home screen (since 0.8.8), "Check these points too" on the same screen (since 0.8.9; it only runs the audit again), "See my fixes" on the History page (since 0.8.9; it only reads the list of fixes), "Enable advanced sensors", "Repair Windows files" on the home page card shown after some blue screens (since 1.0.0, after MAUS's own question), or "Put back in place" on the notice of the home page (shown only for a weekly task left by an earlier version, after MAUS's own question) does MAUS start a separate "engine" process: the same MAUS.exe with the `--engine` argument, through ShellExecute "runas", which shows the standard UAC prompt (if the engine has stopped while one of its actions was open, that action starts it again, with the same prompt: §7 of the report). If the user declines, only that action is cancelled and MAUS stays usable without rights. Only the engine runs elevated, together with the programs it starts itself, all fixed in code (Windows tools such as DISM and SFC, and MAUS's own benchmark when it is started while the engine runs; §6 of the report): the engine accepts a closed list of operations from the window that started it, over a private named pipe restricted to the current user (closed to the network; Windows checks the process on each side; since 0.8.4 every request is signed with a per-launch secret key and can be used only once; since 0.8.4 the engine itself shows its own confirmation, which a non-elevated program cannot answer, before the most sensitive actions: terminating a process, graphics driver actions, marking a finding as wanted ("It's intentional" in the English interface) and, since 0.8.6, unticking an audit module, choosing to be told nothing after the weekly audit, undoing a fix when that would put a value back in a setting that starts a program or carries a security policy, and a fix that stops a security program from starting with Windows; §8 of the report), and it exits when the window closes (a fix being written, an undo, a restore point or the removal and new detection of a graphics card already started gets up to 90 seconds to finish; the fixes not yet started are not made), when the user clicks "Close administrator rights" or after 15 minutes without a request (the options are then greyed out again). Elevation is needed because MAUS audits and repairs Windows: the audit reads data that is only available to administrators (component store health through `dism.exe /CheckHealth`, the Windows startup performance log, some WMI classes, hardware sensors), and the fixes, which are only applied after the user confirms them (a Yes/No dialog on the Fixes page; on the simple home screen, a checked list where each fix can be unticked), create a system restore point (recommended; the Fixes page lets the user untick it) and write machine-wide settings (HKLM, including Group Policy values: most are written on Pro, Enterprise and Education editions only, a few on every edition, such as the diagnostic data level; §3.1 of the report). The engine also creates the optional weekly read-only audit task, when the user chooses it.
 >
-> **New in this submission (0.8.9).** The version now in the Store is 0.8.8. This is a corrected version: several hundred corrections, most of them in the interface, the audit and the texts. The 31 engine operations, the commands and the capabilities are the same, and nothing was added to the registry allowlist. What the engine checks in this version: before it opens its pipe, the process it is asked to serve must be MAUS itself (the same program file), and it reads nothing but the key until that process has presented it (§5); under the machine policy keys, only the value names listed in §3.1 are accepted, and a type of setting without a written rule is refused; if Windows refuses a protection that the engine requires, the engine does not start and MAUS stays in limited mode (§6). If MAUS is closed while fixes are being applied, the fix being written is finished and the next ones are not made (§9). In the interface, two more buttons can start the engine, with the usual UAC prompt, and neither changes a setting: "Check these points too" (simple home screen) and "See my fixes" (History page) (§7). The weekly audit can also be set in the MAUS Settings, "Behavior" tab. The complete design is in `docs/store-security-design.md`: https://github.com/TERMINATORmdel101/MAUS/blob/COMMIT/docs/store-security-design.md. It gives, in this order: the exact allowlist of the 31 engine operations (§1); the commands, APIs, executables, arguments and targets of each (§2); the complete registry, file, folder, service, task, driver and configuration scope (§3); per-operation inputs, permitted values and validation (§4); pipe authentication, authorization, process verification and anti-replay (§5); why arbitrary commands, scripts, paths, arguments and executable launches are impossible (§6); elevation timing and engine termination per workflow (§7); pre-change confirmation and the declined-UAC behaviour (§8); restore-point failure, partial failure, cancellation, logging and undo (§9); the separation of read-only audit from privileged modification (§10).
+> **New in this submission (0.9.0).** The version now in the Store is 0.8.9. The benchmark has a new button, "Watch the new scenes" (Benchmark page): three new scenes shown in full screen, without a score. The 31 engine operations, the commands and the capabilities are the same, and nothing was added to the registry allowlist. What changes around the engine: the `benchmark` operation accepts one more fixed value, `demo`, for this button, and such a run writes no result (§2.3); the pictures, 3D models and terrain data of the benchmark are files of the package, and the program holds the closed list of these files with their SHA-256 and checks them before a run (§2.3); the shaders are compiled when MAUS is built, so that no compiled shader is read from or written to the user profile any more (§2.3, §3.2). Two read-only readings are new (§2.5): the counters that Windows keeps for a hard drive or a SATA SSD, now asked one drive at a time (audit and PC sheet), and the size of the memory windows of a graphics card (audit). The complete design is in `docs/store-security-design.md`: https://github.com/TERMINATORmdel101/MAUS/blob/COMMIT/docs/store-security-design.md. It gives, in this order: the exact allowlist of the 31 engine operations (§1); the commands, APIs, executables, arguments and targets of each (§2); the complete registry, file, folder, service, task, driver and configuration scope (§3); per-operation inputs, permitted values and validation (§4); pipe authentication, authorization, process verification and anti-replay (§5); why arbitrary commands, scripts, paths, arguments and executable launches are impossible (§6); elevation timing and engine termination per workflow (§7); pre-change confirmation and the declined-UAC behaviour (§8); restore-point failure, partial failure, cancellation, logging and undo (§9); the separation of read-only audit from privileged modification (§10).
 >
 > **unvirtualizedResources** (RegistryWriteVirtualization and FileSystemWriteVirtualization disabled) — many fixes are user settings stored under HKEY_CURRENT_USER (visual effects, privacy options, Game Bar, startup apps). With write virtualization, these changes would only go to a private copy and would not change Windows' actual settings, so the fixes would silently have no effect. Changes are logged with their original values and can be undone from the app.
 
 ### Notes for certification (« Notes pour la certification »)
 
-Microsoft demande des notes courtes. **Texte court à coller** (1635 caractères). D'après l'aide de Microsoft lue le 22/12/2026, cette case est maintenant sur la page du produit (« additional testing info »), et non plus dans les options de la soumission :
+Microsoft demande des notes courtes. **Texte court à coller** (1742 caractères). D'après l'aide de Microsoft lue le 22/12/2026, cette case est maintenant sur la page du produit (« additional testing info »), et non plus dans les options de la soumission :
 
 ```text
 DETAILED REPORT for allowElevation (public, no sign-in): https://github.com/TERMINATORmdel101/MAUS/blob/COMMIT/docs/store-security-design.md
 Source code (GPL-3.0): https://github.com/TERMINATORmdel101/MAUS
 
-UPDATE from 0.8.8 to 0.8.9 (package 0.8.900.0): corrections. Same 31 engine operations, same commands, nothing added to the registry allowlist. New buttons that start the engine with UAC and change no setting: "Check these points too" (home screen) and "See my fixes" ("History" page), section 7.
+UPDATE from 0.8.9 to 0.9.0 (package 0.9.0.0): three new benchmark scenes to watch, and two new read-only hardware readings (section 2.5). Same 31 engine operations, same commands, nothing added to the registry allowlist. New button "Watch the new scenes" ("Benchmark" page): full screen, about five minutes, no score; Esc stops it. The package is larger because it contains the pictures of these scenes.
 
 Optional third-party driver: MAUS does not include or require any driver. In the Workshop, the user can choose to install PawnIO, an open-source signed sensor driver, through winget, in a visible console; the same screen removes it. All main features work without it. See section 2.2 of the report.
 
 How to test: 1. Launch: no UAC. Tick the box under the warnings, then "Continue". 2. "Test my PC": read-only, no admin rights. 3. "Repair" or "Optimize" (shown if there is something to fix): accept UAC; MAUS tests again, then shows a checked list. "Not now" changes nothing. "Repair now" first asks Windows for a restore point (if it fails, MAUS asks), then applies. "Undo these repairs" puts the values back. 4. UAC declined: nothing runs, the screen says so. 5. "More tools" opens the other pages and the "All features" button (UAC). "Fixes" asks Yes/No, default No. "History" undoes; its "See my fixes" button asks UAC, then only shows the list. Domain or MDM PCs: no fixes. 6. The engine stops after 15 minutes without a request, on "Close administrator rights" or when the window closes. No account needed. No data collected.
 ```
 
-Texte de référence, plus complet (environ 4 100 caractères) :
+Texte de référence, plus complet (environ 4 200 caractères) :
 
 > Please see the restricted capabilities notes above for runFullTrust, allowElevation and unvirtualizedResources.
 >
@@ -103,65 +103,65 @@ Texte de référence, plus complet (environ 4 100 caractères) :
 >
 > Optional third-party driver: MAUS does not include or require any driver. In the Workshop, the user can choose to install PawnIO, an open-source signed sensor driver, through winget, in a visible console; the same screen removes it. All main features work without it. See section 2.2 of the report.
 >
-> The optional visual benchmark (Benchmark page) runs in full screen for about twelve minutes and can be stopped at any time with Esc.
+> The optional visual benchmark (Benchmark page) runs in full screen for about twelve minutes and can be stopped at any time with Esc. On the same page, "Watch the new scenes" (new in 0.9.0) shows three scenes in full screen for about five minutes, without a score; Esc stops it too.
 >
-> Security design of the elevated engine (answers to the ten points of the 10.6.3 review, for this version, 0.8.9): https://github.com/TERMINATORmdel101/MAUS/blob/COMMIT/docs/store-security-design.md
+> Security design of the elevated engine (answers to the ten points of the 10.6.3 review, for this version, 0.9.0): https://github.com/TERMINATORmdel101/MAUS/blob/COMMIT/docs/store-security-design.md
 >
 > Source code (GPL-3.0): https://github.com/TERMINATORmdel101/MAUS
 
-### Nouveautés de la version (« Nouveautés de cette version », 0.8.9)
+### Nouveautés de la version (« Nouveautés de cette version », 0.9.0)
 
-Le Store passe de la 0.8.8 à la 0.8.9 : ces textes reprennent aussi ce que la 0.8.8.1 avait apporté. 1 500 caractères au plus par langue, sans le nom de la langue.
+Le Store passe de la 0.8.9 à la 0.9.0. 1 500 caractères au plus par langue, sans le nom de la langue.
 
-> **Français** — Version corrigée : plusieurs centaines de corrections. MAUS dit plus exactement ce qu'il a vu, ce qu'il a fait et ce qu'il n'a pas pu vérifier.
+> **Français** — Trois nouvelles scènes entrent dans le benchmark, à regarder en plein écran : la Terre vue de l'orbite, une aube en montagne et une ville sous la pluie. Page Benchmark, bouton « Voir les nouvelles scènes » : environ cinq minutes, sans score ; Échap arrête tout. Elles sont faites pour être lourdes : avec une puce graphique intégrée ou une carte de moins de 3 Go, choisissez d'abord « 720p léger ». Les tests notés ne changent pas : vos scores de la 0.8.9 se comparent toujours.
 >
-> Accueil : le nom des constats est neutre, et chaque ligne dit ce que MAUS va faire, ou l'état constaté et l'état attendu. « Votre PC va bien » ne s'affiche que si tout a été vérifié. Un disque qui annonce sa panne est montré en rouge, avec le conseil de sauvegarder d'abord vos données. Après une réparation, MAUS nomme ce qui n'a pas marché et dit s'il faut redémarrer ; « Voir ce qu'il reste » montre la suite sans refaire le test.
+> Benchmark : il démarre plus vite et dit pourquoi il s'est arrêté (PC mis en veille, mémoire pleine, pilote graphique manquant, images abîmées). Les tests déjà finis sont gardés.
 >
-> Annuler : dans la page Historique, « Voir mes corrections » ouvre la liste. Si vous fermez MAUS pendant des corrections, celle qui est commencée est finie et les suivantes ne sont pas faites. Les corrections sont annulables, sauf mention contraire.
+> Disques durs et SSD SATA : avec les droits administrateur, MAUS lit maintenant leurs erreurs, leur température et leurs heures d'utilisation. Une seule erreur de lecture que le disque n'a pas pu corriger suffit pour vous conseiller de sauvegarder vos données. Un signalement peut donc apparaître sans que votre PC ait changé (pas encore essayé sur un vrai disque de ce type).
 >
-> Score : il compte autrement, les scores d'avant ne se comparent pas aux nouveaux.
+> Resizable BAR : sur une carte AMD ou Intel Arc, MAUS sait de nouveau dire s'il est actif ou non (pas encore essayé sur une vraie carte de ce type).
 >
-> Aussi : des conseils plus simples ; des tests de l'Atelier et un benchmark plus justes ; une marque « voulu » qui tient quand un chiffre bouge un peu ; l'audit de la semaine réglable dans les Paramètres ; des fenêtres qui tiennent sur un petit écran ; des textes plus clairs dans les cinq langues. Le moteur administrateur garde ses 31 opérations et refuse toute autre demande.
+> Le téléchargement est plus gros : il contient les images des nouvelles scènes. Les corrections sont annulables, sauf mention contraire. Le moteur administrateur garde ses 31 opérations.
 >
-> **English** — Corrected version: several hundred corrections. MAUS says more exactly what it saw, what it did and what it could not check.
+> **English** — Three new scenes join the benchmark, to watch in full screen: Earth from orbit, dawn in the mountains and a city in the rain. Benchmark page, "Watch the new scenes" button: about five minutes, no score; Esc stops everything. They are made to be heavy: with an integrated graphics chip or a card with less than 3 GB, choose "Light 720p" first. The scored tests do not change: your 0.8.9 scores can still be compared.
 >
-> Home: findings have a neutral name, and each line says what MAUS will do, or the state found and the state expected. "Your PC is fine" is shown only if everything was checked. A drive that reports it will fail soon is shown in red, with the advice to back up your data first. After a repair, MAUS names what did not work and says if a restart is needed; "See what is left" shows the rest without running the test again.
+> Benchmark: it starts faster and says why it stopped (PC gone to sleep, full memory, missing graphics driver, damaged images). Tests already finished are kept.
 >
-> Undo: on the History page, "See my fixes" opens the list. If you close MAUS while fixes are being applied, the one in progress is finished and the next ones are not made. Fixes can be undone, unless stated otherwise.
+> Hard drives and SATA SSDs: with administrator rights, MAUS now reads their errors, their temperature and their hours of use. A single read error that the drive could not correct is enough for MAUS to advise you to back up your data. A warning may therefore appear although your PC has not changed (not yet tried on a real drive of this kind).
 >
-> Score: it is counted differently, so earlier scores cannot be compared with the new ones.
+> Resizable BAR: on an AMD or Intel Arc card, MAUS can once again say whether it is active or not (not yet tried on a real card of this kind).
 >
-> Also: simpler advice; fairer Workshop tests and benchmark; an "intentional" mark that holds when a figure moves a little; the weekly audit can be set in Settings; windows that fit on a small screen; clearer texts in the five languages. The administrator engine keeps its 31 operations and refuses any other request.
+> The download is larger: it contains the images of the new scenes. Fixes can be undone, unless stated otherwise. The administrator engine keeps its 31 operations.
 >
-> **Español** — Versión corregida: varios cientos de correcciones. MAUS dice con más exactitud lo que ha visto, lo que ha hecho y lo que no ha podido comprobar.
+> **Español** — Tres escenas nuevas llegan al benchmark, para verlas a pantalla completa: la Tierra vista desde la órbita, un amanecer en la montaña y una ciudad bajo la lluvia. Página Benchmark, botón «Ver las nuevas escenas»: unos cinco minutos, sin puntuación; Esc lo detiene todo. Están hechas para ser pesadas: con un chip gráfico integrado o una tarjeta de menos de 3 GB, elija primero «720p ligero». Las pruebas con puntuación no cambian: sus puntuaciones de la 0.8.9 siguen siendo comparables.
 >
-> Inicio: los hallazgos llevan un nombre neutro, y cada línea dice lo que MAUS va a hacer, o el estado detectado y el estado esperado. «Su PC está bien» solo aparece si se ha comprobado todo. Un disco que anuncia su fallo se muestra en rojo, con el consejo de hacer primero una copia de seguridad. Después de una reparación, MAUS nombra lo que no ha funcionado y dice si hay que reiniciar; «Ver lo que queda» muestra el resto sin repetir la prueba.
+> Benchmark: se inicia más rápido e indica por qué se ha detenido (PC en suspensión, memoria llena, controlador gráfico ausente, imágenes dañadas). Las pruebas ya terminadas se conservan.
 >
-> Deshacer: en la página Historial, «Ver mis correcciones» abre la lista. Si cierra MAUS mientras se aplican correcciones, la que ha empezado se termina y las siguientes no se hacen. Las correcciones se pueden deshacer, salvo que se indique lo contrario.
+> Discos duros y SSD SATA: con permisos de administrador, MAUS lee ahora sus errores, su temperatura y sus horas de uso. Basta un solo error de lectura que el disco no haya podido corregir para aconsejarle que haga una copia de seguridad de sus datos. Por eso puede aparecer un aviso aunque su PC no haya cambiado (aún no probado en un disco real de este tipo).
 >
-> Puntuación: se calcula de otra forma, las anteriores no se comparan con las nuevas.
+> Resizable BAR: en una tarjeta AMD o Intel Arc, MAUS vuelve a poder decir si está activo o no (aún no probado en una tarjeta real de este tipo).
 >
-> Además: consejos más sencillos; pruebas del Taller y benchmark más justos; una marca «intencionado» que se mantiene cuando una cifra cambia un poco; la auditoría semanal se ajusta en Configuración; ventanas que caben en una pantalla pequeña; textos más claros en los cinco idiomas. El motor de administrador conserva sus 31 operaciones y rechaza cualquier otra petición.
+> La descarga es más grande: contiene las imágenes de las nuevas escenas. Las correcciones se pueden deshacer, salvo que se indique lo contrario. El motor de administrador conserva sus 31 operaciones.
 >
-> **Deutsch** — Korrigierte Version: mehrere hundert Korrekturen. MAUS sagt genauer, was es gesehen, was es getan und was es nicht prüfen konnte.
+> **Deutsch** — Drei neue Szenen kommen in den Benchmark, im Vollbild anzusehen: die Erde aus dem Orbit, eine Morgendämmerung in den Bergen und eine Stadt im Regen. Seite „Benchmark“, Schaltfläche „Neue Szenen ansehen“: etwa fünf Minuten, ohne Punktzahl; Esc beendet alles. Sie sind bewusst anspruchsvoll: Wählen Sie mit integriertem Grafikchip oder einer Karte mit weniger als 3 GB zuerst „720p leicht“. Die gewerteten Tests ändern sich nicht: Ihre Punktzahlen aus 0.8.9 bleiben vergleichbar.
 >
-> Startseite: Die Befunde tragen neutrale Namen, und jede Zeile sagt, was MAUS tun wird, oder den festgestellten und den erwarteten Zustand. „Ihr PC ist in Ordnung“ erscheint nur, wenn alles geprüft wurde. Ein Datenträger, der seinen Ausfall ankündigt, wird rot angezeigt, mit dem Rat, zuerst Ihre Daten zu sichern. Nach einer Reparatur nennt MAUS, was nicht geklappt hat, und sagt, ob ein Neustart nötig ist; „Ansehen, was noch offen ist“ zeigt den Rest ohne neuen Test.
+> Benchmark: Er startet schneller und sagt, warum er abgebrochen wurde (PC im Energiesparmodus, voller Arbeitsspeicher, fehlender Grafiktreiber, beschädigte Bilder). Bereits abgeschlossene Tests bleiben erhalten.
 >
-> Rückgängig machen: Auf der Seite Verlauf öffnet „Meine Korrekturen anzeigen“ die Liste. Wenn Sie MAUS während der Korrekturen schließen, wird die begonnene beendet, die folgenden werden nicht durchgeführt. Korrekturen lassen sich rückgängig machen, sofern nicht anders angegeben.
+> Festplatten und SATA-SSDs: Mit Administratorrechten liest MAUS jetzt Fehler, Temperatur und Betriebsstunden aus. Schon ein einziger Lesefehler, den der Datenträger nicht korrigieren konnte, genügt, damit MAUS Ihnen rät, Ihre Daten zu sichern. Ein Hinweis kann also erscheinen, ohne dass sich Ihr PC geändert hat (noch nicht mit einem echten Datenträger dieser Art ausprobiert).
 >
-> Punktzahl: Sie wird anders berechnet, frühere Werte sind nicht vergleichbar.
+> Resizable BAR: Bei einer AMD- oder Intel-Arc-Karte kann MAUS wieder sagen, ob es aktiv ist oder nicht (noch nicht mit einer echten Karte dieser Art ausprobiert).
 >
-> Außerdem: einfachere Ratschläge; genauere Tests in der Werkstatt und im Benchmark; eine Markierung „gewollt“, die bei kleinen Änderungen einer Zahl bestehen bleibt; das wöchentliche Audit in den Einstellungen; Fenster, die auf kleine Bildschirme passen; klarere Texte in den fünf Sprachen. Die Administrator-Engine behält ihre 31 Vorgänge und lehnt jede andere Anfrage ab.
+> Der Download ist größer: Er enthält die Bilder der neuen Szenen. Korrekturen lassen sich rückgängig machen, sofern nicht anders angegeben. Die Administrator-Engine behält ihre 31 Vorgänge.
 >
-> **Português (Brasil)** — Versão corrigida: várias centenas de correções. O MAUS diz com mais exatidão o que viu, o que fez e o que não conseguiu verificar.
+> **Português (Brasil)** — Três novas cenas chegam ao benchmark, para ver em tela cheia: a Terra vista da órbita, um amanhecer na montanha e uma cidade sob a chuva. Página Benchmark, botão “Ver as novas cenas”: cerca de cinco minutos, sem pontuação; a tecla Esc interrompe tudo. Elas foram feitas para ser pesadas: com um chip gráfico integrado ou uma placa com menos de 3 GB, escolha primeiro “720p leve”. Os testes com pontuação não mudam: as suas pontuações da 0.8.9 continuam comparáveis.
 >
-> Início: as constatações têm um nome neutro, e cada linha diz o que o MAUS vai fazer, ou o estado encontrado e o estado esperado. “Seu PC está bem” só aparece se tudo foi verificado. Um disco que anuncia a própria falha é mostrado em vermelho, com o conselho de fazer primeiro um backup dos seus dados. Depois de um reparo, o MAUS diz o que não funcionou e se é preciso reiniciar; “Ver o que ainda falta” mostra o restante sem refazer o teste.
+> Benchmark: ele começa mais rápido e diz por que parou (PC em suspensão, memória cheia, driver de vídeo ausente, imagens danificadas). Os testes já concluídos são mantidos.
 >
-> Desfazer: na página Histórico, “Ver minhas correções” abre a lista. Se você fechar o MAUS durante as correções, a que já começou é concluída e as seguintes não são feitas. As correções podem ser desfeitas, salvo indicação em contrário.
+> Discos rígidos e SSDs SATA: com permissões de administrador, o MAUS agora lê os erros, a temperatura e as horas de uso deles. Um único erro de leitura que o disco não conseguiu corrigir já basta para o MAUS aconselhar você a fazer um backup dos seus dados. Por isso, um aviso pode aparecer sem que o seu PC tenha mudado (ainda não testado em um disco de verdade desse tipo).
 >
-> Pontuação: ela é calculada de outra forma, e as anteriores não são comparáveis às novas.
+> Resizable BAR: em uma placa AMD ou Intel Arc, o MAUS volta a poder dizer se ele está ativo ou não (ainda não testado em uma placa de verdade desse tipo).
 >
-> Também: conselhos mais simples; testes da Oficina e benchmark mais precisos; uma marca “intencional” que continua valendo quando um número muda um pouco; a auditoria semanal ajustável nas Configurações; janelas que cabem em uma tela pequena; textos mais claros nos cinco idiomas. O mecanismo de administrador mantém as suas 31 operações e recusa qualquer outro pedido.
+> O download é maior: ele contém as imagens das novas cenas. As correções podem ser desfeitas, salvo indicação em contrário. O mecanismo de administrador mantém as suas 31 operações.
 
 Nouveautés des versions précédentes : `CHANGELOG.md`.
 
@@ -169,17 +169,17 @@ Nouveautés des versions précédentes : `CHANGELOG.md`.
 
 - **Catégorie** : Utilitaires et outils (Utilities & tools).
 - **Prix** : gratuit. **Marchés** : tous.
-- **Politique de confidentialité** : https://github.com/TERMINATORmdel101/MAUS/blob/main/PRIVACY (donner l'adresse, pas une copie du texte : celle de la fiche en ligne date du 31/10/2026 et reste à remplacer)
+- **Politique de confidentialité** : https://github.com/TERMINATORmdel101/MAUS/blob/main/PRIVACY (l'adresse, pas une copie du texte : elle est dans la fiche depuis le 23/12/2026 et suit le dépôt, rien n'est à recoller)
 - **Site web** : https://sites.google.com/view/maus-help/accueil
 - **Contact d'assistance** : l'adresse e-mail de support, la même que sur le site d'aide
 - **Captures** : sept par langue, en 1920 × 1080, dans la langue de la fiche. D'abord les cinq écrans de l'accueil simple (en français, dans `docs/captures` : `accueil.png`, `accueil-test.png`, `accueil-constat.png`,
-  `accueil-reparer.png`, `accueil-fait.png`), puis Atelier > Tests et Benchmark, toujours dans la version soumise. Pour la 0.8.9, les sept ont été refaites le 22/12/2026 dans les cinq langues, avec des constats et un résultat d'exemple. À gauche de l'écran, une phrase courte suffit : Microsoft demande des captures sans message publicitaire. La capture de la fenêtre de surveillance est en
+  `accueil-reparer.png`, `accueil-fait.png`), puis Atelier > Tests et Benchmark, toujours dans la version soumise. Les sept ont été refaites le 22/12/2026 pour la 0.8.9, dans les cinq langues, avec des constats et un résultat d'exemple. Pour la 0.9.0, Benchmark est à refaire (le bouton « Voir les nouvelles scènes » et sa phrase sont nouveaux) ; Atelier > Tests n'a changé que par le numéro de version écrit en bas ; les cinq de l'accueil n'ont pas changé. À gauche de l'écran, une phrase courte suffit : Microsoft demande des captures sans message publicitaire. La capture de la fenêtre de surveillance est en
   hauteur ; le Store demande des captures d'ordinateur d'au moins 1366 × 768 : la garder pour GitHub seulement.
 - **Légendes** : une par image et par langue (voir plus bas), à coller en dernier : changer l'ordre des images efface les légendes.
 - **Classification par âge** : questionnaire du Partner Center (aucun contenu sensible, pas d'achats, pas de discussion
   entre utilisateurs).
 - **Fonctionnalités du produit** : dix lignes par langue, déjà dans le Partner Center ; les relire à chaque soumission.
-- **Description courte** et **mots de recherche** : textes ci-dessous. Ni prix ni mot « gratuit », ni nom d'un autre logiciel (règle 10.1.3 du Store). L'existence de la case « mots de recherche » reste à voir dans le Partner Center : l'aide de Microsoft ne la cite plus. Si elle n'y est pas, garder ces mots pour les fonctionnalités du produit.
+- **Description courte** et **mots de recherche** : textes ci-dessous. Ni prix ni mot « gratuit », ni nom d'un autre logiciel (règle 10.1.3 du Store). La case « mots de recherche » est dans le Partner Center (remplie le 23/12/2026) : sept au plus par langue.
 
 ### Description courte (moins de 270 signes)
 
@@ -261,7 +261,7 @@ Nouveautés des versions précédentes : `CHANGELOG.md`.
 >
 > La page Suivi garde sur votre PC de quoi voir ce qui change avec le temps : ce que Windows a défait de vos corrections, ce qui diffère entre deux audits, un carnet de santé (disques, batterie, démarrage), les plantages récents. L'audit marche aussi sans droits administrateur (score partiel).
 >
-> L'Atelier va plus loin : fiche complète du matériel, températures et fréquences en direct, tests de stabilité du processeur, de la mémoire vive et de la mémoire de la carte graphique, avec arrêt automatique en cas de surchauffe quand la température et sa limite sont lisibles (la température du processeur demande le pilote facultatif PawnIO). Un benchmark visuel mesure la carte graphique (DirectX 11 et 12, lancer de rayons) et le processeur.
+> L'Atelier va plus loin : fiche complète du matériel, températures et fréquences en direct, tests de stabilité du processeur, de la mémoire vive et de la mémoire de la carte graphique, avec arrêt automatique en cas de surchauffe quand la température et sa limite sont lisibles (la température du processeur demande le pilote facultatif PawnIO). Un benchmark visuel mesure la carte graphique (DirectX 11 et 12, lancer de rayons) et le processeur. Il montre aussi trois scènes à regarder, sans score : la Terre vue de l'orbite, une aube en montagne et une ville sous la pluie.
 >
 > Aucune donnée collectée, aucune publicité. Gratuit et libre (GPL-3.0). En français, anglais, espagnol, allemand et portugais du Brésil.
 >
@@ -279,7 +279,7 @@ Nouveautés des versions précédentes : `CHANGELOG.md`.
 >
 > The Follow-up page keeps on your PC what you need to see what changes over time: what Windows undid among your fixes, what differs between two audits, a health log (disks, battery, startup), recent crashes. The audit also works without administrator rights (partial score).
 >
-> The Workshop goes further: full hardware details, live temperatures and clocks, stability tests for the processor, the RAM and the graphics card's memory, with automatic stop on overheating when the temperature and its limit can be read (the processor temperature needs the optional PawnIO driver). A visual benchmark measures the graphics card (DirectX 11 and 12, ray tracing) and the processor.
+> The Workshop goes further: full hardware details, live temperatures and clocks, stability tests for the processor, the RAM and the graphics card's memory, with automatic stop on overheating when the temperature and its limit can be read (the processor temperature needs the optional PawnIO driver). A visual benchmark measures the graphics card (DirectX 11 and 12, ray tracing) and the processor. It also shows three scenes to watch, without a score: Earth from orbit, dawn in the mountains and a city in the rain.
 >
 > No data collected, no ads. Free and open source (GPL-3.0). In English, French, Spanish, German and Brazilian Portuguese.
 >
@@ -297,7 +297,7 @@ Nouveautés des versions précédentes : `CHANGELOG.md`.
 >
 > La página Seguimiento guarda en el PC lo necesario para ver qué cambia con el tiempo: lo que Windows ha deshecho de las correcciones, lo que difiere entre dos auditorías, un registro de salud (discos, batería, inicio) y los bloqueos recientes. La auditoría también funciona sin permisos de administrador (puntuación parcial).
 >
-> El Taller va más allá: ficha completa del hardware, temperaturas y frecuencias en directo, pruebas de estabilidad del procesador, de la memoria RAM y de la memoria de la tarjeta gráfica, con parada automática por sobrecalentamiento cuando la temperatura y su límite se pueden leer (la temperatura del procesador requiere el controlador opcional PawnIO). Un benchmark visual mide la tarjeta gráfica (DirectX 11 y 12, trazado de rayos) y el procesador.
+> El Taller va más allá: ficha completa del hardware, temperaturas y frecuencias en directo, pruebas de estabilidad del procesador, de la memoria RAM y de la memoria de la tarjeta gráfica, con parada automática por sobrecalentamiento cuando la temperatura y su límite se pueden leer (la temperatura del procesador requiere el controlador opcional PawnIO). Un benchmark visual mide la tarjeta gráfica (DirectX 11 y 12, trazado de rayos) y el procesador. También muestra tres escenas para ver, sin puntuación: la Tierra vista desde la órbita, un amanecer en la montaña y una ciudad bajo la lluvia.
 >
 > Sin recopilación de datos y sin publicidad. Gratuito y libre (GPL-3.0). En español, francés, inglés, alemán y portugués de Brasil.
 >
@@ -315,7 +315,7 @@ Nouveautés des versions précédentes : `CHANGELOG.md`.
 >
 > Die Seite „Nachverfolgung“ speichert auf Ihrem PC, was Sie brauchen, um Veränderungen im Lauf der Zeit zu sehen: was Windows von Ihren Korrekturen rückgängig gemacht hat, was sich zwischen zwei Audits unterscheidet, ein Gesundheitsprotokoll (Datenträger, Akku, Systemstart) und die letzten Abstürze. Das Audit funktioniert auch ohne Administratorrechte (unvollständige Punktzahl).
 >
-> Die Werkstatt geht noch weiter: vollständiger Hardware-Steckbrief, Temperaturen und Taktraten live, Stabilitätstests für Prozessor, Arbeitsspeicher und Grafikspeicher, mit automatischem Abbruch bei Überhitzung, wenn die Temperatur und ihr Grenzwert gelesen werden können (die Prozessortemperatur erfordert den optionalen PawnIO-Treiber). Ein visueller Benchmark misst die Grafikkarte (DirectX 11 und 12, Raytracing) und den Prozessor.
+> Die Werkstatt geht noch weiter: vollständiger Hardware-Steckbrief, Temperaturen und Taktraten live, Stabilitätstests für Prozessor, Arbeitsspeicher und Grafikspeicher, mit automatischem Abbruch bei Überhitzung, wenn die Temperatur und ihr Grenzwert gelesen werden können (die Prozessortemperatur erfordert den optionalen PawnIO-Treiber). Ein visueller Benchmark misst die Grafikkarte (DirectX 11 und 12, Raytracing) und den Prozessor. Er zeigt auch drei Szenen zum Ansehen, ohne Punktzahl: die Erde aus dem Orbit, eine Morgendämmerung in den Bergen und eine Stadt im Regen.
 >
 > Keine Datenerfassung, keine Werbung. Kostenlos und quelloffen (GPL-3.0). Auf Deutsch, Englisch, Französisch, Spanisch und brasilianischem Portugiesisch. Die deutsche Übersetzung ist neu und wurde mit Claude erstellt: Fehler können Sie auf der GitHub-Seite des Projekts melden.
 >
@@ -333,7 +333,7 @@ Nouveautés des versions précédentes : `CHANGELOG.md`.
 >
 > A página Acompanhamento guarda no seu PC o que você precisa para ver o que muda com o tempo: o que o Windows desfez das suas correções, o que difere entre duas auditorias, uma caderneta de saúde (discos, bateria, inicialização) e os travamentos recentes. A auditoria também funciona sem permissões de administrador (pontuação parcial).
 >
-> A Oficina vai mais longe: ficha completa do hardware, temperaturas e frequências ao vivo, testes de estabilidade do processador, da memória RAM e da memória de vídeo, com parada automática em caso de superaquecimento quando a temperatura e o seu limite podem ser lidos (a temperatura do processador exige o driver opcional PawnIO). Um benchmark visual mede a placa de vídeo (DirectX 11 e 12, ray tracing) e o processador.
+> A Oficina vai mais longe: ficha completa do hardware, temperaturas e frequências ao vivo, testes de estabilidade do processador, da memória RAM e da memória de vídeo, com parada automática em caso de superaquecimento quando a temperatura e o seu limite podem ser lidos (a temperatura do processador exige o driver opcional PawnIO). Um benchmark visual mede a placa de vídeo (DirectX 11 e 12, ray tracing) e o processador. Ele também mostra três cenas para ver, sem pontuação: a Terra vista da órbita, um amanhecer na montanha e uma cidade sob a chuva.
 >
 > Nenhum dado coletado, nenhuma publicidade. Gratuito e de código aberto (GPL-3.0). Em português do Brasil, inglês, francês, espanhol e alemão. A tradução em português é nova e foi feita com o Claude: você pode relatar erros na página do projeto no GitHub.
 >

@@ -45,13 +45,13 @@ Publier plus vite, avec l'accord de l'auteur : un défaut grave, une faille, ou 
 
 Pour lire le texte d'un mois sans toucher aux tickets : onglet « Actions », « Rappel du catalogue des pilotes », « Run workflow », champ « mois » (01 à 12). Il s'écrit dans le résumé du travail.
 
-## Les listes et leur dernière lecture (au 22/12/2026)
+## Les listes et leur dernière lecture (au 26/12/2026)
 
 Toutes sont dans `src/Maus.Core/Catalog`. Mets à jour ce tableau quand tu en relis une.
 
 | Fichier | Contenu | Dernière lecture |
 |---|---|---|
-| `m09-gpu-drivers.json` | Pilotes graphiques | 22/12/2026 (`checkedOn`) |
+| `m09-gpu-drivers.json` | Pilotes graphiques | 26/12/2026 (`checkedOn`) |
 | `m03-windows-lifecycle.json` | Fins de maintenance de Windows 11 | 22/12/2026 (`reviewed`) |
 | `m12-startup-catalog.json` | Programmes au démarrage | sources du 22/12/2026 |
 | `processes.json` | Processus connus | en partie, 22/12/2026 |

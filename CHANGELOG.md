@@ -212,31 +212,48 @@ Windows rend parfois une liste vide, sans erreur, à une question qui a toujours
 - **README** : la commande winget qui installe la version signée du Microsoft Store, et la limite des PC à processeur ARM (jamais essayé).
 - **Pour qui veut aider** : des guides d'une ou deux pages pour ajouter une correction ou une règle, changer un texte, traduire ou relire les pages en images (`docs/guides`).
 
-## À venir : 0.9.0, le nouveau benchmark
+## 0.9.0 — 26/12/2026 — trois nouvelles scènes à regarder dans le benchmark, et la santé des disques mieux lue
 
-Déjà écrit, pas encore publié.
+Trois nouvelles scènes entrent dans le benchmark, **à regarder seulement** : elles ne donnent pas de score. Les tests notés et leurs références n'ont pas changé : un score de la 0.8.9 se compare à un score de la 0.9.0. Le benchmark démarre plus vite et dit mieux pourquoi il s'est arrêté. Ailleurs, MAUS demande autrement à Windows la santé des disques durs et des SSD SATA, qu'il ne recevait pas. Le moteur administrateur garde ses 31 opérations.
 
-- **« Voir les nouvelles scènes »** : ce bouton de la page Benchmark montre en plein écran la Terre vue de l'orbite, une aube en montagne et une ville sous la pluie. C'est une démonstration : pas de score, et rien n'est ajouté à l'historique. Les tests notés et leurs scores ne changent pas.
+**Le téléchargement est nettement plus gros que celui de la 0.8.9** : les images des nouvelles scènes sont livrées avec MAUS.
+
+**Essais** : les tests automatiques passent (plus de 7 300). Sur le PC du porteur (GeForce RTX 2080 Ti), la Terre et la ville ont été regardées en entier et en plein écran le 23/12, avant leurs dernières retouches ; la montagne, et tout ce qui a changé depuis, seulement en images, hors écran. En « 720p léger », les trois scènes ont aussi été calculées par la petite puce graphique AMD d'un Ryzen 9 9900X3D. **Pas encore essayé sur un vrai PC** avec cette version : le bouton « Voir les nouvelles scènes » ; ces scènes sur une carte AMD dédiée, une carte Intel ou un portable ; un benchmark arrêté par une mise en veille, une mémoire pleine ou un pilote manquant ; la santé d'un vrai disque dur ou d'un vrai SSD SATA ; Resizable BAR sur une vraie carte AMD ou Intel Arc. Ce qui restait à essayer avec la 0.8.9 l'est toujours.
+
+### Le benchmark
+
+- **« Voir les nouvelles scènes »** : ce bouton de la page Benchmark montre en plein écran la Terre vue de l'orbite, une aube en montagne et une ville sous la pluie, l'une après l'autre. Comptez environ cinq minutes ; Échap arrête tout. C'est une démonstration : pas de score, et rien n'est ajouté à l'historique.
+- **Elles sont faites pour être lourdes.** Avec une puce graphique intégrée ou une carte de moins de 3 Go, choisissez d'abord « 720p léger » ; l'image peut quand même saccader. L'arrêt de sécurité sur la chaleur est le même que pour les tests notés.
+- **La Terre** est dessinée à partir d'images de la NASA. **La montagne** reprend le vrai relief du massif de l'Everest.
+- **La ville** : ses briques, son béton, son bitume, son crépi et sa tôle partent de vraies photos libres de droits (Poly Haven, CC0), usés et salis selon l'endroit. La chaussée a des trous pleins d'eau et des déchets, et tout ce qui est mouillé reflète la rue. Ces reflets sont calculés par des rayons lancés avec les unités de calcul ordinaires de la carte, sans ses unités dédiées au lancer de rayons. En « 720p léger », le reflet du sol est une image plus simple, sans rayons.
+- **Le benchmark démarre plus vite.** Ses programmes pour la carte graphique (shaders) sont préparés en fabriquant MAUS, au lieu d'être compilés sur votre PC ; avec « Toutes les fonctionnalités », ils l'étaient à chaque passe. Il reste la courte préparation faite par le pilote de la carte, répartie sur plusieurs cœurs avec DirectX 12. Sur un PC lent, Windows ne devrait plus afficher « Ne répond pas » pendant un chargement.
+- **Il dit pourquoi il s'est arrêté**, et garde les tests déjà finis :
+  - PC mis en veille pendant une mesure ou une démonstration : MAUS le dit et propose de relancer, au lieu de parler de température. Le test interrompu n'est pas compté. Après une veille pendant le chargement d'une scène, la passe reprend : MAUS attend seulement que la température soit relue ;
+  - mémoire pleine : MAUS le dit et conseille de fermer des programmes, aussi pendant une démonstration.
+- **Il vérifie avant de commencer**, et la page dit quoi faire :
+  - aucune carte graphique utilisable (pilote manquant, par exemple) : MAUS conseille d'installer le pilote de la carte. Avant, il pouvait donner un score qui était celui du processeur ;
+  - images du benchmark manquantes ou abîmées : elles sont contrôlées avant de commencer, au lieu d'arrêter une passe au milieu. Une mise à jour par l'installateur retire celles qui ne servent plus.
 - **La durée annoncée est calculée** d'après les tests choisis ; la page et l'écran de présentation disent la même.
-- **PC mis en veille pendant une mesure ou une démonstration** : MAUS le dit clairement et propose de relancer, au lieu de parler de température. Le test interrompu n'est pas compté, les tests déjà finis sont gardés. Une veille pendant le chargement d'une scène n'arrête plus rien.
-- **La touche « é » ne fait plus perdre une passe** : pendant une vraie mesure, elle n'agit qu'au tout début de chaque scène.
-- Sous la comparaison de deux résultats, MAUS rappelle qu'un écart de quelques pour cent d'une mesure à l'autre est normal.
-- Lecteur d'écran : les tuiles du benchmark disent leur score, et les boutons « Comparer à la dernière » et « Corriger » disent de quoi il s'agit.
-- **Le benchmark démarre plus vite.** Ses programmes pour la carte graphique (shaders) sont préparés en fabriquant MAUS, au lieu d'être compilés sur votre PC. En mode complet, ils l'étaient à chaque passe. Il reste la courte préparation faite par le pilote de la carte.
-- **Il ne laisse plus de shaders compilés dans votre profil.** Le dossier `%LOCALAPPDATA%\MAUS\bench-shaders` des versions précédentes est vidé à la première passe enregistrée, puis retiré s'il ne contient rien d'autre.
-- **Aucune carte graphique utilisable** (pilote manquant, par exemple) : le benchmark ne donne plus un score qui serait celui du processeur. La page dit qu'il n'a pas démarré, et conseille d'installer le pilote de la carte.
-- **Images du benchmark manquantes ou abîmées** : elles sont maintenant des fichiers à côté de MAUS, contrôlés avant de commencer. S'il en manque une, la page le dit, avec quoi faire, au lieu de s'arrêter au milieu d'une passe. Une mise à jour par l'installateur retire les anciennes.
-- **Mémoire pleine** : si la mémoire du PC se remplit pendant une passe, les résultats déjà mesurés sont gardés, et MAUS dit pourquoi la passe s'est arrêtée au lieu de se fermer sans rien dire. Pendant une démonstration, il le dit aussi.
+- **Comparer deux résultats** : MAUS rappelle qu'un écart de quelques pour cent d'une mesure à l'autre est normal.
+- **Lecteur d'écran** : les tuiles du benchmark disent leur score, et les boutons « Comparer à la dernière » et « Corriger » disent de quoi il s'agit.
+- **La touche « é »** éblouit l'écran pendant une scène : une image blanche d'un coup, puis la vue revient en une seconde et demie. **N'y touchez pas si les éclairs de lumière vous gênent.** Pendant une vraie mesure, elle n'agit qu'au tout début de chaque scène, avant la mesure : le score n'en dépend pas.
+- **Plus de shaders compilés dans votre profil.** Le dossier `%LOCALAPPDATA%\MAUS\bench-shaders` des versions précédentes est vidé à la première passe enregistrée, puis retiré s'il ne contient rien d'autre.
 
-### Deux lectures corrigées
+### Disques et cartes graphiques
 
-- **Santé d'un disque dur ou d'un SSD SATA** : avec les droits administrateur, MAUS lit enfin les erreurs, la température, les heures et l'usure que Windows tient pour ces disques. Il les demande maintenant disque par disque : la question qu'il posait jusqu'ici reste sans réponse sous Windows 11.
+- **Santé d'un disque dur ou d'un SSD SATA** : avec les droits administrateur, MAUS lit les erreurs, la température, les heures et l'usure que Windows tient pour ces disques. Il les demande maintenant disque par disque : la question posée jusqu'à la 0.8.9 reste sans réponse sous Windows 11.
   - Une seule erreur de lecture que le disque n'a pas pu corriger suffit à conseiller de sauvegarder et de prévoir son remplacement.
   - L'usure donnée par Windows est toujours écrite avec sa réserve, car certains SSD comptent à l'envers ; haute, elle n'est qu'une information.
   - Une valeur que le disque ne donne pas est dite « non lue », jamais « bonne ». Sans le nombre d'erreurs de lecture, le constat reste indéterminé.
   - Pour un SSD NVMe dont le journal de santé est lu, rien ne change.
 - **Resizable BAR sur une carte AMD ou Intel Arc** : MAUS lit la taille réelle de la fenêtre mémoire de la carte et sait de nouveau dire s'il est actif ou non. Dans un boîtier externe (Thunderbolt ou USB4), un Resizable BAR inactif n'est qu'une information, sans conseil de BIOS.
-- Ces deux lectures n'ont pas encore été essayées sur un vrai disque dur, un vrai SSD SATA ni une vraie carte AMD ou Arc.
+- **De nouveaux signalements sont possibles sans que votre PC ait changé**, et le score de santé peut bouger : un disque avec des erreurs de lecture passe en rouge, un Resizable BAR inactif en bleu.
+- **Pilotes graphiques** : la liste livrée avec MAUS a été relue le 26/12/2026 sur les pages des fabricants ; aucune version n'a changé depuis la 0.8.9. Les NVIDIA Quadro M, P et GV sont maintenant comparées à leur propre pilote (582.99, du 21/10/2026), et non plus à celui des GeForce : MAUS pouvait leur dire « à jour » à tort.
+
+### Documents et fabrication
+
+- **Documents** : des guides pour modifier MAUS (`docs/guides`) et la marche à suivre de l'entretien mensuel (`docs/entretien.md`).
+- **Fabrication** : les shaders sont compilés en fabriquant MAUS (`tools/ShaderPack`) ; la première compilation prend donc plusieurs minutes de plus.
 
 ## 0.8.9 — 23/12/2026 — la version corrigée : plusieurs centaines de corrections, dans toutes les pages
 

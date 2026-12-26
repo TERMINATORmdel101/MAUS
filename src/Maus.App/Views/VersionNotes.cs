@@ -47,6 +47,12 @@ public static class VersionNotes
     /// <summary>De la version la plus récente à la plus ancienne ; dans chacune, le plus important d'abord : la carte n'en montre que le début.</summary>
     public static IReadOnlyList<VersionNews> All =>
     [
+        new("0.9.0",
+        [
+            T("Trois nouvelles scènes à regarder en plein écran dans le benchmark : la Terre vue de l'orbite, une aube en montagne et une ville sous la pluie. Page Benchmark, bouton « Voir les nouvelles scènes » : environ cinq minutes, sans score. Les tests notés et leurs scores ne changent pas."),
+            T("Disque dur ou SSD SATA : avec les droits administrateur, MAUS lit maintenant ses erreurs, sa température et ses heures d'utilisation. Une seule erreur de lecture que le disque n'a pas pu corriger suffit pour vous conseiller de sauvegarder vos données (pas encore essayé sur un vrai disque de ce type)."),
+            T("Le benchmark démarre plus vite et dit pourquoi il s'est arrêté : PC mis en veille, mémoire pleine, pilote graphique manquant ou images abîmées. Les tests déjà finis sont gardés."),
+        ]),
         new("0.8.9",
         [
             T("La version corrigée : plusieurs centaines de corrections. Après une réparation, l'accueil nomme ce qui n'a pas marché, avec la raison, et dit s'il faut redémarrer le PC. « Voir ce qu'il reste » montre la suite sans refaire le test."),
