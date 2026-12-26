@@ -53,8 +53,9 @@ Available in English, French, Spanish, German and Brazilian Portuguese; the tran
 **Seen on new virtual machines of GitHub**, with 1.0.0. Nobody is in front of the screen: a program clicks in MAUS, then reads the settings again in Windows. These machines give administrator rights without the usual permission question from Windows, and nothing was restarted there.
 
 - “Repair” (a single fault, set on purpose: the Windows Update service turned off) and “Optimize”, then their undo, on Windows 11 25H2 (ARM processor) and Windows Server 2025;
-- the undo of fixes made by 0.8.8 and 0.9.0, on these two versions of Windows;
-- without any window or question: installing and updating from 0.9.0, on these two versions of Windows, and uninstalling, on Windows Server only.
+- the same on Windows 11 25H2 with a drive that has kept the permissions set by a format: 0.9.0 refused every fix there;
+- the undo of fixes made by 0.8.8 and 0.9.1, on these two versions of Windows;
+- without any window or question: installing and updating from 0.9.1, on these two versions of Windows, and uninstalling, on Windows Server only.
 
 **Not tried on a real PC yet**, only checked by simulated tests, by reading the code or on these machines of GitHub:
 
@@ -164,8 +165,9 @@ Version actuelle : **1.0.0**, en **bêta** : essayée en vrai sur très peu de P
 **Vu sur des machines virtuelles neuves de GitHub**, avec la 1.0.0. Personne n'est devant l'écran : un programme clique dans MAUS, puis relit les réglages dans Windows. Ces machines donnent les droits administrateur sans montrer la demande d'autorisation de Windows, et rien n'y a été redémarré.
 
 - « Réparer » (une seule panne, posée exprès : le service Windows Update désactivé) et « Optimiser », puis leur annulation, sur Windows 11 25H2 (processeur ARM) et Windows Server 2025 ;
-- l'annulation de corrections faites par la 0.8.8 et la 0.9.0, sur ces deux Windows ;
-- sans fenêtre ni question : l'installation et la mise à jour depuis la 0.9.0, sur ces deux Windows, et la désinstallation, sur Windows Server seulement.
+- la même chose sur un Windows 11 25H2 dont le disque a gardé les droits posés par un formatage : la 0.9.0 y refusait toutes les corrections ;
+- l'annulation de corrections faites par la 0.8.8 et la 0.9.1, sur ces deux Windows ;
+- sans fenêtre ni question : l'installation et la mise à jour depuis la 0.9.1, sur ces deux Windows, et la désinstallation, sur Windows Server seulement.
 
 **Pas encore essayé en vrai** (vérifié seulement par les tests simulés, la lecture du code ou ces machines de GitHub) :
 
