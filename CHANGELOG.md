@@ -27,6 +27,7 @@ Déjà écrit, pas encore publié.
 - **Après un test avec les droits administrateur, l'accueil simple rappelle combien de points vous avez marqués « voulu »** : ils ne comptent pas dans le score.
 - **« Voir le constat »** : dans « À faire vous-même », une ligne qui n'avait aucun bouton a maintenant celui-ci, qui ouvre la page Constats au bon endroit.
 - **« Pourquoi ce score ? » mène à chaque constat** qui retire des points, avec le même bouton. Chaque ligne dit dans quelle partie des Constats la chercher, au lieu d'un code comme « M13.cpu-mitigations », qui reste en mode technicien.
+- **Avant de réparer ou d'optimiser, chaque ligne dit ce qu'elle apporte**, sous sa raison : « Gain : Plus de confidentialité, sans gain de vitesse. », par exemple. Il fallait jusqu'ici le chercher dans la page Corrections, sous « Plus de détails ». Un lecteur d'écran le dit aussi.
 
 ### Droits administrateur et annulation
 
@@ -138,6 +139,7 @@ Windows rend parfois une liste vide, sans erreur, à une question qui a toujours
 - **Le résultat d'une réparation de Windows reste lisible après le redémarrage** : la page Corrections garde les derniers messages de DISM et de SFC, avec leur date, pour les trois dernières réparations.
 - **Pendant une réparation, la fenêtre dit depuis combien de minutes elle est en cours** et de quand date le dernier message de l'outil.
 - Quand la liste des logiciels à mettre à jour est très longue, MAUS annonce le nombre vraiment lancé, et non le nombre coché.
+- **Des gains plus justes** : réactiver le Mode Jeu, couper les captures ou rendre la Game Bar disponible dit maintenant ce que cela apporte. Pour les effets visuels, la ligne ne commence plus par « Gain : Gain », et réactiver le lissage des polices ne promet plus un Windows plus réactif.
 
 ### Suivi
 
