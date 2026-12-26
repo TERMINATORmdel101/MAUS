@@ -4,13 +4,11 @@ Les versions sont testées avec des simulations (faux registre, faux WMI, faux r
 
 Les versions 0.8.3, 0.7.1, 0.6.1, 0.6.0, 0.5.3, 0.5.1 et toutes celles d'avant n'ont pas été publiées seules : leur contenu est dans la version publiée suivante. La première version publiée sur GitHub est la 0.5.2 (02/10/2026) ; sa page et celle de la 0.6.2 ont été retirées depuis.
 
-## À venir : 1.0.0 (bêta)
+## 1.0.0 — la première bêta : un accueil qui dit par quoi commencer, et une aide pour un souci précis
 
-Déjà écrit, pas encore publié.
+**La première bêta de MAUS.** Le programme est écrit et relu, mais il a été essayé en vrai sur très peu de PC : sauvegardez vos données avant de corriger quoi que ce soit. Le mot « bêta » n'est pas dans le numéro, qui est 1.0.0 : il se lit dans « À propos » (« Version bêta 1.0.0 »), dans le README et sur le Microsoft Store. La version finale aura un numéro plus grand. [Ce que la bêta doit réussir](docs/criteres-beta.md) donne les essais qui restent à faire et les défauts connus. Le moteur administrateur garde ses 31 opérations.
 
-**La première bêta de MAUS.** Le programme est écrit et relu, mais il a été essayé en vrai sur très peu de PC : sauvegardez vos données avant de corriger quoi que ce soit. Le mot ne change pas le numéro, qui reste 1.0.0 : il se lit dans « À propos » (« Version bêta 1.0.0 »), dans le README et sur le Microsoft Store. La version finale aura un numéro plus grand. [Ce que la bêta doit réussir](docs/criteres-beta.md) donne les essais qui restent à faire et les défauts connus.
-
-**Essais** : les tests automatiques passent. Le 23/12, l'audit de cette version a tourné sur le PC du porteur, dans les cinq langues, sans droits administrateur et sans rien changer ; son rapport a été imprimé en français et en allemand. Les pages ont été regardées en images, hors écran. **Pas encore essayé sur un vrai PC** avec cette version : une correction et son annulation, un test avec les droits administrateur, l'installation, la mise à jour et la désinstallation, un portable, un PC géré, un compte standard, un lecteur d'écran.
+**Essais** : les tests automatiques passent (plus de 8 300). Le 23/12/2026, avant les dernières retouches, l'audit de cette version a tourné sur le PC du porteur, dans les cinq langues, sans droits administrateur et sans rien changer ; son rapport a été imprimé en français et en allemand. Les pages ont été regardées en images, hors écran. **Pas encore essayé sur un vrai PC** avec cette version : une correction et son annulation, un test avec les droits administrateur, l'installation, la mise à jour et la désinstallation, un portable, un PC géré, un compte standard, un lecteur d'écran. Ce qui restait à essayer avec la 0.9.0 l'est toujours.
 
 ### L'accueil
 
@@ -109,7 +107,7 @@ Windows rend parfois une liste vide, sans erreur, à une question qui a toujours
 - **Tâches planifiées** : si Windows n'en donne pas la liste, MAUS le dit. Il n'écrit plus « aucune tâche ne réveille le PC » ni « tâches absentes ».
 - **Applications au démarrage** : quand un dossier Démarrage ne peut pas être lu à cause d'une erreur du disque, MAUS donne la raison de Windows au lieu de demander les droits administrateur.
 - L'icône de Sécurité Windows, ou celle d'un antivirus, n'est plus présentée comme la protection elle-même : ne plus la lancer au démarrage fait surtout perdre l'icône et ses alertes. MAUS ne propose toujours pas de la désactiver.
-- **Un disque lu en partie n'est plus annoncé « non lu »** : MAUS montre les valeurs lues et dit celle que Windows ne donne pas. « Le dossier du PC » fait de même.
+- **Un disque lu en partie n'est plus annoncé « non lu » sur l'accueil** : la carte écrit « Lu en partie », et le constat dit ce que Windows ne donne pas. « Le dossier du PC » écrit les valeurs lues ou, à défaut, « Indéterminé ».
 - **Un audit fait pendant que l'écran est en veille** : Windows donne alors une liste de résolutions fausse. MAUS dit de refaire un audit, écran allumé, avant de parler de redémarrage ou de pilote graphique.
 
 ### Atelier
@@ -131,7 +129,6 @@ Windows rend parfois une liste vide, sans erreur, à une question qui a toujours
 - **Un onduleur n'est plus pris pour une batterie dans l'Atelier** : la mesure de l'autonomie n'est plus proposée sur un PC fixe, comme sur l'accueil. Un portable dont Windows ne décrit pas la batterie garde sa carte « Batterie ».
 - **Mon PC : des profils XMP / EXPO que le BIOS empêche de lire sont dits « non lus »**, et non plus « aucun ».
 - **Fiche mémoire (mode technicien)** : FCLK, UCLK et MCLK sur les Threadripper 7000 et 9000 et sur plusieurs portables Ryzen récents. Les valeurs que la source ne garantit pas sont affichées « à vérifier ».
-- **Benchmark** : quand la mémoire est pleine dès le premier test, la page le dit et conseille de fermer des programmes.
 - **Relevé pendant un jeu** : MAUS attend qu'il ait démarré avant de changer de langue. Il demande aussi avant de se fermer si le relevé démarre ou si son bilan n'est pas fini.
 - **Portable** : si vous répondez « plus tard » à la question sur l'alimentation, elle ne revient plus après un changement de langue.
 - La courbe d'usure d'un disque rappelle que certains SSD comptent à l'envers.
@@ -210,7 +207,7 @@ Windows rend parfois une liste vide, sans erreur, à une question qui a toujours
 - **[MAUS pour un technicien](docs/technicien.md)** : une page pour dépanner le PC de quelqu'un d'autre, de l'installation au rapport à remettre.
 - **[Critères de la bêta](docs/criteres-beta.md)** : ce qu'elle doit réussir, les essais en vrai et leur résultat, et les défauts connus.
 - **README** : la commande winget qui installe la version signée du Microsoft Store, et la limite des PC à processeur ARM (jamais essayé).
-- **Pour qui veut aider** : des guides d'une ou deux pages pour ajouter une correction ou une règle, changer un texte, traduire ou relire les pages en images (`docs/guides`).
+- **Pour qui veut modifier MAUS** : deux guides de plus, [écrire un essai](docs/guides/ecrire-un-essai.md) et [relire les pages en images](docs/guides/images-des-pages.md).
 
 ## 0.9.0 — 26/12/2026 — trois nouvelles scènes à regarder dans le benchmark, et la santé des disques mieux lue
 

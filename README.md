@@ -8,11 +8,11 @@
 
 > MAUS est conçu et codé avec Claude, une IA d'Anthropic, sous la direction de son auteur, technicien de maintenance en informatique.
 
-**Gratuit · Libre (GPL-3.0) · Aucune donnée collectée · Version bêta 0.9.0**
+**Gratuit · Libre (GPL-3.0) · Aucune donnée collectée · Version bêta 1.0.0**
 
-> **Nouveau, la 0.9.0 (26 décembre 2026) :** trois nouvelles scènes à regarder en plein écran dans le benchmark, sans score : la Terre vue de l'orbite, une aube en montagne et une ville sous la pluie. Le benchmark démarre plus vite et dit pourquoi il s'est arrêté. Avec les droits administrateur, MAUS lit aussi les erreurs des disques durs et des SSD SATA (pas encore essayé sur un vrai disque de ce type).
+> **Nouveau, la 1.0.0, première version bêta de MAUS :** l'accueil dit combien de points sont à voir, combien MAUS peut en réparer et ce que chaque réparation apporte. Le bouton « Un souci précis ? » part de ce que vous constatez (un PC lent, un plantage, un disque plein) et ouvre le bon outil. Les affaires de goût, comme les animations de Windows, ne comptent plus comme des défauts : votre score peut monter sans que votre PC ait changé. Cette version a été essayée en vrai sur très peu de PC : sauvegardez d'abord vos données.
 >
-> *New in 0.9.0 (December 26, 2026): three new scenes to watch in full screen in the benchmark, without a score: the Earth from orbit, dawn in the mountains and a city in the rain. The benchmark starts faster and says why it stopped. With administrator rights, MAUS also reads the errors of hard drives and SATA SSDs (not yet tried on a real drive of this kind).*
+> *New in 1.0.0, the first beta version of MAUS: the home page says how many points there are to look at, how many of them MAUS can repair and what each repair brings. The “A specific problem?” button starts from what you notice (a slow PC, a crash, a full disk) and opens the right tool. Matters of taste, such as the animations of Windows, no longer count as defects: your score may go up although your PC has not changed. This version has been tried for real on very few PCs: back up your data first.*
 
 **Disponible sur le [Microsoft Store](https://apps.microsoft.com/detail/9NXNPZX2LFQF)** depuis novembre 2026. Ou avec winget :
 
@@ -39,8 +39,9 @@ Available in English, French, Spanish, German and Brazilian Portuguese; the tran
 
 **Install.** The easiest way is the [Microsoft Store](https://apps.microsoft.com/detail/9NXNPZX2LFQF): that version is signed by Microsoft and updates itself. In a terminal, `winget install 9NXNPZX2LFQF --source msstore` installs the same one, once you accept the terms of the Store. Or run `winget install TERMINATORmdel101.MAUS`, or download `MAUS-<version>-installation.exe` from the [latest release](https://github.com/TERMINATORmdel101/MAUS/releases/latest). In the Store, the publisher is named TERMINATEURmdel101; on GitHub and winget, TERMINATORmdel101: it is the same author. You need an x64 processor; .NET is included. Since 0.9.0 the download is clearly larger: it contains the pictures of the new benchmark scenes. Tried on Windows 11 26H2. Installs from 23H2, a version Microsoft no longer maintains. On a PC with an ARM64 processor, Windows can run MAUS through emulation, but nobody has tried it yet. MAUS opens in the display language of Windows, or in English if it does not have that language. Try it first on a PC whose data is backed up.
 
-**Tried on the author's Windows PCs**, with versions 0.8.6 to 0.8.7.2, 0.8.9 for the first two lines, and 0.9.0 before its last changes for the third:
+**Tried on the author's Windows PCs**, with 1.0.0 before its last changes for the first line, 0.8.9 for the next two, 0.9.0 before its last changes for the fourth, and versions 0.8.6 to 0.8.7.2 for the others:
 
+- the audit without administrator rights, in the five languages, and its report printed in French and in German;
 - the simple home screen: the PC test, one optimization with administrator rights and its restore point, the check that follows, then the undo from the History page;
 - the detailed memory reading on an AMD Ryzen 9 9900X3D (DDR5): current timings, clocks and voltages identical to those of ZenTimings;
 - two of the three new benchmark scenes, the Earth and the city, watched in full screen on a GeForce RTX 2080 Ti;
@@ -51,8 +52,8 @@ Available in English, French, Spanish, German and Brazilian Portuguese; the tran
 
 **Not tried on a real PC yet**, only checked by simulated tests and by reading the code:
 
-- the "Repair" button of the simple home screen, most of what is new in 0.8.8 and most of the corrections in 0.8.9;
-- installing, updating and uninstalling this version (installer, winget, Microsoft Store), and the winget command that installs the Store version;
+- the "Repair" button of the simple home screen, and most of what is new or corrected since 0.8.8;
+- with this version: a test with administrator rights, a fix and its undo, installing, updating and uninstalling (installer, winget, Microsoft Store), and the winget command that installs the Store version;
 - the Windows repair (DISM, then SFC), a complete software update through winget, actions on the graphics driver, installing or removing PawnIO, undoing fixes after reinstalling MAUS;
 - the "Watch the new scenes" button of the benchmark, and these scenes on a dedicated AMD card, an Intel card or a laptop;
 - the benchmark with administrator rights, or complete in 1080p and 720p, or stopped by sleep, full memory or a missing graphics driver;
@@ -137,10 +138,11 @@ Ces droits ne sont donnés qu'à un **moteur** séparé : il n'accepte qu'une li
 
 ## État du projet
 
-Version actuelle : **0.9.0** (26 décembre 2026), en **bêta** : essayée en vrai sur très peu de PC. Commencez par un PC dont les données sont sauvegardées. Elle paraît d'abord sur GitHub, puis sur winget et le Microsoft Store, après leur validation. Elle passe plus de 7 300 tests automatiques, avec registre, WMI et matériel simulés. Ses [défauts connus](docs/criteres-beta.md#défauts-connus) sont publiés, avec ce qu'il reste à essayer.
+Version actuelle : **1.0.0**, en **bêta** : essayée en vrai sur très peu de PC. Commencez par un PC dont les données sont sauvegardées. Elle paraît d'abord sur GitHub, puis sur winget et le Microsoft Store, après leur validation. Elle passe plus de 8 300 tests automatiques, avec registre, WMI et matériel simulés. Ses [défauts connus](docs/criteres-beta.md#défauts-connus) sont publiés, avec ce qu'il reste à essayer.
 
-**Essayé en vrai**, sur les PC Windows de l'auteur, avec les versions 0.8.6 à 0.8.7.2, la 0.8.9 pour les deux premières lignes, et la 0.9.0 avant ses dernières retouches pour la troisième :
+**Essayé en vrai**, sur les PC Windows de l'auteur, avec la 1.0.0 avant ses dernières retouches pour la première ligne, la 0.8.9 pour les deux suivantes, la 0.9.0 avant ses dernières retouches pour la quatrième, et les versions 0.8.6 à 0.8.7.2 pour les autres :
 
+- l'audit sans droits administrateur, dans les cinq langues, et son rapport imprimé en français et en allemand ;
 - l'accueil simple : le test du PC, une optimisation avec les droits administrateur et son point de restauration, la vérification qui suit, puis l'annulation depuis l'Historique ;
 - la lecture détaillée de la mémoire sur un AMD Ryzen 9 9900X3D (DDR5) : timings en cours, horloges et tensions identiques à ceux de ZenTimings ;
 - deux des trois nouvelles scènes du benchmark, la Terre et la ville, regardées en plein écran sur une GeForce RTX 2080 Ti ;
@@ -151,8 +153,8 @@ Version actuelle : **0.9.0** (26 décembre 2026), en **bêta** : essayée en vra
 
 **Pas encore essayé en vrai** (vérifié seulement par les tests simulés et la lecture du code) :
 
-- le bouton « Réparer » de l'accueil simple, la plupart des nouveautés de la 0.8.8 et des corrections de la 0.8.9 ;
-- l'installation, la mise à jour et la désinstallation de cette version (installateur, winget, Microsoft Store), et la commande winget qui installe celle du Store ;
+- le bouton « Réparer » de l'accueil simple, et la plupart des nouveautés et des corrections écrites depuis la 0.8.8 ;
+- avec cette version : un test avec les droits administrateur, une correction et son annulation, l'installation, la mise à jour et la désinstallation (installateur, winget, Microsoft Store), et la commande winget qui installe celle du Store ;
 - la réparation DISM puis SFC avec sa progression, une mise à jour de logiciel par winget menée jusqu'au bout, une action sur le pilote graphique, PawnIO installé ou retiré sans droits, le bouton « Remettre en place », l'annulation de corrections après avoir réinstallé MAUS ;
 - le bouton « Voir les nouvelles scènes » du benchmark, et ces scènes sur une carte AMD dédiée, une carte Intel ou un portable ;
 - une passe du benchmark lancée avec les droits administrateur, le benchmark complet en 1080p et en 720p, une passe arrêtée par une mise en veille, une mémoire pleine ou un pilote graphique manquant ;
@@ -163,6 +165,7 @@ Dernières versions (toutes sont dans [CHANGELOG.md](CHANGELOG.md)) :
 
 | Version | Nouveautés |
 |---|---|
+| **1.0.0** | La première bêta : l'accueil dit combien de points sont à voir, combien MAUS peut en réparer et ce que chaque réparation apporte ; bouton « Un souci précis ? » ; après un écran bleu ou un arrêt brutal, la première chose à faire ; bouton « C'est fait, vérifiez » quand vous avez réglé un point vous-même ; les affaires de goût ne comptent plus comme des défauts |
 | **0.9.0** | Trois nouvelles scènes à regarder dans le benchmark, sans score : la Terre vue de l'orbite, une aube en montagne, une ville sous la pluie ; benchmark plus rapide à démarrer, qui dit pourquoi il s'est arrêté ; santé des disques durs et des SSD SATA, et Resizable BAR des cartes AMD et Intel Arc, demandés autrement à Windows ; téléchargement plus gros |
 | **0.8.9** | La version corrigée, plusieurs centaines de corrections : un même problème compté une seule fois, moins de fausses alertes, conseils en français courant, tests qui disent ce qu'ils n'ont pas pu mesurer, fin de réparation détaillée avec un rapport, bouton « Voir mes corrections » dans l'Historique |
 | **0.8.8.1** | Petite correction : les constats portent un nom neutre, et l'accueil dit l'état constaté et l'état attendu, ou ce que MAUS va faire |

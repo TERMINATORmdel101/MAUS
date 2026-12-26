@@ -47,6 +47,12 @@ public static class VersionNotes
     /// <summary>De la version la plus récente à la plus ancienne ; dans chacune, le plus important d'abord : la carte n'en montre que le début.</summary>
     public static IReadOnlyList<VersionNews> All =>
     [
+        new("1.0.0",
+        [
+            T("La première version bêta de MAUS : le programme est écrit et relu, mais il a été essayé en vrai sur très peu de PC. Sauvegardez vos données avant de corriger quoi que ce soit."),
+            T("L'accueil dit combien de points sont à voir, combien MAUS peut en réparer et ce que chaque réparation apporte. Les affaires de goût, comme les animations, ne comptent plus comme des défauts : votre score peut monter sans que votre PC ait changé."),
+            T("Un PC lent, un plantage, un disque plein ? Le nouveau bouton « Un souci précis ? » part de ce que vous constatez et ouvre le bon outil. Après un écran bleu ou un arrêt brutal, MAUS vous le dit quand vous le rouvrez, avec la première chose à faire."),
+        ]),
         new("0.9.0",
         [
             T("Trois nouvelles scènes à regarder en plein écran dans le benchmark : la Terre vue de l'orbite, une aube en montagne et une ville sous la pluie. Page Benchmark, bouton « Voir les nouvelles scènes » : environ cinq minutes, sans score. Les tests notés et leurs scores ne changent pas."),
