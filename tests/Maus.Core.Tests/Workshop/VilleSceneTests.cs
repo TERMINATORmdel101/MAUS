@@ -6,6 +6,8 @@ using Maus.Bench.Scenes.Ville;
 namespace Maus.Core.Tests.Workshop;
 
 /// <summary>La ville se lance seule par son nom, et son fil du processeur ne bloque rien ni ne mélange ses tampons.</summary>
+/// <remarks>Jouée sans autre test : ce fil passe après tous les autres, et le contrôle complet, six séries à la fois, le laisse sinon sans un cœur.</remarks>
+[Collection(VilleProcesseurAlone.Name)]
 public class VilleSceneTests
 {
     [Fact]
