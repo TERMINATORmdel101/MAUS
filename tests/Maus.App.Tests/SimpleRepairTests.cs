@@ -629,6 +629,35 @@ public sealed class SimpleRepairTests
         Assert.True(home.HasConfirmPolicyNotice);
     });
 
+    /// <summary>Le gain écrit dans la correction arrive sur sa ligne, dans les deux feuilles. Il s'ajoute au reste : ni le risque, ni l'avertissement ne perdent un mot.</summary>
+    [Fact]
+    public void Each_line_of_the_sheet_says_what_the_fix_brings() => UiThread.Run(async () =>
+    {
+        const string privacy = "Plus de confidentialité, sans gain de vitesse.";
+        const string updates = "Les correctifs peuvent de nouveau s'installer.";
+        using var bench = Bench(new Rights { Open = true });
+        bench.Plan[bench.Plan.FindIndex(c => c.Id == "M06.mieux")] = TestBench.Change("M06.mieux", warning: "L'écran clignote un instant.") with
+        {
+            Gain = privacy, Risk = "L'historique disparaît.", Effect = ChangeEffect.Restart,
+        };
+        bench.Plan[bench.Plan.FindIndex(c => c.Id == "M06.panne")] = TestBench.Change("M06.panne") with { Gain = updates };
+        await bench.ViewModel.RunAuditAsync();
+        var home = bench.ViewModel.SimpleHome;
+
+        await home.Prepare!(SimpleFamily.Optimize);
+        var line = Assert.Single(home.ConfirmLines);
+        Assert.Equal(TestBench.Shown("Gain : " + privacy), line.Gain);
+        Assert.Equal(TestBench.Shown("À savoir : L'historique disparaît."), line.Risk);
+        Assert.Equal("L'écran clignote un instant.", line.Warning);
+        Assert.Equal(TestBench.Shown($"Pourquoi Gain : {privacy} À savoir : L'historique disparaît. L'écran clignote un instant. Effet après redémarrage du PC."), line.Help);
+
+        // « Réparer » ouvre la même feuille ; une correction sans gain écrit n'en montre pas.
+        home.NotNowCommand.Execute(null);
+        await home.Prepare!(SimpleFamily.Repair);
+        Assert.Equal(TestBench.Shown("Gain : " + updates), home.ConfirmLines.Single(l => l.Title == "Corriger M06.panne").Gain);
+        Assert.False(home.ConfirmLines.Single(l => l.Title == "Corriger M06.veille.service").HasGain);
+    });
+
     [Fact]
     public void See_the_fix_shows_that_one_alone_checked_and_applies_nothing() => UiThread.Run(async () =>
     {

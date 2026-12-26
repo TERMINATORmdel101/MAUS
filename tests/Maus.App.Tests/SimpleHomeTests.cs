@@ -867,21 +867,37 @@ public sealed class SimpleHomeTests
         return Task.CompletedTask;
     });
 
+    /// <summary>Ce qu'une ligne de la feuille affiche sous son titre, un lecteur d'écran l'entend aussi, entier et dans le même ordre : le gain vient juste après la raison.</summary>
     [Fact]
-    public void The_sheet_line_says_what_the_fix_brings_under_its_reason_and_for_screen_readers()
+    public void The_sheet_line_says_what_the_fix_brings_under_its_reason_and_for_screen_readers() => UiThread.Run(() =>
     {
-        // « Optimiser » dit ce que chaque ligne apporte : le gain vient juste après la raison, et le lecteur d'écran l'entend aussi.
-        var withGain = new SimpleRow("Optimisation 1", "Parce que", gain: "Gain : Plus de confidentialité, sans gain de vitesse.", risk: "À savoir : ceci.");
-        var withoutGain = new SimpleRow("Optimisation 2", "Parce que");
+        const string WarningGlyph = "\uE7BA";
+        var model = WithResults(repair: 0, optimize: 2);
+        model.Prepare = family =>
+        {
+            model.OpenConfirm(
+                family,
+                [
+                    new SimpleRow("Optimisation 1", "Parce que", warning: "Attention à ceci.", effect: "Effet après redémarrage du PC.", risk: "À savoir : ceci.", gain: "Gain : plus de confidentialité, sans gain de vitesse."),
+                    new SimpleRow("Optimisation 2", "Parce que"),
+                ]);
+            return Task.CompletedTask;
+        };
 
-        Assert.True(withGain.HasGain);
-        Assert.Equal(TestBench.Shown("Gain : Plus de confidentialité, sans gain de vitesse."), withGain.Gain);
-        Assert.Equal(TestBench.Shown("Parce que Gain : Plus de confidentialité, sans gain de vitesse. À savoir : ceci."), withGain.Help);
+        model.OptimizeCommand.Execute(null);
+        var (texts, _) = Render(model);
 
-        // Sans gain écrit, la ligne ne montre rien de plus.
-        Assert.False(withoutGain.HasGain);
-        Assert.Equal("Parce que", withoutGain.Help);
-    }
+        string[] shown = [.. texts.Skip(texts.IndexOf("Optimisation 1") + 1).TakeWhile(t => t != "Optimisation 2").Where(t => t != WarningGlyph)];
+        string[] expected = ["Parce que", TestBench.Shown("Gain : plus de confidentialité, sans gain de vitesse."), TestBench.Shown("À savoir : ceci."), "Attention à ceci.", "Effet après redémarrage du PC."];
+        Assert.Equal(expected, shown);
+        Assert.Equal(string.Join(" ", shown), model.ConfirmLines[0].Help);
+
+        // Sans gain écrit : ni ligne vide à l'écran, ni mot de plus à entendre.
+        Assert.False(model.ConfirmLines[1].HasGain);
+        Assert.Equal("Parce que", model.ConfirmLines[1].Help);
+        Assert.DoesNotContain(texts, string.IsNullOrWhiteSpace);
+        return Task.CompletedTask;
+    });
 
     [Fact]
     public void The_sheet_is_the_only_confirmation_so_it_says_what_must_be_read_before() => UiThread.Run(() =>
