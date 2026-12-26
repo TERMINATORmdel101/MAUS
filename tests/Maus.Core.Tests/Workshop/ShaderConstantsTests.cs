@@ -49,7 +49,9 @@ public sealed class ShaderConstantsTests
         var shaders = new ShaderLibrary();
         var types = typeof(ShaderLibrary).Assembly.GetTypes().ToLookup(t => t.Name, StringComparer.Ordinal);
         var compared = new HashSet<string>(StringComparer.Ordinal);
-        var differences = new SortedSet<string>(StringComparer.Ordinal);
+
+        // Chaque écart une seule fois, avec le premier shader qui le montre : la structure commune est lue par presque tous.
+        var differences = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var shader in ShaderManifest.All)
         {
             using var description = Compiler.Reflect<ID3D11ShaderReflection>(shaders.Get(shader.File, shader.Entry, shader.Profile, shader.Defines).Bytecode.Span);
@@ -64,18 +66,22 @@ public sealed class ShaderConstantsTests
                 // Un même nom peut servir à plusieurs scènes (FilmConstants) : chacune envoie la sienne au même shader.
                 compared.Add(name);
                 var size = (int)buffer.Description.Size;
-                differences.UnionWith(types[twin].Where(type => !Matches(type, size, fields)).Select(type =>
-                    $"{name} de {shader.File} : {Text(size, fields)}\n  {type.FullName} : {Text(Marshal.SizeOf(type), Fields(type))}"));
+                foreach (var type in types[twin].Where(type => !Matches(type, size, fields)))
+                {
+                    var difference = $"{Text(size, fields)}\n  {type.FullName} : {Text(Marshal.SizeOf(type), Fields(type))}";
+                    differences.TryAdd(difference, $"{name} de {shader.File} : {difference}");
+                }
+
                 if (!types.Contains(twin))
                 {
-                    differences.Add($"{name} de {shader.File} : aucune structure C# de ce nom. Si elle s'appelle autrement, l'ajouter à OtherNames.");
+                    differences.TryAdd(name, $"{name} de {shader.File} : aucune structure C# de ce nom. Si elle s'appelle autrement, l'ajouter à OtherNames.");
                 }
             }
         }
 
         Assert.True(compared.Count >= 10, $"Seulement {compared.Count} structures lues dans les shaders : cet essai ne vérifie plus rien.");
         Assert.True(differences.Count == 0,
-            "Le C# n'envoie pas ce que le shader lit (place de chaque champ, en octets). Les deux se corrigent ensemble :\n" + string.Join("\n", differences));
+            "Le C# n'envoie pas ce que le shader lit (place de chaque champ, en octets). Les deux se corrigent ensemble :\n" + string.Join("\n", differences.Values));
     }
 
     /// <summary>Le nom d'une structure et la place de chaque champ, d'après le shader compilé ; aucun champ pour un tampon de simples nombres.</summary>
