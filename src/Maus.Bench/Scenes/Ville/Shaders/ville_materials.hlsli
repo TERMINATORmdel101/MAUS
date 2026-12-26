@@ -485,9 +485,16 @@ VilleMaterial MatGlass(float3 world, float3 n, float seed, float3 behind, float 
     VilleMaterial m;
     m.Albedo = float3(0.01, 0.012, 0.012) + 0.03 * dust;
     m.Roughness = lerp(0.05, 0.14, dust * dust) * (1.0 - drops.z * 0.7);
+#ifdef MAUS_LIGHT
     // Vue en rasant, une goutte bombée renverrait le trottoir sombre au lieu de la rue claire que reflète la vitre autour : des points
     // noirs, comme de la saleté. Sa pente y compte moins ; elle reste visible par sa lentille et sa brillance.
     m.Normal = normalize(f.N + (f.Along * drops.x + f.Up * drops.y) * Weather.x * lerp(0.3, 1.0, facing));
+#else
+    // Une goutte ne couvre que quelques pixels : inclinés chacun d'un autre côté, ils passeraient pour une surface rugueuse
+    // (MatStableRoughness, par carrés de deux pixels), l'éclairage n'y verrait plus une vitre (IsGlass) et leur rendrait tout l'éclat du
+    // néon voisin, en petits carrés de sa couleur. La vitre reste donc plane, et la goutte se voit par sa lentille.
+    m.Normal = f.N;
+#endif
     m.Wet = lerp(0.75, 0.55, drops.z);
     m.Metallic = 0.0;
 
