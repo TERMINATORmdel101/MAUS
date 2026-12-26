@@ -592,6 +592,8 @@ public sealed partial class MainViewModel
     private bool SaysBusyBeforeRevert()
     {
         var busy = IsApplying ? T("Corrections en cours : attendez qu'elles soient finies avant d'annuler.")
+            // Le compte rendu d'avant est déjà affiché, et rien ne le remplacera : la phrase reste vraie une fois la vérification finie.
+            : _reverting && _onlyVerifying ? T("Cette annulation n'a pas commencé : MAUS vérifiait encore le PC après la précédente. Attendez un instant, puis recommencez.")
             : _reverting ? T("Annulation en cours : attendez qu'elle soit finie avant d'en lancer une autre.")
             : IsRunning ? T("Audit en cours : attendez qu'il soit fini avant d'annuler.")
             : null;

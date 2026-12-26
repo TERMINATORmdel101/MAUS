@@ -2359,6 +2359,52 @@ public sealed class MainViewModelTests
     });
 
     [Fact]
+    public void An_undo_asked_during_the_check_of_the_first_says_it_did_not_start_and_can_be_asked_again() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        var now = DateTimeOffset.Now;
+        bench.Sessions.AddRange([Session("a", now.AddMinutes(-5)), Session("b", now)]);
+        await bench.ViewModel.RunAuditAsync();
+        bench.Fake.Answers["RevertAsync"] = _ => new RevertResult(null, []);
+        bench.Answer = (_, _) => true;
+
+        // La première est faite, son audit de vérification ne répond pas encore.
+        var check = new TaskCompletionSource<AuditRun>();
+        bench.Fake.Answers["RunAuditAsync"] = _ => check.Task;
+        bench.ViewModel.Sessions[0].RevertCommand.Execute(null);
+        for (var i = 0; i < 200 && !bench.ViewModel.IsRunning; i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.StartsWith("Annulation :", bench.ViewModel.FixReport, StringComparison.Ordinal);
+        bench.ViewModel.Sessions[1].RevertCommand.Execute(null);
+
+        Assert.Single(bench.Fake.Calls, c => c == "RevertAsync");
+        Assert.Single(bench.Questions);
+        Assert.StartsWith("Cette annulation n'a pas commencé", bench.ViewModel.FixReport, StringComparison.Ordinal);
+        Assert.Contains("Annulation :", bench.ViewModel.FixReport, StringComparison.Ordinal);
+        Assert.DoesNotContain("en cours", bench.ViewModel.FixReport, StringComparison.Ordinal);
+
+        check.SetResult(new AuditRun(bench.Snapshot, [.. bench.Results]));
+        for (var i = 0; i < 200 && bench.ViewModel.IsWriting; i++)
+        {
+            await Task.Delay(10);
+        }
+
+        // Vérification finie : la même demande part.
+        bench.Fake.Answers.Remove("RunAuditAsync");
+        bench.ViewModel.Sessions[1].RevertCommand.Execute(null);
+        for (var i = 0; i < 200 && (bench.ViewModel.IsWriting || bench.Fake.Calls.Count(c => c == "RevertAsync") < 2); i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.Equal(2, bench.Fake.Calls.Count(c => c == "RevertAsync"));
+        Assert.StartsWith("Annulation :", bench.ViewModel.FixReport, StringComparison.Ordinal);
+    });
+
+    [Fact]
     public void Fixes_wait_for_the_end_of_an_undo_and_the_button_comes_back() => UiThread.Run(async () =>
     {
         using var bench = Audited(TestBench.Change("M06.b"));
