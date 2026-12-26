@@ -12,8 +12,8 @@ Une petite version de correction, parue le même jour que la 0.9.0. Aucune véri
 
 ### Correction
 
-- **« MAUS refuse d'y garder ses fichiers » : sur certains PC, toutes les corrections étaient refusées.** Avant de corriger, MAUS vérifie les droits des dossiers où il garde de quoi annuler. À la racine du disque de Windows, il comptait comme un danger le droit « Supprimer » donné aux utilisateurs du PC. C'est le formatage qui pose ce droit, et certains PC l'ont gardé. Or la racine d'un disque ne peut être ni supprimée, ni renommée, ni déplacée : ce droit n'y donne rien. MAUS ne le compte plus à cet endroit. Partout ailleurs, et pour tous les autres droits, le contrôle reste le même. Le défaut existait depuis la 0.8.6.
-- **Un refus plus clair.** Quand un autre compte peut vraiment déplacer un dossier de Windows ou en changer les droits, MAUS refuse toujours, et il nomme maintenant ce compte.
+- **« MAUS refuse d'y garder ses fichiers » : sur certains PC, toutes les corrections étaient refusées.** Avant de corriger, MAUS vérifie les droits des dossiers où il garde de quoi annuler. À la racine du disque de Windows (`C:\`), il comptait comme un danger le droit « Supprimer » donné aux utilisateurs du PC. C'est le formatage qui pose ce droit, et certains PC l'ont gardé. Or la racine d'un disque ne peut être ni supprimée, ni renommée, ni déplacée : ce droit n'y donne rien. MAUS ne le compte plus à cet endroit. Partout ailleurs, et pour tous les autres droits, le contrôle reste le même. Le défaut existait depuis la 0.8.6.
+- **Un refus plus clair.** Quand un autre compte peut vraiment déplacer un dossier de Windows ou en changer les droits, MAUS refuse toujours, et il nomme maintenant ce compte. Pour le disque de Windows, il dit aussi le geste qui débloque, dans les propriétés de sécurité du disque.
 
 ## 0.9.0 — 26/12/2026 — trois nouvelles scènes à regarder dans le benchmark, et la santé des disques mieux lue
 

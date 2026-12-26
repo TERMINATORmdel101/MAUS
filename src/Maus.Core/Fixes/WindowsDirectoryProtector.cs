@@ -38,7 +38,7 @@ public sealed class WindowsDirectoryProtector : IDirectoryProtector
         | FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership | GenericAll;
 
     /// <summary>
-    /// Les mêmes à la racine d'un lecteur, sauf « Supprimer » : une racine ne se déplace pas et ne se supprime pas, ce droit n'y donne
+    /// Les mêmes à la racine du disque de Windows, sauf « Supprimer » : elle ne se déplace pas et ne se supprime pas, ce droit n'y donne
     /// rien. Un formatage l'accorde aux utilisateurs authentifiés (« Modification »), et certains PC l'ont gardé sur <c>C:\</c>.
     /// </summary>
     private const FileSystemRights ControllingRootRights = ControllingRights & ~FileSystemRights.Delete;
@@ -90,12 +90,9 @@ public sealed class WindowsDirectoryProtector : IDirectoryProtector
                     throw new JournalUnsafeException(T("Le dossier {0} est un lien : MAUS refuse de s'en servir. Supprimez-le puis relancez MAUS.", ancestor));
                 }
 
-                var others = OthersInControl(info.GetAccessControl(), isVolumeRoot: Path.GetDirectoryName(ancestor) is null);
-                if (others.Count > 0)
+                if (RefusalOf(ancestor, info.GetAccessControl(), IsWindowsDriveRoot(ancestor)) is { } refusal)
                 {
-                    throw new JournalUnsafeException(
-                        T("D'autres comptes peuvent déplacer le dossier {0} ou en changer les droits : MAUS refuse d'y garder ses fichiers. Rendez à ce dossier les droits d'origine de Windows, puis relancez MAUS.", ancestor)
-                        + " " + T("Comptes en cause : {0}.", string.Join(", ", others.Select(NameOf))));
+                    throw new JournalUnsafeException(refusal);
                 }
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or PrivilegeNotHeldException or InvalidOperationException)
@@ -105,17 +102,41 @@ public sealed class WindowsDirectoryProtector : IDirectoryProtector
         }
     }
 
+    /// <summary>
+    /// Pourquoi ce dossier est refusé, avec les comptes en cause ; pour le disque de Windows, aussi le geste qui débloque MAUS sans
+    /// toucher aux droits de ce que le disque contient. <c>null</c> si le dossier est sûr.
+    /// </summary>
+    internal static string? RefusalOf(string folder, DirectorySecurity security, bool isWindowsDriveRoot)
+    {
+        var others = OthersInControl(security, isWindowsDriveRoot);
+        if (others.Count == 0)
+        {
+            return null;
+        }
+
+        var owner = security.GetOwner(typeof(SecurityIdentifier));
+        var accounts = others.Select(account => account.Equals(owner) ? T("{0} (propriétaire)", NameOf(account)) : NameOf(account));
+        var refusal = T("D'autres comptes peuvent déplacer le dossier {0} ou en changer les droits : MAUS refuse d'y garder ses fichiers. Rendez à ce dossier les droits d'origine de Windows, puis relancez MAUS.", folder)
+            + " " + T("Comptes en cause : {0}.", string.Join(", ", accounts));
+        return isWindowsDriveRoot
+            ? refusal + " " + T("Comment faire : clic droit sur ce disque, Propriétés, Sécurité, Avancé. Si le propriétaire est en cause, choisissez « Administrateurs » ; pour les autres comptes, mettez « Modification » au lieu de « Contrôle total ». Ne cochez pas les cases qui remplacent le propriétaire ou les droits de tout le contenu.")
+            : refusal;
+    }
+
+    /// <summary>La racine du disque de Windows, et elle seule : une autre lettre peut désigner un simple dossier, qui se déplace.</summary>
+    internal static bool IsWindowsDriveRoot(string folder) => string.Equals(folder, SystemPaths.SystemDrive + @"\", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Propriétaire de confiance, et aucun autre compte qui puisse déplacer ce dossier, son contenu ou ses droits.</summary>
-    internal static bool IsSafeAncestor(DirectorySecurity security, bool isVolumeRoot = false) => OthersInControl(security, isVolumeRoot).Count == 0;
+    internal static bool IsSafeAncestor(DirectorySecurity security, bool isWindowsDriveRoot = false) => OthersInControl(security, isWindowsDriveRoot).Count == 0;
 
     /// <summary>
     /// Les comptes, hors Windows et administrateurs, qui possèdent ce dossier ou peuvent déplacer ce dossier, son contenu ou ses droits.
     /// Un propriétaire illisible compte comme un compte inconnu.
     /// </summary>
-    internal static IReadOnlyList<IdentityReference> OthersInControl(DirectorySecurity security, bool isVolumeRoot)
+    internal static IReadOnlyList<IdentityReference> OthersInControl(DirectorySecurity security, bool isWindowsDriveRoot)
     {
         ArgumentNullException.ThrowIfNull(security);
-        var controlling = isVolumeRoot ? ControllingRootRights : ControllingRights;
+        var controlling = isWindowsDriveRoot ? ControllingRootRights : ControllingRights;
         var owner = security.GetOwner(typeof(SecurityIdentifier)) ?? Nobody;
         var allowed = security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
             .Cast<FileSystemAccessRule>()
@@ -136,7 +157,7 @@ public sealed class WindowsDirectoryProtector : IDirectoryProtector
         {
             return account.Translate(typeof(NTAccount)).Value;
         }
-        catch (Exception ex) when (ex is IdentityNotMappedException or SystemException)
+        catch (SystemException)
         {
             return account.Value;
         }

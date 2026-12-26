@@ -162,13 +162,13 @@ public sealed class SystemPathsTests : IDisposable
     [InlineData("O:SYG:SYD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;SD;;;WD)")]
     [InlineData("O:" + TrustedInstaller + "G:" + TrustedInstaller + RootRights)]
     public void The_right_to_delete_a_drive_root_gives_nothing_and_does_not_block_maus(string sddl) =>
-        Assert.True(WindowsDirectoryProtector.IsSafeAncestor(Folder(sddl), isVolumeRoot: true));
+        Assert.True(WindowsDirectoryProtector.IsSafeAncestor(Folder(sddl), isWindowsDriveRoot: true));
 
     [Theory]
     [InlineData("O:BAG:SY" + FormattedRights)]
     [InlineData("O:SYG:SYD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;SD;;;WD)")]
     public void The_same_right_stays_refused_on_any_other_folder(string sddl) =>
-        Assert.False(WindowsDirectoryProtector.IsSafeAncestor(Folder(sddl), isVolumeRoot: false));
+        Assert.False(WindowsDirectoryProtector.IsSafeAncestor(Folder(sddl), isWindowsDriveRoot: false));
 
     [Theory]
     [InlineData("O:BUG:SYD:(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)", "S-1-5-32-545")]
@@ -181,14 +181,53 @@ public sealed class SystemPathsTests : IDisposable
     [InlineData("O:BAG:SYD:(A;OICI;FA;;;SY)(A;;0x80000;;;AU)", "S-1-5-11")]
     public void A_drive_root_that_another_account_controls_stays_refused_and_the_account_is_named(string sddl, string account)
     {
-        Assert.False(WindowsDirectoryProtector.IsSafeAncestor(Folder(sddl), isVolumeRoot: true));
-        Assert.Equal([account], WindowsDirectoryProtector.OthersInControl(Folder(sddl), isVolumeRoot: true).Select(other => other.Value));
+        Assert.False(WindowsDirectoryProtector.IsSafeAncestor(Folder(sddl), isWindowsDriveRoot: true));
+        Assert.Equal([account], WindowsDirectoryProtector.OthersInControl(Folder(sddl), isWindowsDriveRoot: true).Select(other => other.Value));
+    }
+
+    /// <summary>« Supprimer » n'est sans effet que sur la racine du disque de Windows : sur tout autre dossier, il permet de le déplacer.</summary>
+    [Fact]
+    public void Only_the_root_of_the_windows_drive_is_treated_as_one()
+    {
+        var root = SystemPaths.SystemDrive + @"\";
+
+        Assert.Equal(root, Path.GetPathRoot(SystemPaths.ProgramData), ignoreCase: true);
+        Assert.True(WindowsDirectoryProtector.IsWindowsDriveRoot(root));
+        Assert.True(WindowsDirectoryProtector.IsWindowsDriveRoot(root.ToLowerInvariant()));
+        var otherDrive = root.StartsWith("D", StringComparison.OrdinalIgnoreCase) ? @"E:\" : @"D:\";
+        foreach (var folder in new[] { otherDrive, SystemPaths.ProgramData, Path.Combine(SystemPaths.ProgramData, "MAUS"), SystemPaths.SystemDrive, @"\\serveur\partage", "" })
+        {
+            Assert.False(WindowsDirectoryProtector.IsWindowsDriveRoot(folder), folder);
+        }
     }
 
     [Fact]
     public void Each_account_is_named_once_and_the_owner_first() =>
         Assert.Equal(["S-1-5-32-545", "S-1-1-0"], WindowsDirectoryProtector
-            .OthersInControl(Folder("O:BUG:SYD:(A;OICI;FA;;;SY)(A;OICI;FA;;;WD)(A;;0x40;;;WD)(A;OICI;FA;;;BU)"), isVolumeRoot: true).Select(other => other.Value));
+            .OthersInControl(Folder("O:BUG:SYD:(A;OICI;FA;;;SY)(A;OICI;FA;;;WD)(A;;0x40;;;WD)(A;OICI;FA;;;BU)"), isWindowsDriveRoot: true).Select(other => other.Value));
+
+    [Fact]
+    public void The_refusal_names_the_accounts_and_says_how_to_unblock_the_windows_drive()
+    {
+        var rights = Folder("O:S-1-5-21-1-2-3-1001G:SYD:(A;OICI;FA;;;SY)(A;OICI;FA;;;S-1-5-21-1-2-3-1002)");
+
+        var drive = WindowsDirectoryProtector.RefusalOf(@"C:\", rights, isWindowsDriveRoot: true);
+        Assert.Contains("S-1-5-21-1-2-3-1001 (propriétaire), S-1-5-21-1-2-3-1002.", drive, StringComparison.Ordinal);
+        Assert.Contains("« Modification » au lieu de « Contrôle total »", drive, StringComparison.Ordinal);
+
+        // Le geste ne vaut que pour le disque : ailleurs, les droits d'origine sont différents.
+        var folder = WindowsDirectoryProtector.RefusalOf(@"C:\ProgramData", rights, isWindowsDriveRoot: false);
+        Assert.Contains("S-1-5-21-1-2-3-1001 (propriétaire), S-1-5-21-1-2-3-1002.", folder, StringComparison.Ordinal);
+        Assert.DoesNotContain("Comment faire", folder, StringComparison.Ordinal);
+
+        Assert.Null(WindowsDirectoryProtector.RefusalOf(@"C:\", Folder("O:BAG:SY" + FormattedRights), isWindowsDriveRoot: true));
+    }
+
+    /// <summary>Le geste conseillé débloque vraiment MAUS : « Administrateurs » propriétaire, « Modification » pour les comptes en cause.</summary>
+    [Fact]
+    public void The_advised_gesture_really_unblocks_maus() =>
+        Assert.True(WindowsDirectoryProtector.IsSafeAncestor(
+            Folder("O:BAG:SYD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;WD)(A;OICI;0x1301bf;;;S-1-5-21-1-2-3-1002)"), isWindowsDriveRoot: true));
 
     [Fact]
     public void An_account_without_a_name_on_this_pc_is_shown_by_its_identifier()
