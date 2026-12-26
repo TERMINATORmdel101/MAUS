@@ -637,8 +637,8 @@ float2 TileBend(float2 q)
 // Au ras d'une plaque, la vapeur ne fuit que par le joint, en filets, et l'eau y est encore un gaz : on ne la voit presque pas. Elle se
 // condense en montant, ses filets se rejoignent, puis elle s'use par ses trous et se déchire avant de disparaître : jamais un bloc posé au
 // sol, ni une colonne aux bords droits. La matière est un bruit attaché à la vapeur (place autour du milieu, instant de sortie) : elle
-// monte, tourne, s'étire et se défait avec elle. Des bouffées font varier le débit. close : 1 contre l'objectif, 0 à quelques mètres
-// (SteamClose). Tout ne dépend que du temps de la scène.
+// monte, tourne, s'étire et se défait avec elle ; de près, celle d'une plaque ne dépend plus que de la place et du temps. Des bouffées font
+// varier le débit. close : 1 contre l'objectif, 0 à quelques mètres (SteamClose). Tout ne dépend que du temps de la scène.
 float2 PlumeSteam(Plume plume, float3 p, float close)
 {
     float dy = p.y - plume.Source.y;
@@ -716,7 +716,7 @@ float2 PlumeSteam(Plume plume, float3 p, float close)
             float2 fine = float2(TileNoise(q * 2.3 + float3(1.9, 6.2, 3.7)), TileNoise(q * 5.1 + float3(8.9, 2.2, 0.7)));
             float fold = sin((wide * 0.55 + fine.x * 0.3 + fine.y * 0.15) * (PI / 0.35));
             fold *= fold;
-            // Elle s'éclaircit bien avant la limite du panache, qui se verrait de si près comme une coupe droite.
+            // Elle se raréfie bien avant la limite du panache, qui se verrait de si près comme une coupe droite.
             float core = inmost * (1.0 - smoothstep(0.7, 2.1, r2));
             body += smoothstep(0.0, 0.55, n + 0.25 * fine.x + 0.1 * fine.y) * (1.0 + 2.0 * fold * fold) * core;
             relief += (wide - TileNoise(q + float3(5.3, 1.7, 2.9) + plume.Key.xyz * 0.5)) * inmost;

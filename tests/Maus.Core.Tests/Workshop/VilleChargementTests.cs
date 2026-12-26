@@ -15,6 +15,8 @@ namespace Maus.Core.Tests.Workshop;
 /// Le chargement de la ville calcule ses textures à côté : chacune arrive entière à sa place, par le fil du chargement, et une ville quittée, même en
 /// route, ne laisse rien derrière elle. Sans carte : <see cref="FakeDevice"/> note ce qu'on lui demande.
 /// </summary>
+/// <remarks>Jouée sans autre test : ses calculs passent après tous les autres, et le contrôle complet, six séries à la fois, les laisse sinon sans un cœur.</remarks>
+[Collection(VilleProcesseurAlone.Name)]
 public class VilleChargementTests
 {
     /// <summary>Largement au-dessus de ce que dure chaque attente : un essai bloqué échoue au lieu de ne jamais finir.</summary>
