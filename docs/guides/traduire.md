@@ -126,6 +126,7 @@ Les commandes et les pièges du code sont dans [changer-un-texte.md](changer-un-
 | Autonomie et silence | Battery life and quiet operation | Autonomía y silencio | Akkulaufzeit und Ruhe | Autonomia e silêncio |
 | Images par seconde | Frames per second | Imágenes por segundo | Bilder pro Sekunde | Quadros por segundo |
 | Redémarrage en attente | Restart pending | Reinicio pendiente | Neustart ausstehend | Reinicialização pendente |
+| Mettre à jour et redémarrer (menu de Windows) | Update and restart | Actualizar y reiniciar | Aktualisieren und neu starten | Atualizar e reiniciar |
 | Journal des corrections | Fix journal | Registro de correcciones | Korrekturprotokoll | Registro de correções |
 | Carnet de santé du PC | PC health log | Registro de salud del PC | Gesundheitsprotokoll des PCs | Caderneta de saúde do PC |
 | Clé USB : vraie capacité | USB stick: real capacity | Memoria USB: capacidad real | USB-Stick: echte Kapazität | Pendrive: capacidade real |
