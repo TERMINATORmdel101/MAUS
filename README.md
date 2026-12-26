@@ -43,7 +43,7 @@ Available in English, French, Spanish, German and Brazilian Portuguese; the tran
 
 - the simple home screen: the PC test, one optimization with administrator rights and its restore point, the check that follows, then the undo from the History page;
 - the detailed memory reading on an AMD Ryzen 9 9900X3D (DDR5): current timings, clocks and voltages identical to those of ZenTimings;
-- two of the three new benchmark scenes, the Earth and the city, watched in full screen on a GeForce RTX 2080 Ti;
+- the three new benchmark scenes, watched in full screen on a GeForce RTX 2080 Ti (the city has been remade since: its new version has only been seen in images);
 - the audit with and without administrator rights, a fix applied then undone, a restore point, the Follow-up page;
 - the full benchmark in 1440p and 4K (Intel processor);
 - the audit without administrator rights on an AMD Ryzen 9 9900X3D PC (DDR5, NVIDIA card, AMD integrated graphics);
@@ -141,7 +141,7 @@ Version actuelle : **0.9.0** (26 décembre 2026), en **alpha** : à essayer d'ab
 
 - l'accueil simple : le test du PC, une optimisation avec les droits administrateur et son point de restauration, la vérification qui suit, puis l'annulation depuis l'Historique ;
 - la lecture détaillée de la mémoire sur un AMD Ryzen 9 9900X3D (DDR5) : timings en cours, horloges et tensions identiques à ceux de ZenTimings ;
-- deux des trois nouvelles scènes du benchmark, la Terre et la ville, regardées en plein écran sur une GeForce RTX 2080 Ti ;
+- les trois nouvelles scènes du benchmark, regardées en plein écran sur une GeForce RTX 2080 Ti (la ville a été refaite depuis : sa nouvelle version n'a été vue qu'en images) ;
 - l'audit avec et sans droits administrateur, une correction appliquée puis annulée, un point de restauration, la page Suivi, la fenêtre de confirmation du moteur, « Refermer les droits » ;
 - le benchmark complet en 1440p et en 4K (processeur Intel) ;
 - l'audit sans droits administrateur sur un PC AMD Ryzen 9 9900X3D (mémoire DDR5, carte NVIDIA, puce graphique AMD) ;
