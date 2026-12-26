@@ -202,6 +202,9 @@ internal sealed class TestBench : IDisposable
     /// <summary>Windows attend un redémarrage au moment où « C'est fait, vérifiez » le relit.</summary>
     public bool RestartPending { get; set; }
 
+    /// <summary>C'est Windows Update qui attend un redémarrage, au moment où l'on clique sur « Redémarrer le PC ».</summary>
+    public bool UpdatesPending { get; set; }
+
     /// <param name="kept">Audits déjà gardés sur ce PC à l'ouverture de la fenêtre.</param>
     public TestBench(params AuditSnapshot[] kept)
     {
@@ -239,8 +242,16 @@ internal sealed class TestBench : IDisposable
             // Jamais le vrai Explorateur arrêté par un test : un faux, qui revient tout de suite.
             NewExplorerRestart = () => new ExplorerRestart(Shell, (_, _) => Task.CompletedTask),
 
+            // Jamais le vrai PC redémarré par un test : la demande faite à Windows est seulement notée.
+            NewPcRestart = () => new PcRestart("MAUS.exe", AnswerPcRestart),
+
+            // Jamais un outil ni une page de Windows ouverts par un test.
+            OpenReliabilityMonitor = () => OpenedTools.Add("fiabilité"),
+            OpenSettingsPage = OpenedTools.Add,
+
             // Jamais le vrai registre du PC : le redémarrage en attente est celui que le test décide.
             WindowsWaitsForRestart = () => RestartPending,
+            WindowsUpdateWaitsForRestart = () => UpdatesPending,
 
             // Jamais le vrai écran changé par un test : le retour de fréquence est seulement noté, avec son fil.
             UndoRefreshRate = kept =>
@@ -308,6 +319,19 @@ internal sealed class TestBench : IDisposable
         return Answer(title, message);
     }
 
+    /// <summary>Ce que Windows répondrait à la demande de redémarrage : d'accord, ou son refus.</summary>
+    private Task<int> AnswerPcRestart(string tool, IReadOnlyList<string> arguments, Action<string> line)
+    {
+        PcRestarts.Add(string.Join(' ', arguments));
+        if (PcRestartRefusal is { } words)
+        {
+            line(words);
+            return Task.FromResult(5);
+        }
+
+        return Task.FromResult(0);
+    }
+
     private bool NoteLanguage(string code)
     {
         LanguageSwitches.Add(code);
@@ -368,6 +392,15 @@ internal sealed class TestBench : IDisposable
 
     /// <summary>Explorateur d'essai : compte ses arrêts, ne touche à rien.</summary>
     public FakeShell Shell { get; } = new();
+
+    /// <summary>Demandes de redémarrage du PC faites à Windows, avec leurs arguments. Rien ne redémarre.</summary>
+    public List<string> PcRestarts { get; } = [];
+
+    /// <summary>Phrase de Windows quand il refuse de redémarrer le PC ; <c>null</c> = il accepte.</summary>
+    public string? PcRestartRefusal { get; set; }
+
+    /// <summary>Outils et pages de Windows ouverts depuis une ligne de l'accueil simple, dans l'ordre.</summary>
+    public List<string> OpenedTools { get; } = [];
 
     /// <summary>Fichiers d'historique écrits : scores, mesures, résumés d'audit.</summary>
     public IEnumerable<string> HistoryFiles => Directory.GetFiles(_folder).Select(Path.GetFileName)!;

@@ -26,7 +26,7 @@ Exemple : `M04.search-highlights`, dans `src/Maus.Core/Modules/M04Privacy/Privac
 2. Écris un fichier JSON hors du dépôt, en UTF-8 : `{"Couper les points forts de la recherche": "Couper les temps forts de la recherche"}`
 3. Lance `dotnet run tools/i18n.cs -- rename fichier.json`, **avant** tout `prune`.
 4. Relis les quatre traductions affichées : elles doivent rester justes.
-5. Lance `dotnet test tests/Maus.Core.Tests --filter "FullyQualifiedName~Localization"`
+5. Lance `dotnet test tests/Maus.Core.Tests --filter "FullyQualifiedName~Localization|FullyQualifiedName~RepairTrialTests"`. Un essai de `RepairTrialTests` tombe ? GitHub cherche ce texte à l'écran, dans chaque nouvel installateur : change-le aussi dans `tools/essai-reparation.ps1`. Garde l'ancien à côté tant qu'une version publiée qui l'affiche est essayée.
 6. Lance `dotnet test tests/Maus.Core.Tests --filter "FullyQualifiedName~PcImaginaireTests"`. S'il tombe, il montre la ligne d'avant et celle d'après : est-ce bien ce que tu voulais ? Oui : lance la commande du message, puis relis chaque ligne changée.
 7. Lance tout : `powershell -NoProfile -ExecutionPolicy Bypass -File tools/verifier.ps1`
 

@@ -174,6 +174,9 @@ public sealed partial class MainViewModel
         _simpleFamily = family;
         SimpleRepairReport = "";
         IsSimpleRepairWorking = true;
+
+        // Ce que la carte annonçait avant l'autorisation : si le test complet n'en laisse rien à MAUS, sa réponse dit pourquoi.
+        var announced = HasAudit && (IsLimitedAudit || _planMissing) ? SimpleVerdict.From(_results, null).LinesOf(family) : [];
         try
         {
             if (await PrepareFullAuditAsync() is { } refused)
@@ -190,7 +193,7 @@ public sealed partial class MainViewModel
 
             // Le même tri que l'écran simple (SimpleVerdict) : les corrections recommandées, non avancées, des constats de la famille.
             var verdict = SimpleVerdict.From(_results, [.. Changes.Select(c => c.Change)]);
-            var lines = family == SimpleFamily.Repair ? verdict.Repair : verdict.Optimize;
+            var lines = verdict.LinesOf(family);
             foreach (var change in family == SimpleFamily.Repair ? verdict.RepairChanges : verdict.OptimizeChanges)
             {
                 // Une correction qui en accompagne d'autres ne répond à aucune ligne : son propre constat dit à quoi elle sert.
@@ -206,6 +209,11 @@ public sealed partial class MainViewModel
             if (SimpleRepairChoices.Count == 0)
             {
                 SimpleRepairReport = family == SimpleFamily.Repair ? T("MAUS n'a rien à réparer seul pour l'instant.") : T("MAUS n'a rien à optimiser seul pour l'instant.");
+                if (verdict.WhyNothingIsLeft(announced, _results) is { } why)
+                {
+                    SimpleRepairReport += Environment.NewLine + why;
+                }
+
                 if (OtherAccountNotice is { } otherAccount)
                 {
                     SimpleRepairReport += Environment.NewLine + otherAccount;

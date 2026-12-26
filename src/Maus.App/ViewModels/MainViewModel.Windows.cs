@@ -113,7 +113,8 @@ public sealed partial class MainViewModel
                 : IsApplying
                     ? T("Des corrections sont en cours. Si vous fermez MAUS, la correction commencée ira au bout et les suivantes ne seront pas faites. Ce qui est fait restera annulable dans l'Historique au prochain lancement, sauf mention contraire.")
                     : T("Une annulation est en cours. Si vous fermez MAUS, ce qui est commencé ira au bout. S'il reste quelque chose à annuler, l'Historique le proposera au prochain lancement.");
-            yield return state + Environment.NewLine + Environment.NewLine + T("Fermer quand même ?");
+            var kept = _keptRevert is null ? null : T("Votre dernière demande d'annulation, gardée pour la fin, sera oubliée : elle n'annulera rien.");
+            yield return string.Join(Environment.NewLine + Environment.NewLine, new[] { state, kept, T("Fermer quand même ?") }.OfType<string>());
         }
 
         if (ToolWindow.IsRunning)

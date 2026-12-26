@@ -80,6 +80,18 @@ public partial class TranslationCoverageTests
         Assert.True(wrong.Count == 0, "Emplacements différents :\n" + string.Join("\n", wrong));
     }
 
+    /// <summary>Un texte écrit deux fois dans un fichier de langue : seule sa dernière traduction s'affiche, et corriger la première ne change rien.</summary>
+    [Theory]
+    [MemberData(nameof(Languages))]
+    public void No_text_is_translated_twice(string language)
+    {
+        using var stream = typeof(Texts).Assembly.GetManifestResourceStream($"Maus.Core.Localization.i18n.{language}.json")!;
+        using var document = JsonDocument.Parse(stream);
+        var twice = document.RootElement.EnumerateObject().GroupBy(text => text.Name, StringComparer.Ordinal).Where(text => text.Count() > 1).Select(text => text.Key).ToList();
+
+        Assert.True(twice.Count == 0, "Écrits deux fois :\n" + string.Join("\n", twice));
+    }
+
     /// <summary>Accolade seule, emplacement mal fermé : le test précédent ne les voit pas, et <see cref="Texts.T(string, object?[])"/> les rencontrerait à l'affichage.</summary>
     [Theory]
     [MemberData(nameof(Languages))]

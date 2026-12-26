@@ -287,6 +287,52 @@ public sealed class SimpleRepairTests
         Assert.Equal(0, Count(bench, nameof(IMausEngine.ApplyAsync)));
     });
 
+    /// <summary>
+    /// Une réparation annoncée sans les droits, que le test complet ne propose plus : l'accueil dit pourquoi, point par point, au lieu de laisser
+    /// croire que MAUS n'arrive pas à l'appliquer (signalement du 26/12/2026).
+    /// </summary>
+    [Fact]
+    public void A_repair_announced_before_the_rights_and_gone_after_them_is_explained_on_the_home() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights(), elevatedAudit: false);
+        var home = bench.ViewModel.SimpleHome;
+        await home.StartTest!();
+        Assert.Equal(["Titre de M06.panne", "Titre de M06.expert", "Titre de M06.veille"], home.RepairLines.Select(l => l.Title));
+
+        bench.ViewModel.OpenRepairRights = () =>
+        {
+            bench.Snapshot = bench.Snapshot with { IsElevated = true };
+            bench.Results[0] = bench.Results[0] with
+            {
+                Findings = [.. bench.Results[0].Findings.Select(f => f.Id switch
+                {
+                    "M06.panne" => f with { Status = FindingStatus.Info, Fixable = false },
+                    "M06.veille" => f with { Status = FindingStatus.Info, AcknowledgedFrom = FindingStatus.Warning, Fixable = false },
+                    _ => f,
+                })],
+            };
+            return Task.FromResult(true);
+        };
+        await home.Prepare!(SimpleFamily.Repair);
+
+        Assert.Equal(SimpleStep.Results, home.Step);
+        Assert.Equal(
+            string.Join(
+                Environment.NewLine,
+                "MAUS n'a rien à réparer seul pour l'instant.",
+                "La première liste était une estimation. Voici ce que dit le test fait avec votre autorisation :",
+                "• Titre de M06.panne : rien à changer.",
+                "• Titre de M06.expert : à voir par vous-même.",
+                "• Titre de M06.veille : marqué « voulu » par vous."),
+            home.Notice);
+        Assert.Equal(0, Count(bench, nameof(IMausEngine.ApplyAsync)));
+
+        // Redemandé avec les droits déjà là : rien n'avait été annoncé, la phrase reste courte.
+        bench.ViewModel.HasRepairRights = () => true;
+        await home.Prepare!(SimpleFamily.Repair);
+        Assert.Equal("MAUS n'a rien à réparer seul pour l'instant.", home.Notice);
+    });
+
     [Fact]
     public void An_audit_started_alone_by_the_new_rights_is_awaited_not_doubled() => UiThread.Run(async () =>
     {

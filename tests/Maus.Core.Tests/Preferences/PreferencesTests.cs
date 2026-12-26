@@ -330,6 +330,27 @@ public sealed class PreferencesTests : IDisposable
     public void A_hand_edited_zoom_cannot_make_the_window_unreadable(double saved, double used) =>
         Assert.Equal(used, (UserPreferences.Default with { UiZoom = saved }).UiZoomUsed);
 
+    /// <summary>
+    /// La copie de l'utilisateur n'est pas protégée : un test sans droits y prend ce qui dit quoi proposer, jamais ce qui retire un constat.
+    /// </summary>
+    [Fact]
+    public void A_test_without_rights_follows_the_profile_and_the_power_choice_but_neither_marks_nor_skipped_parts()
+    {
+        var finding = new Finding { Id = "M01.x", Title = "t", Status = FindingStatus.Problem, Explanation = "e" };
+        var copy = new UserPreferences { GameBarProfile = 1, LaptopPower = LaptopPowerChoice.Battery, SkippedModules = ["M01"] }.Acknowledge(finding, DateTimeOffset.Now);
+        var context = TestContext.Create(new FakeRegistry()) with { IsElevated = false };
+
+        var followed = context.WithUserCopy(() => copy).Preferences;
+
+        Assert.Equal((1, LaptopPowerChoice.Battery), (followed.GameBarProfile, followed.LaptopPower));
+        Assert.Empty(followed.Acknowledged);
+        Assert.Empty(followed.SkippedModules);
+
+        // Avec les droits, le fichier protégé a été lu : la copie n'est même pas ouverte.
+        var full = context with { IsElevated = true, Preferences = new UserPreferences { GameBarProfile = 3 } };
+        Assert.Same(full, full.WithUserCopy(() => throw new InvalidOperationException("la copie a été lue")));
+    }
+
     [Fact]
     public void Unacknowledge_removes_the_mark()
     {

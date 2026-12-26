@@ -265,6 +265,9 @@ public sealed class SessionChangeViewModel
 
     public ICommand RevertCommand { get; }
 
+    /// <summary>L'identifiant de la correction dans sa séance.</summary>
+    public string ChangeId => _entries[0].ChangeId;
+
     public string Title { get; }
 
     /// <summary>Le nom du bouton « Annuler cette correction » pour un lecteur d'écran : la correction, puis la date de sa séance (la même correction peut avoir été faite plusieurs fois).</summary>
@@ -305,7 +308,7 @@ public sealed class SessionChangeViewModel
         : NoEffectIsOver(_entries.Select(e => FixVerification.NoteOf(e, _session.CreatedAt, _lastBoot, _sessionOpened)).FirstOrDefault(n => n is not null));
 
     private string? NoEffectIsOver(string? note) =>
-        FixVerification.IsNoEffectNote(note) && !_comeBack && !_notChecked && _isConform?.Invoke(_entries[0].ChangeId) == true ? null : note;
+        FixVerification.IsNoEffectNote(note) && !_comeBack && !_notChecked && _isConform?.Invoke(ChangeId) == true ? null : note;
 
     public bool HasNote => Note is not null;
 

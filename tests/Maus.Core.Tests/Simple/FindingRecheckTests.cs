@@ -193,7 +193,15 @@ public class FindingRecheckTests
     {
         var still = FindingRecheck.Judge(Before, Read(Before));
         var pending = FindingRecheck.Sentence(still, Before, restartPending: true);
-        Assert.EndsWith("Windows attendait un redémarrage : le changement ne compte peut-être qu'après.", pending, StringComparison.Ordinal);
+        Assert.EndsWith(" : valeur lue. Windows attendait un redémarrage : le changement ne compte peut-être qu'après.", pending, StringComparison.Ordinal);
+
+        // Une valeur qui finit déjà par un point, ou coupée par « … », n'en reçoit pas un second.
+        foreach (var value in new[] { "35 °C.", "une longue liste…" })
+        {
+            var ended = Before with { Current = value };
+            Assert.EndsWith(value + " Windows attendait un redémarrage : le changement ne compte peut-être qu'après.",
+                FindingRecheck.Sentence(FindingRecheck.Judge(ended, Read(ended)), ended, restartPending: true), StringComparison.Ordinal);
+        }
 
         Assert.DoesNotContain("redémarrage", FindingRecheck.Sentence(still, Before, restartPending: false), StringComparison.Ordinal);
 
@@ -211,6 +219,12 @@ public class FindingRecheckTests
         Assert.False(FindingRecheck.WindowsWaitsForRestart(new FakeRegistry()));
         Assert.True(FindingRecheck.WindowsWaitsForRestart(new FakeRegistry().Set(RegistryHive.LocalMachine, WindowsHealthModule.CbsRebootPendingKey, "Owners", 1)));
         Assert.True(FindingRecheck.WindowsWaitsForRestart(new FakeRegistry().Set(RegistryHive.LocalMachine, WindowsHealthModule.WindowsUpdateRebootKey, "Owners", 1)));
+
+        // Windows Update à part : ses mises à jour demandent « Mettre à jour et redémarrer ». Un accès refusé ne dit rien.
+        Assert.True(FindingRecheck.WindowsUpdateWaitsForRestart(new FakeRegistry().Set(RegistryHive.LocalMachine, WindowsHealthModule.WindowsUpdateRebootKey, "Owners", 1)));
+        Assert.False(FindingRecheck.WindowsUpdateWaitsForRestart(new FakeRegistry().Set(RegistryHive.LocalMachine, WindowsHealthModule.CbsRebootPendingKey, "Owners", 1)));
+        Assert.False(FindingRecheck.WindowsUpdateWaitsForRestart(new FakeRegistry()));
+        Assert.False(FindingRecheck.WindowsUpdateWaitsForRestart(new FakeRegistry().Deny(RegistryHive.LocalMachine, WindowsHealthModule.WindowsUpdateRebootKey)));
     }
 
     /// <summary>Un autre module n'est relu que si son constat, en écart, prendrait la place de la ligne : le Module 3 peut chercher en ligne longtemps.</summary>

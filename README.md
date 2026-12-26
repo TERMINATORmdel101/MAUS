@@ -37,7 +37,7 @@ MAUS is a free, open-source Windows 11 utility. Click “Test my PC” ([screens
 
 Available in English, French, Spanish, German and Brazilian Portuguese; the translations are made with Claude and have not been checked by native speakers yet. Beta version, designed and coded with Claude, an AI by Anthropic, under the direction of its author, an IT maintenance technician. A problem, or a mistake in a text? Open an [issue](https://github.com/TERMINATORmdel101/MAUS/issues) (free GitHub account needed) or, without an account, write to the address given on the [MAUS help site](https://sites.google.com/view/maus-help/accueil), with your MAUS version. If MAUS stopped on an error, attach the latest `erreur-…` file from `%LocalAppData%\MAUS\logs`; read it first, issues are public.
 
-**Install.** The easiest way is the [Microsoft Store](https://apps.microsoft.com/detail/9NXNPZX2LFQF): that version is signed by Microsoft and updates itself. In a terminal, `winget install 9NXNPZX2LFQF --source msstore` installs the same one, once you accept the terms of the Store. Or run `winget install TERMINATORmdel101.MAUS`, or download `MAUS-<version>-installation.exe` from the [latest release](https://github.com/TERMINATORmdel101/MAUS/releases/latest). A new version appears there first; winget and the Microsoft Store offer it only after their own validation. In the Store, the publisher is named TERMINATEURmdel101; the GitHub account and the winget package use the name TERMINATORmdel101: it is the same author. You need an x64 processor; .NET is included. Since 0.9.0 the download is clearly larger (about 170 MB): it contains the pictures of the new benchmark scenes ([screenshot](docs/captures/nouvelles-scenes.jpg)). Tried on Windows 11 26H2. Installs from 23H2, a version Microsoft no longer maintains. On a PC with an ARM64 processor, Windows can run MAUS through emulation, but nobody has tried it yet. MAUS opens in the display language of Windows, or in English if it does not have that language. Try it first on a PC whose data is backed up.
+**Install.** The easiest way is the [Microsoft Store](https://apps.microsoft.com/detail/9NXNPZX2LFQF): that version is signed by Microsoft and updates itself. In a terminal, `winget install 9NXNPZX2LFQF --source msstore` installs the same one, once you accept the terms of the Store. Or run `winget install TERMINATORmdel101.MAUS`, or download `MAUS-<version>-installation.exe` from the [latest release](https://github.com/TERMINATORmdel101/MAUS/releases/latest). A new version appears there first; winget and the Microsoft Store offer it only after their own validation. In the Store, the publisher is named TERMINATEURmdel101; the GitHub account and the winget package use the name TERMINATORmdel101: it is the same author. You need an x64 processor; .NET is included. Since 0.9.0 the download is clearly larger (about 170 MB): it contains the pictures of the new benchmark scenes ([screenshot](docs/captures/nouvelles-scenes.jpg)). Tried on Windows 11 26H2. Installs from 23H2, a version Microsoft no longer maintains. On a PC with an ARM64 processor, Windows can run MAUS through emulation: tried only on 25H2, on virtual machines of GitHub, never on a real PC. MAUS opens in the display language of Windows, or in English if it does not have that language. Try it first on a PC whose data is backed up.
 
 **Tried on the author's Windows PCs**, with 1.0.0 before its last changes for the first line, 0.8.9 for the next two, 0.9.0 before its last changes for the fourth, and versions 0.8.6 to 0.8.7.2 for the others:
 
@@ -50,7 +50,13 @@ Available in English, French, Spanish, German and Brazilian Portuguese; the tran
 - the audit without administrator rights on an AMD Ryzen 9 9900X3D PC (DDR5, NVIDIA card, AMD integrated graphics);
 - without administrator rights: restarting a frozen taskbar, health log notes, the check after building a PC, the date of the last real restart.
 
-**Not tried on a real PC yet**, only checked by simulated tests and by reading the code:
+**Seen on new virtual machines of GitHub**, with 1.0.0. Nobody is in front of the screen: a program clicks in MAUS, then reads the settings again in Windows. These machines give administrator rights without the usual permission question from Windows, and nothing was restarted there.
+
+- “Repair” (a single fault, set on purpose: the Windows Update service turned off) and “Optimize”, then their undo, on Windows 11 25H2 (ARM processor) and Windows Server 2025;
+- the undo of fixes made by 0.8.8 and 0.9.0, on these two versions of Windows;
+- without any window or question: installing and updating from 0.9.0, on these two versions of Windows, and uninstalling, on Windows Server only.
+
+**Not tried on a real PC yet**, only checked by simulated tests, by reading the code or on these machines of GitHub:
 
 - the "Repair" button of the simple home screen, and most of what is new or corrected since 0.8.8;
 - with this version: a test with administrator rights, a fix and its undo, installing, updating and uninstalling (installer, winget, Microsoft Store), and the winget command that installs the Store version;
@@ -117,7 +123,7 @@ The rest of this page is in French, except the [code signing policy](#code-signi
 ## Ce que fait MAUS
 
 - **Audit** de 20 domaines de Windows 11 (modifications risquées, réparation, mises à jour, confidentialité, alimentation, effets visuels, Game Bar, BIOS, carte graphique, mémoire, santé du matériel, démarrage, sécurité, écran, overclocking, atelier, périphériques, réseau, sauvegardes, logiciels à mettre à jour), résumé par un **score de santé**. Il dit aussi si le disque est chiffré par BitLocker (avec les droits administrateur), avec un encadré avant une mise à jour du BIOS (MAUS ne lit jamais la clé et ne suspend rien lui-même), quelle mise à jour échoue et avec quel code, et si Microsoft retient une nouvelle version de Windows.
-- **Corrections annulables, sauf mention contraire**, choisies ligne par ligne ou par profil, avec point de restauration vérifié et, dans l'Historique, les boutons « Annuler cette séance » et « Annuler cette correction ».
+- **Corrections annulables, sauf mention contraire**, choisies ligne par ligne ou par profil, avec point de restauration vérifié et, dans l'Historique, les boutons « Annuler cette séance » et « Annuler cette correction ». Quand un redémarrage est attendu, MAUS a le bouton « Redémarrer le PC » : il pose d'abord une question et ne ferme aucun programme de force.
 - **Page Suivi** : ce que Windows a défait de vos corrections, ce qui a changé entre deux audits, carnet de santé du PC, plantages des 30 derniers jours, démarrages avant et après une séance, pièce changée, bilan après montage, audits de la semaine et dossier du PC à imprimer pour une revente ou une réparation.
 - **Atelier matériel** : fiche d'identité du PC (mémoire et carte graphique comprises), jauges de sécurité (températures, tensions), mesures en direct, gestionnaire des tâches qui explique les processus courants et signale les autres, « Pourquoi mon PC est lent ? » (une minute de mesures, ce que le dernier test a vu, et une seule action par quoi commencer), capacité passée de la batterie, tests du processeur (dont, en mode technicien, un programme complet pour valider un Curve Optimizer ou un undervolt), de la mémoire vive et de la mémoire vidéo. Un test s'arrête de lui-même si la carte graphique atteint son seuil de ralentissement (NVIDIA seulement), si le processeur dépasse sa limite de 5 °C ou plus, ou s'il reste 10 minutes à cette limite (Intel et la plupart des Ryzen de bureau depuis la série 2000). La température du processeur demande le pilote PawnIO : sans elle, ou sans limite connue, pas d'arrêt sur ce critère, et MAUS le dit avant le test.
 - **Mémoire en détail** (avec le pilote libre PawnIO, installé seulement si vous le voulez) : en mode technicien, puce SPD de chaque barrette (profils JEDEC, XMP, EXPO), timings réels sur Ryzen et Intel Core, FCLK / UCLK / MCLK sur Ryzen (timings comparés à d'autres outils sur deux processeurs seulement : CPU-Z sur un Core i7-8700K, ZenTimings sur un Ryzen 9 9900X3D) ; pour tous, vraie température, tension et consommation du processeur.
@@ -142,7 +148,7 @@ Ces droits ne sont donnés qu'à un **moteur** séparé : il n'accepte qu'une li
 
 ## État du projet
 
-Version actuelle : **1.0.0**, en **bêta** : essayée en vrai sur très peu de PC. Commencez par un PC dont les données sont sauvegardées. Elle paraît d'abord sur GitHub, puis sur winget et le Microsoft Store, après leur validation. Elle passe plus de 8 700 tests automatiques, avec registre, WMI et matériel simulés. Ses [défauts connus](docs/criteres-beta.md#défauts-connus) sont publiés, avec ce qu'il reste à essayer.
+Version actuelle : **1.0.0**, en **bêta** : essayée en vrai sur très peu de PC. Commencez par un PC dont les données sont sauvegardées. Elle paraît d'abord sur GitHub, puis sur winget et le Microsoft Store, après leur validation. Elle passe plus de 8 900 tests automatiques, avec registre, WMI et matériel simulés. Ses [défauts connus](docs/criteres-beta.md#défauts-connus) sont publiés, avec ce qu'il reste à essayer.
 
 **Essayé en vrai**, sur les PC Windows de l'auteur, avec la 1.0.0 avant ses dernières retouches pour la première ligne, la 0.8.9 pour les deux suivantes, la 0.9.0 avant ses dernières retouches pour la quatrième, et les versions 0.8.6 à 0.8.7.2 pour les autres :
 
@@ -155,7 +161,13 @@ Version actuelle : **1.0.0**, en **bêta** : essayée en vrai sur très peu de P
 - l'audit sans droits administrateur sur un PC AMD Ryzen 9 9900X3D (mémoire DDR5, carte NVIDIA, puce graphique AMD) ;
 - sans droits administrateur : « La barre des tâches ne répond plus », les notes du carnet de santé, le bilan après montage, la date du dernier vrai redémarrage.
 
-**Pas encore essayé en vrai** (vérifié seulement par les tests simulés et la lecture du code) :
+**Vu sur des machines virtuelles neuves de GitHub**, avec la 1.0.0. Personne n'est devant l'écran : un programme clique dans MAUS, puis relit les réglages dans Windows. Ces machines donnent les droits administrateur sans montrer la demande d'autorisation de Windows, et rien n'y a été redémarré.
+
+- « Réparer » (une seule panne, posée exprès : le service Windows Update désactivé) et « Optimiser », puis leur annulation, sur Windows 11 25H2 (processeur ARM) et Windows Server 2025 ;
+- l'annulation de corrections faites par la 0.8.8 et la 0.9.0, sur ces deux Windows ;
+- sans fenêtre ni question : l'installation et la mise à jour depuis la 0.9.0, sur ces deux Windows, et la désinstallation, sur Windows Server seulement.
+
+**Pas encore essayé en vrai** (vérifié seulement par les tests simulés, la lecture du code ou ces machines de GitHub) :
 
 - le bouton « Réparer » de l'accueil simple, et la plupart des nouveautés et des corrections écrites depuis la 0.8.8 ;
 - avec cette version : un test avec les droits administrateur, une correction et son annulation, l'installation, la mise à jour et la désinstallation (installateur, winget, Microsoft Store), et la commande winget qui installe celle du Store ;
@@ -170,7 +182,8 @@ Dernières versions (toutes sont dans [CHANGELOG.md](CHANGELOG.md)) :
 
 | Version | Nouveautés |
 |---|---|
-| **1.0.0** | La première bêta : l'accueil dit combien de points sont à voir, combien MAUS peut en réparer et ce que chaque réparation apporte ; bouton « Un souci précis ? » ; après un écran bleu ou un arrêt brutal, la première chose à faire ; bouton « C'est fait, vérifiez » quand vous avez réglé un point vous-même ; les affaires de goût ne comptent plus comme des défauts |
+| **1.0.0** | La première bêta : l'accueil dit combien de points sont à voir, combien MAUS peut en réparer et ce que chaque réparation apporte ; bouton « Un souci précis ? » ; après un écran bleu ou un arrêt brutal, la première chose à faire ; bouton « C'est fait, vérifiez » quand vous avez réglé un point vous-même ; bouton « Redémarrer le PC » quand Windows l'attend ; les affaires de goût ne comptent plus comme des défauts |
+| **0.9.1** | Petite correction : sur certains PC, MAUS n'appliquait aucune correction à cause d'un droit sans danger sur le disque `C:` ; quand il doit vraiment refuser, il nomme le compte en cause |
 | **0.9.0** | Trois nouvelles scènes à regarder dans le benchmark, sans score : la Terre vue de l'orbite, une aube en montagne, une ville sous la pluie ; benchmark plus rapide à démarrer, qui dit pourquoi il s'est arrêté ; santé des disques durs et des SSD SATA, et Resizable BAR des cartes AMD et Intel Arc, demandés autrement à Windows ; téléchargement plus gros |
 | **0.8.9** | La version corrigée, plusieurs centaines de corrections : un même problème compté une seule fois, moins de fausses alertes, conseils en français courant, tests qui disent ce qu'ils n'ont pas pu mesurer, fin de réparation détaillée avec un rapport, bouton « Voir mes corrections » dans l'Historique |
 | **0.8.8.1** | Petite correction : les constats portent un nom neutre, et l'accueil dit l'état constaté et l'état attendu, ou ce que MAUS va faire |
@@ -178,7 +191,7 @@ Dernières versions (toutes sont dans [CHANGELOG.md](CHANGELOG.md)) :
 
 ## Installer
 
-Configuration requise : Windows 11, processeur x64. Essayé sur Windows 11 26H2. S'installe à partir de 23H2 (build 22631), version que Microsoft n'entretient plus. Sur un PC à processeur ARM (ARM64), Windows peut lancer MAUS par émulation, mais personne ne l'a encore essayé. Depuis la 0.9.0, le téléchargement est nettement plus gros (environ 170 Mo) : il contient les images des nouvelles scènes du benchmark.
+Configuration requise : Windows 11, processeur x64. Essayé sur Windows 11 26H2. S'installe à partir de 23H2 (build 22631), version que Microsoft n'entretient plus. Sur un PC à processeur ARM (ARM64), Windows peut lancer MAUS par émulation : essayé seulement en 25H2, sur des machines virtuelles de GitHub, jamais sur un vrai PC. Depuis la 0.9.0, le téléchargement est nettement plus gros (environ 170 Mo) : il contient les images des nouvelles scènes du benchmark.
 
 **Le plus simple : le [Microsoft Store](https://apps.microsoft.com/detail/9NXNPZX2LFQF)**. Le paquet du Store est signé par Microsoft : Windows n'affiche pas l'avertissement SmartScreen, et le Store installe les mises à jour. Sur le Store, l'éditeur s'appelle TERMINATEURmdel101 ; le compte GitHub et le paquet winget portent le nom TERMINATORmdel101 : c'est le même auteur.
 

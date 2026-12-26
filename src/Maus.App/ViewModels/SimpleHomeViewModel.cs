@@ -21,6 +21,9 @@ public enum SimpleStep
     DoItYourself,
 }
 
+/// <summary>Le bouton de l'outil qui répond à un constat : ce qu'il dit, et ce qu'il ouvre ou lance.</summary>
+public sealed record SimpleTool(string Label, ICommand Command);
+
 /// <summary>Une ligne de l'écran simple : un titre court, le « pourquoi » et, pour « À faire vous-même », la marche à suivre.</summary>
 public sealed class SimpleRow(string title, string why, bool undoable = false, object? tag = null, string? advice = null, string? warning = null, string? effect = null, string? risk = null, string? gain = null) : ObservableObject
 {
@@ -108,6 +111,13 @@ public sealed class SimpleRow(string title, string why, bool undoable = false, o
 
     public bool HasFix => SeeFixCommand is not null;
 
+    /// <summary>L'outil que nomme le conseil (redémarrer, mettre à jour, réparer…) ; <c>null</c> sans outil à ouvrir.</summary>
+    public SimpleTool? Tool { get; init; }
+
+    public bool HasTool => Tool is not null;
+
+    public string ToolName => T("{0} : {1}", Tool?.Label ?? string.Empty, Title);
+
     /// <summary>
     /// Bloc rouge : la première adresse du conseil se trouve dans la partie du conseil que le bloc montre. Sinon, la personne verrait
     /// « Ouvrir la page web » sans rien lire qui dise quelle page s'ouvre : le bouton reste à la page « À faire vous-même ».
@@ -122,6 +132,8 @@ public sealed class SimpleRow(string title, string why, bool undoable = false, o
 
     public bool ShowsSettingsPageButton => HasSettingsPage && !HasCallout;
 
+    public bool ShowsToolButton => HasTool && !HasCallout;
+
     /// <summary>Bloc rouge, point avec encadré : ouvre la page « À faire vous-même », où l'encadré précède le conseil ; <c>null</c> ailleurs.</summary>
     public ICommand? ReadFirstCommand { get; init; }
 
@@ -134,7 +146,7 @@ public sealed class SimpleRow(string title, string why, bool undoable = false, o
 
     /// <summary>
     /// « Voir le constat » : la page Constats, où se trouve « C'est voulu ». Seulement sur une ligne qui n'a aucun autre bouton (un ancien
-    /// plantage, par exemple).
+    /// plantage, par exemple), celui de son outil mis à part.
     /// </summary>
     public ICommand? SeeFindingCommand { get; init; }
 
@@ -243,6 +255,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
     private DateTimeOffset? _lastTest;
     private DateTimeOffset? _lastFix;
     private string? _restartNote;
+    private bool _windowsWaitsForRestart;
     private bool _moreToolsShown;
     private double _progress;
     private string _verdict = string.Empty;
@@ -298,6 +311,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
         SaveReportCommand = new AsyncCommand(() => Run(SaveReport));
         ShowSavedReportCommand = new AsyncCommand(() => Run(ShowSavedReport));
         RestartExplorerCommand = new AsyncCommand(() => Run(RestartExplorer));
+        RestartPcCommand = new AsyncCommand(() => Run(RestartPc));
         SeeDetailsCommand = new AsyncCommand(() => Run(SeeDetails));
         SeeHistoryCommand = new AsyncCommand(() => Run(SeeHistory));
         MoreToolsCommand = new AsyncCommand(() => Run(MoreTools));
@@ -432,6 +446,11 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public Func<Task>? RestartExplorer { get; set; }
 
+    public Func<Task>? RestartPc { get; set; }
+
+    /// <summary>Le bouton de l'outil d'un point à faire soi-même ; <c>null</c> pour un point sans outil.</summary>
+    public Func<Finding, SimpleTool?>? ToolOf { get; set; }
+
     public Func<Task>? SeeDetails { get; set; }
 
     /// <summary>Ouvre la page Historique, où chaque correction ou chaque séance s'annule.</summary>
@@ -474,6 +493,8 @@ public sealed class SimpleHomeViewModel : ObservableObject
 
     public ICommand RestartExplorerCommand { get; }
 
+    public ICommand RestartPcCommand { get; }
+
     public ICommand SeeDetailsCommand { get; }
 
     public ICommand SeeHistoryCommand { get; }
@@ -495,7 +516,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
             {
                 EndStepNotice();
                 Refresh(nameof(IsReady), nameof(ShowSymptomsOnReady), nameof(ShowLastFix), nameof(ShowRestartNote), nameof(IsTesting), nameof(IsResults), nameof(IsConfirm), nameof(IsWorking), nameof(IsDone), nameof(IsDoItYourself), nameof(ShowStop), nameof(ShowConfetti),
-                    nameof(ShowGoFurther), nameof(ShowSmallMoreTools), nameof(ShowWeeklyProblems));
+                    nameof(ShowGoFurther), nameof(ShowSmallMoreTools), nameof(ShowWeeklyProblems), nameof(ShowRestartPcInNotice));
             }
         }
     }
@@ -567,7 +588,8 @@ public sealed class SimpleHomeViewModel : ObservableObject
     public bool ShowLastFix => IsReady && LastFix is not null;
 
     /// <summary>
-    /// Des corrections ou des annulations attendent encore un redémarrage du PC, peut-être demandé avant que MAUS se ferme ; <c>null</c> sinon.
+    /// Des corrections, des annulations ou une réparation de Windows attendent encore un redémarrage du PC, peut-être demandé avant que MAUS se
+    /// ferme ; <c>null</c> sinon.
     /// Sur l'accueil et sur le constat, qui peut ne pas dire l'effet réel ; l'écran de fin d'une réparation le dit déjà.
     /// </summary>
     public string? RestartNote
@@ -577,10 +599,29 @@ public sealed class SimpleHomeViewModel : ObservableObject
         {
             if (SetProperty(ref _restartNote, value))
             {
-                Refresh(nameof(ShowRestartNote));
+                Refresh(nameof(ShowRestartNote), nameof(MustRestartPc));
             }
         }
     }
+
+    /// <summary>La dernière réponse de « C'est fait, vérifiez » dit que Windows attend un redémarrage. Faux dès qu'un test ou un travail commence.</summary>
+    public bool WindowsWaitsForRestart
+    {
+        get => _windowsWaitsForRestart;
+        set
+        {
+            if (SetProperty(ref _windowsWaitsForRestart, value))
+            {
+                Refresh(nameof(MustRestartPc), nameof(ShowRestartPcInNotice));
+            }
+        }
+    }
+
+    /// <summary>« Redémarrer le PC » : sur l'accueil, le constat et la fin d'une réparation, tant que ce redémarrage est attendu.</summary>
+    public bool MustRestartPc => RestartNote is not null || WindowsWaitsForRestart;
+
+    /// <summary>« À faire vous-même » n'a pas ce bouton en bas de sa liste, souvent longue : il est dans le bandeau, à côté de cette réponse.</summary>
+    public bool ShowRestartPcInNotice => IsDoItYourself && WindowsWaitsForRestart;
 
     /// <summary>Après « Voir ce qu'il reste », le bandeau le demande déjà : une seule fois par écran.</summary>
     public bool ShowRestartNote => RestartNote is not null
@@ -1065,6 +1106,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
     public void BeginTest(bool canStop)
     {
         Notice = null;
+        WindowsWaitsForRestart = false;
         WaitingText = null;
         CanStop = canStop;
         ReportProgress([], 0);
@@ -1154,7 +1196,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
     /// correction, non cochée d'avance, la ligne le dit à la place du conseil, et son bouton « Voir la correction » est là, sous le
     /// texte ; la raison reste alors affichée sous l'état, puisque le conseil ne l'est pas. Les boutons sont une partie de ceux de la
     /// page « À faire vous-même » (<see cref="ToDoRow"/>) : la page de Windows, la page web (si son adresse est dans le conseil montré),
-    /// la correction, « C'est fait, vérifiez ». Les boutons des pages de Microsoft (numéros KB) et celui de l'encadré restent à cette page :
+    /// la correction, l'outil, « C'est fait, vérifiez ». Les boutons des pages de Microsoft (numéros KB) et celui de l'encadré restent à cette page :
     /// un point avec encadré n'ouvre rien d'ici, il mène à la page qui montre l'encadré avant le conseil.
     /// </summary>
     private SimpleRow UrgentRow(SimpleLine line)
@@ -1176,6 +1218,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
         {
             Finding = line.Finding,
             SeeFixCommand = SeeFixOf(line),
+            Tool = ToolOf?.Invoke(line.Finding),
             RecheckCommand = RecheckOf(line),
             ReadFirstCommand = DoItYourselfCommand,
             LinkIsShown = !line.HasOtherFix && link is not null && advice is not null && advice.Contains(link.Host, StringComparison.Ordinal),
@@ -1187,6 +1230,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
     {
         Finding = line.Finding,
         SeeFixCommand = SeeFixOf(line),
+        Tool = ToolOf?.Invoke(line.Finding),
         RecheckCommand = RecheckOf(line),
         SeeFindingCommand = new AsyncCommand(() => SeeFinding is null ? Task.CompletedTask : SeeFinding(line)),
     };
@@ -1201,6 +1245,7 @@ public sealed class SimpleHomeViewModel : ObservableObject
     public void BeginWork(string text)
     {
         Notice = null;
+        WindowsWaitsForRestart = false;
         _workingText = text;
         OnPropertyChanged(nameof(WorkingText));
         WorkingDetail = null;

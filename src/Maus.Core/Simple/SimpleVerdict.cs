@@ -287,6 +287,49 @@ public sealed class SimpleVerdict
         List<SimpleLine> Of(SimpleFamily family) => Ordered(shown.Where(l => l.Family == family));
     }
 
+    /// <summary>Les lignes d'une carte.</summary>
+    public IReadOnlyList<SimpleLine> LinesOf(SimpleFamily family) => family switch
+    {
+        SimpleFamily.Repair => Repair,
+        SimpleFamily.Optimize => Optimize,
+        SimpleFamily.DoItYourself => DoItYourself,
+        _ => [],
+    };
+
+    /// <summary>
+    /// Le test sans droits annonçait des points (<paramref name="announced"/>), et le test fait avec l'autorisation ne laisse rien à faire à
+    /// MAUS : ce qu'il dit de chacun, une ligne par point. Sans cela, la personne croit que MAUS n'arrive pas à réparer. Un point passé dans
+    /// l'autre carte n'y est pas : elle le montre. <c>null</c> si rien n'est à dire.
+    /// </summary>
+    public string? WhyNothingIsLeft(IReadOnlyList<SimpleLine> announced, IReadOnlyList<ModuleResult> results)
+    {
+        ArgumentNullException.ThrowIfNull(announced);
+        ArgumentNullException.ThrowIfNull(results);
+
+        var elsewhere = Repair.Concat(Optimize).Select(l => l.FindingId).ToHashSet(StringComparer.Ordinal);
+        List<string> lines = [.. announced.Where(l => !elsewhere.Contains(l.FindingId)).Select(l => "• " + Now(l, results.FirstOrDefault(r => r.ModuleId == l.ModuleId)))];
+        return lines.Count == 0 ? null
+            : string.Join(Environment.NewLine, [T("La première liste était une estimation. Voici ce que dit le test fait avec votre autorisation :"), .. lines]);
+
+        static string Now(SimpleLine line, ModuleResult? result)
+        {
+            if (result is { NotChosen: true })
+            {
+                return T("{0} : dans une partie que vous avez choisi de ne pas tester.", line.Title);
+            }
+
+            // Un module qui a fini sans parler de ce point n'y voit rien à dire ; en panne, il n'a pas pu le lire.
+            return result?.Findings.FirstOrDefault(f => f.Id == line.FindingId) switch
+            {
+                { AcknowledgedFrom: not null } => T("{0} : marqué « voulu » par vous.", line.Title),
+                { Status: FindingStatus.Unknown } => T("{0} : MAUS n'a pas pu le vérifier.", line.Title),
+                null when result is not { Error: null } => T("{0} : MAUS n'a pas pu le vérifier.", line.Title),
+                null or { Status: FindingStatus.Ok or FindingStatus.Info } => T("{0} : rien à changer.", line.Title),
+                _ => T("{0} : à voir par vous-même.", line.Title),
+            };
+        }
+    }
+
     /// <summary>La raison donnée par le constat (<see cref="Finding.Reason"/>), sinon la première phrase de son explication ; bornée.</summary>
     public static string WhyOf(Finding finding)
     {

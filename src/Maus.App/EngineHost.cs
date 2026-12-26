@@ -3,7 +3,9 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using Maus.App.ViewModels;
+using Maus.Core;
 using Maus.Core.Diagnostics;
+using Maus.Core.Engine;
 using Maus.Core.Engine.Broker;
 using Maus.Core.Preferences;
 
@@ -112,7 +114,7 @@ public static class EngineHost
     {
         Current = Environment.IsPrivilegedProcess
             ? new LocalMausEngine()
-            : new OnDemandMausEngine(new LocalMausEngine(preferences: new MemoryPreferencesStore()), EngineLauncher.StartAsync);
+            : new OnDemandMausEngine(LimitedEngine(() => Preferences.Load()), EngineLauncher.StartAsync);
         var split = new SplitPreferencesStore(new FilePreferencesStore(FilePreferencesStore.UserDirectory, new UserDirectoryProtector()), new EngineMachinePreferences());
         Preferences = split;
         if (OnDemand is { } onDemand)
@@ -132,6 +134,13 @@ public static class EngineHost
             });
         }
     }
+
+    /// <summary>
+    /// Le moteur de l'audit sans droits, dans cette fenêtre : il suit les choix de l'utilisateur que MAUS connaît sans autorisation, pour ne pas
+    /// annoncer une réparation que le moteur administrateur ne proposera pas.
+    /// </summary>
+    internal static LocalMausEngine LimitedEngine(Func<UserPreferences> choices, Func<AuditContext>? createContext = null, AuditEngine? audit = null) =>
+        new(audit, () => (createContext ?? AuditContext.CreateDefault)().WithUserCopy(choices), preferences: new MemoryPreferencesStore());
 
     /// <summary>Choix protégés, lus et écrits par le moteur.</summary>
     private sealed class EngineMachinePreferences : IMachinePreferences

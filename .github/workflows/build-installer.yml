@@ -138,6 +138,7 @@ jobs:
 
   # Le vrai MAUS, sur des machines neuves : tester, réparer, optimiser, annuler, et chaque réglage relu dans Windows sans lui
   # (tools/essai-reparation.ps1). « corrigé par » : une version publiée corrige, celle-ci est installée par-dessus et annule.
+  # « droits d'un formatage » : la racine du disque de Windows a gardé ceux qu'un formatage pose. La 0.9.0 y refusait tout.
   reparation:
     name: reparation (${{ matrix.nom }})
     needs: installateur
@@ -164,15 +165,15 @@ jobs:
             machine: windows-2025
             ancienne: 0.8.8
             mode: avec-droits
-          - nom: corrigé par la 0.9.0, Windows 11
-            dossier: 090-w11
+          - nom: corrigé par la 0.9.1, Windows 11
+            dossier: 091-w11
             machine: windows-11-arm
-            ancienne: 0.9.0
+            ancienne: 0.9.1
             mode: comme-un-pc
-          - nom: corrigé par la 0.9.0, avec les droits, Windows Server
-            dossier: 090-serveur
+          - nom: corrigé par la 0.9.1, avec les droits, Windows Server
+            dossier: 091-serveur
             machine: windows-2025
-            ancienne: 0.9.0
+            ancienne: 0.9.1
             mode: avec-droits
           - nom: second compte, Windows Server
             dossier: second-compte
@@ -182,6 +183,10 @@ jobs:
             dossier: refus
             machine: windows-11-arm
             mode: refus
+          - nom: droits d'un formatage, Windows 11
+            dossier: formatage
+            machine: windows-11-arm
+            mode: disque-formate
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 30
     # Comme pour « essai » : un échec se voit sur la page du passage, sans rien bloquer.
@@ -209,7 +214,7 @@ jobs:
         run: |
           $hashes = @{
             '0.8.8' = 'FC095A8D55F72B18D626E562E29A7430B928187E8D9773E4B3081FBB8CD2F8A5'
-            '0.9.0' = 'DE63FFDCA189FA69A89558B36C04AF65B70325B19F61CD83EF69D9EEB42239C7'
+            '0.9.1' = '9F93505ECEBB430F9B6C7391E0B556CA068E7A05D6BCFA3B2D2A0A7726A7EB9C'
           }
           $null = New-Item -ItemType Directory -Force artifacts/ancienne
           $file = "artifacts/ancienne/MAUS-$env:ANCIENNE-installation.exe"

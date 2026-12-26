@@ -6,7 +6,7 @@ MAUS est en version bêta et fourni sans garantie : assurez-vous d'abord que les
 
 ## Avant de commencer
 
-Il faut Windows 11 et un processeur x64. .NET est inclus. MAUS s'installe à partir de la 23H2, mais n'a été essayé que sur la 26H2, et jamais sur un PC à processeur ARM.
+Il faut Windows 11 et un processeur x64. .NET est inclus. MAUS s'installe à partir de la 23H2. Sur un vrai PC, il n'a été essayé qu'en 26H2, et jamais avec un processeur ARM.
 
 1. **Mettez l'installateur sur votre clé USB** : `MAUS-<version>-installation.exe`, pris sur la page des [Releases](https://github.com/TERMINATORmdel101/MAUS/releases/latest).
 2. **Vérifiez son empreinte.** Dans PowerShell, depuis le dossier du fichier : `Get-FileHash .\MAUS-<version>-installation.exe`. Elle doit être celle écrite dans `MAUS-<version>-installation.exe.sha256`, sur la même page.
@@ -52,7 +52,7 @@ Si Windows donne les droits sous un autre compte (mot de passe d'un autre admini
 ## Avant et après
 
 1. **Corrigez** depuis la page Corrections, ou depuis l'accueil simple : « Réparer » ou « Optimiser » (après un test avec les droits, le bouton donne le nombre : « Faire 2 réparations »). Rien n'est appliqué avant votre accord. MAUS essaie d'abord de créer un point de restauration (décochable dans la page Corrections) et vous prévient s'il n'y arrive pas. À la fin, il refait le test.
-2. **« Réparer les fichiers de Windows »** (page Corrections, « Autres outils et réglages ») prend 10 à 30 minutes. Gardez le PC branché et ne quittez pas MAUS avant la fin, puis choisissez « Redémarrer », et non « Arrêter » : avec le démarrage rapide de Windows, ce n'est pas la même chose.
+2. **« Réparer les fichiers de Windows »** (page Corrections, « Autres outils et réglages ») prend 10 à 30 minutes. Gardez le PC branché et ne quittez pas MAUS avant la fin, puis cliquez sur « Redémarrer le PC » dans MAUS. Depuis le menu de Windows, choisissez « Redémarrer », et non « Arrêter » : avec le démarrage rapide, ce n'est pas la même chose.
 3. **Après un redémarrage**, refaites un test avec les droits le même jour : le rapport ne reprend que les corrections du jour.
 4. **Enregistrez le rapport** : page Corrections, « Autres outils et réglages », « Enregistrer le rapport (HTML) ». Ce bouton est aussi sur l'accueil simple, à la fin d'une réparation. Sur l'accueil complet, c'est « Un rapport à garder ».
 

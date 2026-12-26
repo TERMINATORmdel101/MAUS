@@ -147,18 +147,7 @@ public sealed partial class MainViewModel
                 ShowModuleFindings("M11", conformingToo: true);
                 break;
             case CrashTool.RepairWindows:
-                // Sa page d'abord : le compte rendu s'y lit.
-                SelectedTab = TabFixes;
-                if (RepairWindowsCommand.CanExecute(null))
-                {
-                    RepairWindowsCommand.Execute(null);
-                }
-                else if (CanReviewRepair)
-                {
-                    // Déjà en cours, sa fenêtre fermée : son avancement revient, rien n'est relancé.
-                    ReviewRepairCommand.Execute(null);
-                }
-
+                RepairWindowsOnItsPage();
                 break;
             case CrashTool.Temperatures:
                 OpenWorkshop(WorkshopViewModel.SectionLive);
@@ -166,6 +155,20 @@ public sealed partial class MainViewModel
             case CrashTool.CrashTimeline:
                 ShowCrashCard();
                 break;
+        }
+    }
+
+    /// <summary>« Réparer les fichiers de Windows », par sa question habituelle. Déjà en cours, sa fenêtre fermée : son avancement revient, rien n'est relancé.</summary>
+    private void RepairWindowsOnItsPage() =>
+        RunOnFixesPage(!RepairWindowsCommand.CanExecute(null) && CanReviewRepair ? ReviewRepairCommand : RepairWindowsCommand);
+
+    /// <summary>Un outil de la page Corrections, demandé d'une autre page. Sa page d'abord : l'avancement et le compte rendu s'y lisent.</summary>
+    private void RunOnFixesPage(ICommand command)
+    {
+        SelectedTab = TabFixes;
+        if (command.CanExecute(null))
+        {
+            command.Execute(null);
         }
     }
 }
