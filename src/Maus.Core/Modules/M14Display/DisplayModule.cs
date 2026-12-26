@@ -218,7 +218,8 @@ public sealed class DisplayModule : IAuditModule
             advice += T(" En HDR, vérifiez ensuite que l'encodage reste en RGB : sinon, gardez la fréquence actuelle ou passez en DisplayPort.");
         }
 
-        if (hardware.IsLaptop && DisplayParsers.IsInternal(path.Output))
+        // Pas pour un écran déjà réglé sur « Dynamique » : son constat dit que Windows suit ce que vous faites, et cette phrase dirait autre chose.
+        if (path.Dynamic is null && hardware.IsLaptop && DisplayParsers.IsInternal(path.Output))
         {
             advice += T(" Sur un portable, la fréquence maximale est conseillée sur secteur ; la fréquence dynamique (DRR) la baisse d'elle-même sur batterie.");
         }
@@ -243,6 +244,9 @@ public sealed class DisplayModule : IAuditModule
     /// <summary>
     /// Écran réglé sur « Dynamique » : c'est la plus haute des deux fréquences qui se compare au maximum. Au maximum, ou tout près, rien n'est à
     /// corriger ; nettement dessous, l'écart reste signalé. L'essai n'est jamais proposé : ni lui ni l'Historique ne savent remettre « Dynamique ».
+    /// Ce que fait Windows, et le conseil pour un jeu, viennent de l'aide de Microsoft
+    /// (https://support.microsoft.com/windows/change-the-refresh-rate-on-your-monitor-in-windows-c8ea729e-0678-015c-c415-f806f04aae5a) ; le nom de
+    /// l'interrupteur, d'un Windows 11 en français.
     /// </summary>
     private static Finding DetectDynamicRefresh(HardwareProfile hardware, Screen screen, DynamicRefresh drr)
     {
@@ -268,7 +272,7 @@ public sealed class DisplayModule : IAuditModule
                 Status = FindingStatus.Info,
                 Severity = Severity.Info,
                 Expected = T("au choix de l'utilisateur"),
-                Advice = T("Rien à faire si cela vous convient. Si un jeu reste à {0} Hz, désactivez la fréquence dynamique dans " +
+                Advice = T("Rien à faire si cela vous convient. Si un jeu reste à {0} Hz, désactivez « Fréquence de rafraîchissement dynamique » dans " +
                          "Paramètres > Système > Écran > Paramètres avancés de l'écran.", low),
             }
             : finding;
@@ -279,6 +283,9 @@ public sealed class DisplayModule : IAuditModule
     private static Finding DetectEncoding(Screen screen)
     {
         var color = screen.Path.Color!;
+
+        // « Dynamique » : le signal vidéo est à la fréquence physique, la plus haute des deux (voir Win32DisplayConfigReader.DynamicOf).
+        var rate = screen.Path.Dynamic?.HighHz ?? screen.Path.RefreshHz ?? 0;
         var subsampled = DisplayParsers.IsChromaSubsampled(color.Encoding);
         var hdmi = screen.Path.Output == OutputTechnology.Hdmi;
         string? advice = null;
@@ -303,7 +310,7 @@ public sealed class DisplayModule : IAuditModule
             Expected = T("RGB ou YCbCr 4:4:4"),
             Explanation = subsampled
                 ? T("En {0} à {1} Hz, votre câble compresse les couleurs et le texte bave (franges colorées). " +
-                  "Le débit du câble est fixe et le HDR exige 10 bits par couleur au lieu de 8. Une fréquence plus basse ou le DisplayPort donneront une image plus nette.", (color.HdrActive ? "HDR" : "SDR"), Hz(screen.Path.RefreshHz ?? 0))
+                  "Le débit du câble est fixe et le HDR exige 10 bits par couleur au lieu de 8. Une fréquence plus basse ou le DisplayPort donneront une image plus nette.", (color.HdrActive ? "HDR" : "SDR"), Hz(rate))
                 : T("Les couleurs passent sans compression : le texte reste net."),
             Advice = advice,
         };

@@ -3882,7 +3882,7 @@
   "Rien à copier pour l'instant : la liste des pilotes n'est pas encore lue.": "Nothing to copy yet: the driver list has not been read yet.",
   "Rien à copier pour l'instant : lisez d'abord la mémoire.": "Nothing to copy yet: read the memory first.",
   "Rien à corriger pour l'instant": "Nothing to fix for now",
-  "Rien à faire si cela vous convient. Si un jeu reste à {0} Hz, désactivez la fréquence dynamique dans Paramètres > Système > Écran > Paramètres avancés de l'écran.": "Nothing to do if it suits you. If a game stays at {0} Hz, turn off dynamic refresh rate in Settings > System > Display > Advanced display.",
+  "Rien à faire si cela vous convient. Si un jeu reste à {0} Hz, désactivez « Fréquence de rafraîchissement dynamique » dans Paramètres > Système > Écran > Paramètres avancés de l'écran.": "Nothing to do if it suits you. If a game stays at {0} Hz, turn off dynamic refresh rate in Settings > System > Display > Advanced display.",
   "Rien à régler côté processeur : gardez les réglages d'origine et un BIOS à jour (Module 8).": "Nothing to tune on the processor side: keep the original settings and an up-to-date BIOS (Module 8).",
   "Rien à réparer dans ce que MAUS a pu vérifier.": "Nothing to fix in what MAUS was able to check.",
   "Rien à réparer dans ce que MAUS a vérifié.": "Nothing to fix in what MAUS checked.",

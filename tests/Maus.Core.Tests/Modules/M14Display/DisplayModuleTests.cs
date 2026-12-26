@@ -125,7 +125,7 @@ public class DisplayModuleTests
         Assert.Equal("dynamique (60 ou 165 Hz)", refresh.Current);
         Assert.Equal("au choix de l'utilisateur", refresh.Expected);
         Assert.EndsWith("165 Hz quand l'image doit être fluide, 60 Hz le reste du temps pour économiser l'énergie.", refresh.Explanation, StringComparison.Ordinal);
-        Assert.StartsWith("Rien à faire si cela vous convient. Si un jeu reste à 60 Hz, désactivez la fréquence dynamique", refresh.Advice, StringComparison.Ordinal);
+        Assert.StartsWith("Rien à faire si cela vous convient. Si un jeu reste à 60 Hz, désactivez « Fréquence de rafraîchissement dynamique »", refresh.Advice, StringComparison.Ordinal);
         Assert.Equal("ms-settings:display-advanced", refresh.SettingsPage);
         Assert.False(refresh.Fixable);
     }
@@ -156,6 +156,40 @@ public class DisplayModuleTests
         {
             Assert.Equal("au choix de l'utilisateur", refresh.Expected);
         }
+    }
+
+    /// <summary>
+    /// Portable « Dynamique », sous son maximum : le constat dit que Windows suit ce que vous faites, le conseil n'ajoute donc pas que c'est la batterie.
+    /// Le reste du conseil est celui d'une fréquence fixe, qui garde sa phrase.
+    /// </summary>
+    [Fact]
+    public async Task A_dynamic_laptop_panel_is_not_told_that_the_battery_lowers_its_rate()
+    {
+        var laptop = DesktopWithDedicatedGpu with { FormFactor = FormFactor.Laptop, HasBattery = true };
+        var panel = Monitor(refresh: 120, output: OutputTechnology.Internal);
+
+        var ordinary = Get(await Detect(laptop, panel), "M14.refresh.display-1");
+        var dynamic = Get(await Detect(laptop, panel with { Dynamic = new(60, 120) }), "M14.refresh.display-1");
+
+        Assert.Equal((FindingStatus.Warning, FindingStatus.Warning), (ordinary.Status, dynamic.Status));
+        Assert.Equal(dynamic.Advice + " Sur un portable, la fréquence maximale est conseillée sur secteur ; la fréquence dynamique (DRR) la baisse d'elle-même sur batterie.", ordinary.Advice);
+    }
+
+    /// <summary>
+    /// Couleurs compressées : le signal vidéo est à la plus haute des deux fréquences. « À 60 Hz », la phrase ferait descendre encore plus bas pour rien.
+    /// Seule cette phrase change, et un écran ordinaire garde la sienne.
+    /// </summary>
+    [Fact]
+    public async Task Compressed_colors_are_told_at_the_highest_rate_of_a_dynamic_screen()
+    {
+        var monitor = Monitor(refresh: 60, output: OutputTechnology.Hdmi, color: new AdvancedColorInfo(true, true, ColorEncoding.YCbCr422, 10));
+
+        var ordinary = Get(await Detect(DesktopWithDedicatedGpu, monitor), "M14.color-encoding.display-1");
+        var dynamic = Get(await Detect(DesktopWithDedicatedGpu, monitor with { Dynamic = new(60, 120) }), "M14.color-encoding.display-1");
+
+        Assert.StartsWith("En HDR à 60 Hz, votre câble compresse les couleurs", ordinary.Explanation, StringComparison.Ordinal);
+        Assert.StartsWith("En HDR à 120 Hz, votre câble compresse les couleurs", dynamic.Explanation, StringComparison.Ordinal);
+        Assert.Equal(ordinary with { Explanation = dynamic.Explanation }, dynamic);
     }
 
     /// <summary>Deux écrans, un seul réglé sur « Dynamique » : l'autre garde mot pour mot le constat qu'il a sans lui, essai compris.</summary>
