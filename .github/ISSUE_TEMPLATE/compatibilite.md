@@ -19,6 +19,10 @@ Paste it below (Ctrl+V) after checking it (this ticket will be public), then say
 
 <!-- Collez ici. / Paste here. -->
 
+## Version de MAUS et processeur / MAUS version and processor
+
+<!-- La fiche ne dit ni la version de MAUS, ni le modèle du processeur. La version se lit dans « À propos de MAUS ». / The sheet gives neither the MAUS version nor the processor model. The version is shown in "About MAUS". -->
+
 ## Comparaison / Comparison
 
 <!-- L'outil utilisé (CPU-Z, ZenTimings…) et ce qu'il affiche : les mêmes valeurs, ou lesquelles diffèrent ? / The tool you used (CPU-Z, ZenTimings…) and what it shows: the same values, or which ones differ? -->

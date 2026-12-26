@@ -2,13 +2,15 @@
 # alertes de GitHub ne couvrent pas les actions épinglées par empreinte. Rien n'est fusionné seul. Les montées de version
 # majeure restent des demandes à part, à relire une par une, sauf dans le groupe « benchmark », qui les réunit exprès.
 # Une nouvelle version d'un paquet NuGet doit aussi être reportée dans packages.lock.json : sinon les tests de GitHub refusent la demande (restauration verrouillée).
-# Au 21/12/2026, aucune proposition NuGet n'était encore arrivée. Cause probable : Directory.Build.props verrouillait la
-# restauration chez Dependabot aussi, et il abandonnait alors sans le dire (dependabot/dependabot-core, n° 16636). Il en est
-# maintenant dispensé ; pour vérifier qu'il passe : Insights > Dependency graph > Dependabot. Si rien n'arrive, regarder les
+# Les propositions NuGet arrivent depuis le 23/12/2026, avec leurs packages.lock.json déjà récrits : Dependabot est dispensé de
+# la restauration verrouillée (Directory.Build.props), qui le faisait sans doute abandonner sans le dire
+# (dependabot/dependabot-core, n° 16636). Si elles s'arrêtent : Insights > Dependency graph > Dependabot, et regarder les
 # nouvelles versions à la main (version à changer dans le .csproj, puis « dotnet restore Maus.slnx --force-evaluate », qui
-# réécrit packages.lock.json).
+# réécrit packages.lock.json ; installer/msix/msix-tools.csproj à part).
 # Groupe « benchmark » : les paquets Vortice bougent ensemble, et une nouvelle version peut changer les mesures. Ne prendre sa
 # demande qu'avec des mesures avant et après, et une nouvelle édition du score s'il bouge (BenchmarkSuite.cs).
+# Lire la liste de chaque demande NuGet : celle du groupe « bibliotheques-nuget » peut contenir aussi ces paquets (n° 9 et n° 14,
+# décembre 2026) ; elle demande alors les mêmes mesures.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -23,7 +25,7 @@ updates:
           - minor
           - patch
   - package-ecosystem: nuget
-    # La racine suit Maus.slnx (src et tests) ; l'outil du paquet Microsoft Store n'est pas dans la solution.
+    # La racine suit Maus.slnx (src, tests et tools/ShaderPack) ; l'outil du paquet Microsoft Store n'est pas dans la solution.
     directories:
       - /
       - /installer/msix
@@ -32,7 +34,7 @@ updates:
     # LibreHardwareMonitorLib reste en 0.9.6 : la suite embarque un pilote Windows
     # (https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/2666), et MAUS n'en livre aucun
     # (docs/store-security-design.md). En changer est une décision de l'auteur. Dependabot ne propose donc plus aucune version
-    # de cette bibliothèque : une alerte de sécurité se lit dans l'onglet Security de GitHub.
+    # de cette bibliothèque : une alerte de sécurité se lit dans l'onglet « Security and quality » de GitHub.
     ignore:
       - dependency-name: "LibreHardwareMonitorLib"
     groups:

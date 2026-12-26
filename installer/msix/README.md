@@ -55,7 +55,7 @@ Différences avec l'installateur classique :
 
 ## Textes à coller dans la soumission (en anglais)
 
-Ces textes sont écrits pour la 1.0.0, envoyée quand le Store a la 0.9.0 : vérifier d'abord, sur la fiche du Store, que c'est bien elle qui s'y trouve. Avant de coller : remplacer `COMMIT` par le commit soumis, pour que le lien du document de sécurité ne bouge plus, et ouvrir ce lien.
+Ces textes sont écrits pour la 1.0.0, envoyée quand le Store a la 0.9.0 : vérifier d'abord, sur la fiche du Store, que c'est bien elle qui s'y trouve. Avant de coller : remplacer `COMMIT` par le commit soumis, ou par un commit suivant qui n'a corrigé que des documents, pour que le lien du document de sécurité ne bouge plus, et ouvrir ce lien.
 
 ### Restricted capabilities notes (« Notes sur les fonctionnalités restreintes »)
 

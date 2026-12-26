@@ -853,6 +853,7 @@ Par ordre d'effet sur l'image :
 - Le mode normal sur une autre carte que la RTX 2080 Ti : jamais lancé.
 - La mémoire vidéo en 4K : environ 3,4 Go (comptée, pas mesurée), au-dessus du plafond, qui vise le 1440p. Le temps y est mesuré : 111 à
   118 ms dans la rue, 87 à 90 dans la ruelle.
+- La ville entière, en plein écran, depuis sa refonte : vue en images seulement, hors écran (l'ancienne a été regardée en entier).
 - Le temps par image et le retard du sol pendant une passe continue de 96 s.
 - Le mode léger en mouvement : regardé image par image seulement.
 - En mouvement : la rigole de la ruelle (t = 91 à 95) et les étagères au loin, regardées en suites de huit images seulement.
