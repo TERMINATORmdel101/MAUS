@@ -10,7 +10,7 @@ Il faut Windows 11 (23H2 ou plus récent) et un processeur x64. .NET est inclus.
 
 1. **Mettez l'installateur sur votre clé USB** : `MAUS-<version>-installation.exe`, pris sur la page des [Releases](https://github.com/TERMINATORmdel101/MAUS/releases/latest).
 2. **Vérifiez son empreinte.** Dans PowerShell, depuis le dossier du fichier : `Get-FileHash .\MAUS-<version>-installation.exe`. Elle doit être celle écrite dans `MAUS-<version>-installation.exe.sha256`, sur la même page.
-3. **Installez MAUS sur le PC** ; ne lancez pas une copie de MAUS gardée sur la clé. Installé, il est dans Program Files, que seul un administrateur peut modifier. Une copie sur une clé peut être modifiée par d'autres programmes : MAUS vous prévient alors, et vous demande votre accord avant de demander les droits administrateur.
+3. **Installez MAUS sur le PC** ; ne lancez pas une copie de MAUS gardée sur la clé. Installé, il est dans Program Files, que seul un administrateur peut modifier. Une copie sur une clé peut être modifiée par d'autres programmes : MAUS vous prévient alors, et vous demande votre accord avant de demander les droits administrateur. Depuis la clé, il refuse aussi de programmer l'audit de la semaine : la clé retirée, l'audit ne se ferait plus.
 
 À savoir :
 

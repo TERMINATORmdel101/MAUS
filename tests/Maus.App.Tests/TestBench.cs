@@ -234,6 +234,7 @@ internal sealed class TestBench : IDisposable
         {
             Engine = engine,
             PreferencesStore = Store,
+            CurrentExecutable = InstalledExecutable,
 
             // Jamais le vrai Explorateur arrêté par un test : un faux, qui revient tout de suite.
             NewExplorerRestart = () => new ExplorerRestart(Shell, (_, _) => Task.CompletedTask),
@@ -280,6 +281,9 @@ internal sealed class TestBench : IDisposable
         };
     }
 
+    /// <summary>MAUS installé dans Program Files : les essais ne dépendent pas de l'endroit où est le dépôt, ni de son disque.</summary>
+    private static string InstalledExecutable => Path.Combine(Maus.Core.Engine.ScheduledAudit.ProtectedRoots()[0], "MAUS", "MAUS.exe");
+
     /// <summary>MAUS fermé puis rouvert : une autre fenêtre, sur les mêmes fichiers.</summary>
     /// <param name="sessionOpened">Ouverture de la session Windows à faire lire ; par défaut, la vraie.</param>
     /// <param name="preferences">Choix enregistrés ailleurs que dans <see cref="Store"/> (un magasin qui refuse, par exemple).</param>
@@ -290,6 +294,7 @@ internal sealed class TestBench : IDisposable
         {
             Engine = Engine,
             PreferencesStore = preferences ?? Store,
+            CurrentExecutable = InstalledExecutable,
             Confirm = Ask,
             PickReportPath = _ => ReportPath,
             AskLaptopChoice = _ => laptopChoice,
