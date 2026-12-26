@@ -249,6 +249,14 @@ public static class Ui
 
     public static string RestartExplorerTip => T("Rend visibles les corrections qui attendent ce redémarrage, sans fermer la session");
 
+    public static string RestartPc => T("Redémarrer le PC");
+
+    public static string RestartPcTip => T("Redémarre le PC, après confirmation. Windows ferme tous les programmes ouverts : enregistrez d'abord vos documents.");
+
+    public static string OpenReliabilityMonitor => T("Ouvrir le Moniteur de fiabilité");
+
+    public static string OpenWindowsBackup => T("Ouvrir la Sauvegarde Windows");
+
     /// <summary>« La barre des tâches ne répond plus » (accueil simple) et le bouton de l'accueil complet : à tout moment, sans lien avec les corrections.</summary>
     public static string RestartStuckExplorerTip => T("Redémarre l'Explorateur de Windows (barre des tâches et Bureau), après confirmation. Les fenêtres de dossiers ouvertes se ferment.");
 

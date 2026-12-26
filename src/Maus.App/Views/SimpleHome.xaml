@@ -226,6 +226,8 @@
                         </WrapPanel>
                         <TextBlock Text="{Binding RestartNote}" TextAlignment="Center" TextWrapping="Wrap" Margin="4,12,4,0"
                                    Visibility="{Binding ShowRestartNote, Converter={StaticResource BoolToVisibility}}" />
+                        <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.RestartPc}" ToolTip="{x:Static app:Ui.RestartPcTip}" Command="{Binding RestartPcCommand}" HorizontalAlignment="Center" Margin="4,8,4,0"
+                                Visibility="{Binding MustRestartPc, Converter={StaticResource BoolToVisibility}}" />
                     </StackPanel>
                 </ContentControl>
                 <Button Style="{StaticResource SoftButton}" Content="{x:Static vm:SimpleHomeViewModel.MoreToolsText}" Command="{Binding MoreToolsCommand}" HorizontalAlignment="Center" Margin="0,22,0,0"
@@ -371,6 +373,8 @@
                                             <WrapPanel>
                                                 <Button Style="{StaticResource SoftButton}" Content="{x:Static vm:SimpleHomeViewModel.SeeFixText}" ToolTip="{x:Static app:Ui.FixThisTip}" Command="{Binding SeeFixCommand}" AutomationProperties.Name="{Binding SeeFixName, Mode=OneWay}"
                                                         Margin="0,6,8,0" Visibility="{Binding HasFix, Converter={StaticResource BoolToVisibility}}" />
+                                                <Button Style="{StaticResource SoftButton}" Content="{Binding Tool.Label, Mode=OneWay}" Command="{Binding Tool.Command, Mode=OneWay}" AutomationProperties.Name="{Binding ToolName, Mode=OneWay}"
+                                                        Margin="0,6,8,0" Visibility="{Binding ShowsToolButton, Converter={StaticResource BoolToVisibility}}" />
                                                 <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenInWindows}" Command="{Binding OpenSettingsPageCommand}" AutomationProperties.Name="{Binding OpenSettingsPageName, Mode=OneWay}"
                                                         Margin="0,6,8,0" Visibility="{Binding ShowsSettingsPageButton, Converter={StaticResource BoolToVisibility}}" />
                                                 <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenWebPage}" ToolTip="{Binding Link, Mode=OneWay}" Command="{Binding OpenLinkCommand}" AutomationProperties.Name="{Binding OpenLinkName, Mode=OneWay}"
@@ -526,6 +530,8 @@
                     <Button Style="{StaticResource SoftButton}" Content="{x:Static vm:SimpleHomeViewModel.RetestText}" Command="{Binding RetestCommand}" Margin="4" />
                     <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.RestartExplorer}" ToolTip="{x:Static app:Ui.RestartExplorerTip}" Command="{Binding RestartExplorerCommand}" Margin="4"
                             Visibility="{Binding MustRestartExplorer, Converter={StaticResource BoolToVisibility}}" />
+                    <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.RestartPc}" ToolTip="{x:Static app:Ui.RestartPcTip}" Command="{Binding RestartPcCommand}" Margin="4"
+                            Visibility="{Binding MustRestartPc, Converter={StaticResource BoolToVisibility}}" />
                     <Button Style="{StaticResource SoftButton}" Content="{Binding UndoLastText}" Command="{Binding UndoCommand}" Margin="4"
                             Visibility="{Binding CanUndo, Converter={StaticResource BoolToVisibility}}" />
                     <Button Style="{StaticResource SoftButton}" Content="{x:Static vm:SimpleHomeViewModel.MoreToolsText}" Command="{Binding MoreToolsCommand}" Margin="4"
@@ -587,11 +593,13 @@
                                         </DockPanel>
                                     </Border>
                                     <WrapPanel Margin="0,6,0,0">
+                                        <Button Style="{StaticResource SoftButton}" Content="{Binding Tool.Label, Mode=OneWay}" AutomationProperties.Name="{Binding ToolName, Mode=OneWay}" Command="{Binding Tool.Command, Mode=OneWay}" Margin="0,4,8,0"
+                                                Visibility="{Binding HasTool, Converter={StaticResource BoolToVisibility}}" />
                                         <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenInWindows}" AutomationProperties.Name="{Binding OpenSettingsPageName, Mode=OneWay}" Command="{Binding OpenSettingsPageCommand}" Margin="0,4,8,0"
                                                 Visibility="{Binding HasSettingsPage, Converter={StaticResource BoolToVisibility}}" />
                                         <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.OpenWebPage}" AutomationProperties.Name="{Binding OpenLinkName, Mode=OneWay}" ToolTip="{Binding Link, Mode=OneWay}" Command="{Binding OpenLinkCommand}" Margin="0,4,8,0"
                                                 Visibility="{Binding HasLink, Converter={StaticResource BoolToVisibility}}" />
-                                        <!-- Seulement sur les lignes qui n'ont aucun autre bouton. -->
+                                        <!-- Seulement sur les lignes qui n'ont aucun autre bouton, celui de leur outil mis à part. -->
                                         <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.SeeFinding}" AutomationProperties.Name="{Binding SeeFindingName, Mode=OneWay}" Command="{Binding SeeFindingCommand}" Margin="0,4,8,0"
                                                 Visibility="{Binding HasSeeFinding, Converter={StaticResource BoolToVisibility}}" />
                                         <!-- Après le geste fait dans Windows : MAUS relit ce point seul, et répond dans le bandeau, en haut de la page. -->
@@ -826,6 +834,8 @@
                             <WrapPanel HorizontalAlignment="Center" Margin="0,10,0,0">
                                 <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.RestartExplorer}" ToolTip="{x:Static app:Ui.RestartExplorerTip}" Command="{Binding RestartExplorerCommand}" VerticalAlignment="Center" Margin="4"
                                         Visibility="{Binding ShowRestartExplorer, Converter={StaticResource BoolToVisibility}}" />
+                                <Button Style="{StaticResource SoftButton}" Content="{x:Static app:Ui.RestartPc}" ToolTip="{x:Static app:Ui.RestartPcTip}" Command="{Binding RestartPcCommand}" VerticalAlignment="Center" Margin="4"
+                                        Visibility="{Binding MustRestartPc, Converter={StaticResource BoolToVisibility}}" />
                                 <Button Style="{StaticResource SoftButton}" Content="{x:Static vm:SimpleHomeViewModel.RetestText}" Command="{Binding RetestCommand}" VerticalAlignment="Center" Margin="4"
                                         Visibility="{Binding CanSeeRemaining, Converter={StaticResource BoolToVisibility}}" />
                                 <Button Style="{StaticResource SoftButton}" Content="{Binding UndoText}" Command="{Binding UndoCommand}" VerticalAlignment="Center" Margin="4"

@@ -598,8 +598,7 @@ public sealed partial class MainViewModel
             : null;
         if (busy is not null)
         {
-            _busyAnswer = busy;
-            AnswerRevert(AboveFixReport(busy));
+            AnswerRevert(WithBusyAnswer(busy));
         }
 
         return busy is not null;
@@ -614,7 +613,15 @@ public sealed partial class MainViewModel
     /// </summary>
     private void EndBusyAnswer()
     {
-        if (_busyAnswer is not { } answer || IsWriting || IsRunning)
+        if (!IsWriting && !IsRunning)
+        {
+            RemoveBusyAnswer();
+        }
+    }
+
+    private void RemoveBusyAnswer()
+    {
+        if (_busyAnswer is not { } answer)
         {
             return;
         }
@@ -623,6 +630,29 @@ public sealed partial class MainViewModel
         FixReport = FixReport == answer
             ? string.Empty
             : FixReport.Replace(answer + Environment.NewLine + Environment.NewLine, string.Empty, StringComparison.Ordinal);
+    }
+
+    /// <summary>« Attendez… » en tête du compte rendu, à la place d'une autre phrase d'attente.</summary>
+    private string WithBusyAnswer(string busy)
+    {
+        if (_busyAnswer != busy)
+        {
+            RemoveBusyAnswer();
+            _busyAnswer = busy;
+        }
+
+        return AboveFixReport(busy);
+    }
+
+    /// <summary>Une mesure ou un outil de Windows peut finir sans audit ni correction : « attendez… » part alors avec lui.</summary>
+    private async Task EndBusyAnswerWhenFreeAsync()
+    {
+        while (_busyAnswer is not null && IsBusyForLanguageChange)
+        {
+            await Task.Delay(500);
+        }
+
+        EndBusyAnswer();
     }
 
     /// <summary>Une réponse passagère, au-dessus du compte rendu affiché, qui reste ; une seule fois si elle y est déjà.</summary>

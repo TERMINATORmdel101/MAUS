@@ -105,6 +105,8 @@ public sealed partial class MainViewModel
 
     public ICommand RestartExplorerCommand { get; }
 
+    public ICommand RestartPcCommand { get; }
+
     public int SelectedCount => ChosenChanges().Count;
 
     /// <summary>Les corrections cochées, sans celles qui n'en accompagnent aucune autre (<see cref="FollowingChanges"/>).</summary>
@@ -1008,6 +1010,59 @@ public sealed partial class MainViewModel
             // Des corrections de la barre des tâches attendaient ce redémarrage : il vient d'avoir lieu.
             NeedsExplorerRestart = false;
         }
+    }
+
+    /// <summary>
+    /// « Redémarrer le PC » (1.0.0) : une seule question, jamais pendant un travail que le redémarrage couperait. Le rappel reste jusqu'au
+    /// vrai redémarrage : un programme peut encore le retenir.
+    /// </summary>
+    /// <returns>Le résultat, aussi ajouté au compte rendu ; <c>null</c> si la personne a renoncé ou si un travail tourne.</returns>
+    private async Task<string?> RestartPcAsync()
+    {
+        // Regardé de nouveau après la question : un travail a pu commencer pendant qu'elle était ouverte.
+        if (SaysBusyBeforeRestart()
+            || !Confirm(T("Redémarrer le PC ?"), Maus.Core.Reporting.ConfirmationText.Build(PcRestart.Warning, reminder: Maus.Core.Legal.Disclaimer.OperationReminder))
+            || SaysBusyBeforeRestart())
+        {
+            return null;
+        }
+
+        var restart = NewPcRestart();
+        var result = await Task.Run(() => restart.RunAsync());
+        var answer = ShownText.WithSignsKept(result.Message)!;
+        AddToFixReport(answer);
+        AnnounceEnd(answer);
+        return answer;
+    }
+
+    /// <summary>
+    /// Le redémarrage du PC, demandé à Windows par la fenêtre elle-même (jamais par le moteur administrateur). Remplaçable pour les tests, et
+    /// la vraie version refuse tout programme autre que MAUS.exe : un test ne redémarre jamais le PC.
+    /// </summary>
+    internal Func<PcRestart> NewPcRestart { get; init; } = () => new PcRestart();
+
+    /// <summary>Audit, correction, annulation, mesure ou réparation en cours : la page affichée dit d'attendre, et cela renvoie vrai.</summary>
+    private bool SaysBusyBeforeRestart()
+    {
+        if (!IsBusyForLanguageChange)
+        {
+            return false;
+        }
+
+        var busy = T("Attendez la fin de l'opération en cours pour redémarrer le PC.");
+        if (IsSimpleHomeShown)
+        {
+            SimpleHome.SayDuringStep(busy);
+            EndRefusalWhenFreeAsync().Forget("redémarrage du PC refusé : accueil simple");
+        }
+        else
+        {
+            FixReport = WithBusyAnswer(busy);
+            AnnounceEnd(busy);
+            EndBusyAnswerWhenFreeAsync().Forget("redémarrage du PC refusé : compte rendu");
+        }
+
+        return true;
     }
 
     /// <summary>

@@ -1206,6 +1206,75 @@ public sealed partial class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMa
         Assert.Equal(fine, await RoundAsync(FindingStatus.Ok));
     });
 
+    /// <summary>
+    /// « Redémarrer le PC » : un bouton partout où MAUS dit qu'un redémarrage est attendu (accueil, constat, fin d'une réparation,
+    /// Corrections, Historique), et aucun sinon. Personne ne le clique ici.
+    /// </summary>
+    [Fact]
+    public Task The_restart_button_shows_only_while_a_restart_is_due() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: false);
+        var (window, model) = HiddenMaus.Open();
+        var home = model.SimpleHome;
+        var remember = typeof(MainViewModel).GetMethod("RememberRestart", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        foreach (var due in (bool[])[true, false])
+        {
+            remember.Invoke(model, [due ? DateTimeOffset.Now : null]);
+            model.GoToCommand.Execute(MainViewModel.TabHome);
+            home.Reset();
+            await CheckAsync("accueil", home.RestartPcCommand);
+            home.ShowResults(SimpleVerdict.From([Result("M06")], null), string.Empty, DateTimeOffset.Now, estimated: true);
+            await CheckAsync("constat", home.RestartPcCommand);
+            home.ShowDone(SimpleFamily.Repair, 1, 0, canUndo: true);
+            await CheckAsync("fin d'une réparation", home.RestartPcCommand);
+            model.GoToCommand.Execute(MainViewModel.TabFixes);
+            await CheckAsync("Corrections", model.RestartPcCommand);
+            model.GoToCommand.Execute(MainViewModel.TabHistory);
+            await CheckAsync("Historique", model.RestartPcCommand);
+
+            async Task CheckAsync(string where, ICommand command)
+            {
+                await ShowAsync(window, where);
+                var shown = PageChecks.Shown<Button>((DependencyObject)window.Content).Where(b => Equals(b.Content, Ui.RestartPc)).ToList();
+                Assert.True(shown.Count == (due ? 1 : 0), $"{where}, redémarrage {(due ? "attendu" : "pas attendu")} : {shown.Count} bouton(s) « {Ui.RestartPc} »");
+                Assert.All(shown, b => Assert.Same(command, b.Command));
+            }
+        }
+
+        await FinishAsync();
+    });
+
+    /// <summary>
+    /// L'outil d'un point a son bouton dans le bloc rouge et sur « À faire vous-même », nommé avec le point pour un lecteur d'écran ; un point
+    /// sans outil n'a pas de bouton vide.
+    /// </summary>
+    [Fact]
+    public Task The_tool_of_a_point_has_its_button_on_its_line() => maus.RunAsync(async () =>
+    {
+        HiddenMaus.UseMode(technician: false);
+        List<string> opened = [];
+        var model = new SimpleHomeViewModel { ToolOf = f => f.Id == "M06.outil" ? new(Ui.OpenReliabilityMonitor, new AsyncCommand(() => opened.Add(f.Id))) : null };
+        var screen = new SimpleHome { DataContext = model, Say = _ => { } };
+        using var page = new HwndSource(new HwndSourceParameters("essai") { WindowStyle = 0, ParentWindow = new IntPtr(-3) }) { RootVisual = screen };
+        Finding[] findings = [TestBench.Finding("M06.outil", FindingStatus.Problem, fixable: false), TestBench.Finding("M06.sans", FindingStatus.Problem, fixable: false)];
+        model.ShowResults(SimpleVerdict.From([new ModuleResult("M06", "Module", findings, TimeSpan.Zero)], null), string.Empty, DateTimeOffset.Now, estimated: true);
+
+        foreach (var step in (SimpleStep[])[SimpleStep.Results, SimpleStep.DoItYourself])
+        {
+            model.Step = step;
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            var shown = Find<Button>(screen).Where(b => b.IsVisible).ToList();
+            var tool = Assert.Single(shown, b => Equals(b.Content, Ui.OpenReliabilityMonitor));
+            Assert.Equal("Ouvrir le Moniteur de fiabilité : Titre de M06.outil", UIElementAutomationPeer.CreatePeerForElement(tool).GetName());
+            Assert.Equal(2, shown.Count(b => Equals(b.Content, SimpleHomeViewModel.RecheckText)));
+            Assert.DoesNotContain(shown, b => b.Content is null or "");
+            tool.Command.Execute(null);
+        }
+
+        Assert.Equal(["M06.outil", "M06.outil"], opened);
+        await FinishAsync();
+    });
+
     /// <summary>Petite fenêtre : le verdict se voit à l'arrivée sur le constat, et la réponse d'un bouton du bas se voit aussi.</summary>
     [Fact]
     public Task The_results_start_with_the_verdict_and_an_answer_is_always_in_sight() => maus.RunAsync(async () =>
