@@ -38,6 +38,8 @@ bibliothèques des `packages.lock.json`. Il refuse d'écraser un paquet de la m�
 chaque version publiée) : même script, à partir du code public, avec une attestation de provenance vérifiable par
 `gh attestation verify MAUS-<version>.msix -R TERMINATORmdel101/MAUS`.
 
+**Avant d'envoyer ce paquet au Store** : son `MAUS-<version>-programme.sha256` doit être identique à celui de l'installateur publié sur GitHub. S'il diffère, les deux ne viennent sans doute pas du même commit, et « Vérifier mon installation » donnerait aux personnes du Store une autre empreinte que celle de la page de la version. Lancé par la publication, le paquet est fait à partir de l'étiquette : la poser sur le commit de l'installateur, avec son identifiant complet (`gh release create <version> --target <commit>`).
+
 Images de la fiche du Store (carré 1:1 de 2160 × 2160, affiche 2:3 de 1440 × 2160) : `make-listing-images.ps1 -Out publish\store-<version>`.
 
 Différences avec l'installateur classique :
