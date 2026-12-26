@@ -43,5 +43,6 @@ $setup = Join-Path $out "MAUS-$version-installation.exe"
 $hash = (Get-FileHash -Algorithm SHA256 $setup).Hash
 "$hash  MAUS-$version-installation.exe" | Out-File -Encoding ascii (Join-Path $out "MAUS-$version-installation.exe.sha256")
 "Installateur : $setup"
-"Taille : {0:N1} Mo" -f ((Get-Item $setup).Length / 1MB)
+# En millions d'octets, comme les tailles écrites dans le README et sur la page de la version (1MB vaut 1 048 576 octets).
+"Taille : {0:N1} Mo" -f ((Get-Item $setup).Length / 1000000)
 "SHA-256 : $hash"

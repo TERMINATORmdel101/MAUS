@@ -88,5 +88,5 @@ $package = Join-Path $out "MAUS-$version.msix"
 if ($LASTEXITCODE -ne 0) { throw "makeappx a échoué (code $LASTEXITCODE)" }
 $hash = (Get-FileHash -Algorithm SHA256 $package).Hash
 "$hash  MAUS-$version.msix" | Out-File -Encoding ascii "$package.sha256"
-"Paquet : $package ($([Math]::Round((Get-Item $package).Length / 1MB, 1)) Mo, version $msixVersion)"
+"Paquet : $package ($([Math]::Round((Get-Item $package).Length / 1000000, 1)) Mo, version $msixVersion)"
 "SHA-256 : $hash"
