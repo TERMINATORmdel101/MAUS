@@ -55,10 +55,10 @@ Exemple : « Audit automatique chaque semaine ». MAUS refuse de le programmer d
 2. **Le refus** vient avant la question, et avant la demande de droits de Windows. Il dit pourquoi, et quoi faire à la place. Ce qui arrête, retire ou annule n'est jamais refusé : ici, « Désactivé ».
 3. **La phrase en plus** passe par `risk`, dans `ConfirmationText.Build` : elle a son propre paragraphe, « À savoir : … ». Au bout d'un long texte, personne ne la lirait. La question garde tout ce qu'elle disait déjà.
 4. `{0}` est ce que la phrase nomme : « un lecteur » se dit `E:\`, « ce dossier » se dit `D:\Outils\MAUS`.
-5. Ce qui se lit sur le PC (dossier de MAUS, type de lecteur) passe par une propriété que les essais remplacent : `CurrentExecutable`, `DriveTypeOf`. `tests/Maus.App.Tests/TestBench.cs` place MAUS dans Program Files : sinon, les essais dépendraient de l'endroit où est le dépôt.
+5. Ce qui se lit sur le PC (dossier de MAUS, type de lecteur) passe par une propriété que les essais remplacent : `CurrentExecutable`, `DriveTypeOf`. `tests/Maus.App.Tests/TestBench.cs` place MAUS dans Program Files : sinon, les essais dépendraient de l'endroit où est le dépôt. Pense à ce qui ne se lit pas : un partage réseau, `\\serveur\partage`, n'a pas de lettre, et .NET répond par une erreur.
 6. Un essai par cas : refusé, accepté avec la phrase, **et accepté sans la phrase**. Puis retire du code chaque condition, une à la fois : un essai doit tomber à chaque fois. Modèles : les essais `Weekly_audit_…`, dans `MainViewModelTests.cs`.
 7. Regarde la question en image ([images-des-pages.md](images-des-pages.md), « Ajouter une page ou une fenêtre »).
-8. Note le changement dans `CHANGELOG.md`, sous « À venir », et dans les documents qui parlent de cette action : `git grep -n -i "audit automatique" -- README.md docs installer`.
+8. Note le changement dans `CHANGELOG.md`, sous « À venir ». Puis relis, en français **et en anglais**, chaque phrase des documents qui parle de cette action : `git grep -n -i -E "audit automatique|audit de la semaine|weekly audit" -- README.md PRIVACY docs installer`. Est-elle encore vraie ? `docs/store-security-design.md` est lu par Microsoft : il doit rester exact, avec « since » et le numéro de la prochaine version. Ici, trois endroits : ce que la fenêtre lit (§2.6), le dossier de MAUS (§7) et les questions (§8).
 
 ## Ajouter une phrase à une ligne de l'écran
 
