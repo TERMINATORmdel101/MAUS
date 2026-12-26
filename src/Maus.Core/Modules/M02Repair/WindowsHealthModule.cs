@@ -3,6 +3,7 @@ using System.Management;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Maus.Core.Fixes;
+using Maus.Core.Modules.M03Updates;
 using Maus.Core.Modules.M11Health;
 using Maus.Core.Platform;
 using Maus.Core.Workshop;
@@ -828,6 +829,7 @@ public sealed partial class WindowsHealthModule : IAuditModule
     internal static Finding DetectPendingReboot(IRegistryReader registry)
     {
         const string id = "M02.pending-reboot";
+        const string WindowsUpdate = "Windows Update";
         var title = T("Redémarrage en attente");
         var reasons = new List<string>();
         var denied = 0;
@@ -848,7 +850,7 @@ public sealed partial class WindowsHealthModule : IAuditModule
         }
 
         Check(() => registry.KeyExists(RegistryHive.LocalMachine, CbsRebootPendingKey), T("installation de composants Windows"));
-        Check(() => registry.KeyExists(RegistryHive.LocalMachine, WindowsUpdateRebootKey), "Windows Update");
+        Check(() => registry.KeyExists(RegistryHive.LocalMachine, WindowsUpdateRebootKey), WindowsUpdate);
         Check(() => HasPendingRenames(registry), T("fichiers à remplacer au démarrage"));
 
         if (reasons.Count == 0 && denied > 0)
@@ -856,6 +858,9 @@ public sealed partial class WindowsHealthModule : IAuditModule
             return Finding.AdminRequired(id, title, PrerequisiteCategory);
         }
 
+        // « Redémarrer » tout court peut ne plus installer les mises à jour qui attendent, seulement « Mettre à jour et redémarrer » (annoncé
+        // par Microsoft le 24/04/2026, blog Windows Insider). La page de Windows Update propose aussi « Redémarrer maintenant ».
+        var updates = reasons.Contains(WindowsUpdate);
         return new Finding
         {
             Id = id,
@@ -867,9 +872,10 @@ public sealed partial class WindowsHealthModule : IAuditModule
             Expected = T("aucun"),
             Explanation = T("Tant qu'un redémarrage est en attente, Windows n'a pas fini d'installer des mises à jour ou de remplacer "
                 + "des fichiers. Les réparations (DISM, SFC) doivent attendre : elles échoueraient ou donneraient de faux résultats."),
-            Advice = reasons.Count == 0
-                ? null
+            Advice = reasons.Count == 0 ? null
+                : updates ? T("Redémarrez le PC (Démarrer > Marche/Arrêt > « Mettre à jour et redémarrer » si Windows le propose, sinon « Redémarrer », et non « Arrêter »), puis relancez l'audit.")
                 : T("Redémarrez le PC (Démarrer > Marche/Arrêt > Redémarrer, et non « Arrêter »), puis relancez l'audit."),
+            SettingsPage = updates ? WindowsUpdateModule.WindowsUpdatePage : null,
         };
     }
 

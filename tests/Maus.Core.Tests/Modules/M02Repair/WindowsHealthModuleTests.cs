@@ -961,6 +961,15 @@ public class WindowsHealthModuleTests
         Assert.Contains("fichiers à remplacer", byRenames.Current, StringComparison.Ordinal);
         Assert.NotNull(byRenames.Advice);
         Assert.Equal(FindingStatus.Ok, none.Status);
+
+        // Seul Windows Update a besoin de « Mettre à jour et redémarrer », ou du bouton de sa page.
+        Assert.Contains("« Mettre à jour et redémarrer »", byUpdate.Advice, StringComparison.Ordinal);
+        Assert.Equal("ms-settings:windowsupdate", byUpdate.SettingsPage);
+        Assert.All([byCbs, byRenames], finding =>
+        {
+            Assert.DoesNotContain("Mettre à jour", finding.Advice, StringComparison.Ordinal);
+            Assert.Null(finding.SettingsPage);
+        });
     }
 
     [Theory]
