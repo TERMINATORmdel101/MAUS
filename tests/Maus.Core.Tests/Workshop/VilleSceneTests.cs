@@ -399,11 +399,11 @@ public class VilleSceneTests
     [Fact]
     public void The_capture_option_reads_a_sequence()
     {
-        Assert.True(BenchOptions.TryParse(["--capture", "x", "--sequence", "4"], out var options, out _));
+        Assert.True(BenchOptions.TryParse(["--capture", "x", "--sequence", "4"], elevated: false, out var options, out _));
         Assert.Equal(4, options.Sequence);
-        Assert.True(BenchOptions.TryParse(["--capture", "x"], out options, out _));
+        Assert.True(BenchOptions.TryParse(["--capture", "x"], elevated: false, out options, out _));
         Assert.Equal(1, options.Sequence);
-        Assert.False(BenchOptions.TryParse(["--sequence", "beaucoup"], out _, out _));
+        Assert.False(BenchOptions.TryParse(["--sequence", "beaucoup"], elevated: false, out _, out _));
     }
 
     [Fact]
