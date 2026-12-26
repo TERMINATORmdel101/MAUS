@@ -435,8 +435,8 @@ public sealed partial class MainViewModel : ObservableObject
                 StatusText += " " + refusal;
             }
 
-            // De même pour l'avis d'une coupure, tant que le journal n'a pas été lu.
-            if (TellsCut && !IsSimpleHomeShown && !StatusText.Contains(_cutAlert!, StringComparison.Ordinal))
+            // De même pour l'avis d'une coupure, tant que le journal n'a pas été lu. Même sous l'accueil simple : les autres pages n'ont que cette phrase.
+            if (TellsCut && !StatusText.Contains(_cutAlert!, StringComparison.Ordinal))
             {
                 StatusText += " " + _cutAlert;
             }

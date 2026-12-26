@@ -1188,10 +1188,7 @@ public sealed class SimpleRepairTests
         Assert.True(home.ShowLastFix);
         Assert.StartsWith("Corrections interrompues : ", home.LastFixText, StringComparison.Ordinal);
 
-        // Lu en partie sans cette séance, ou pas du tout : l'avis et la note restent.
-        bench.Fake.Answers["BrowseJournalAsync"] = _ => new JournalListing([SessionWith("ancienne", before.AddDays(-3), EntryState.Applied)], 1);
-        await next.RefreshJournalAsync(withoutAsking: true);
-        Assert.Contains(CutShort, home.Notice, StringComparison.Ordinal);
+        // Journal pas lu : l'avis et la note restent.
         bench.Fake.Answers["BrowseJournalAsync"] = _ => new IOException("occupé");
         await next.RefreshJournalAsync(withoutAsking: true);
         Assert.Contains(CutShort, home.Notice, StringComparison.Ordinal);
@@ -1214,13 +1211,15 @@ public sealed class SimpleRepairTests
 
     /// <summary>
     /// Rien d'interrompu dans le journal, une fois lu : l'avis s'en va de partout, et l'Historique répond, y compris quand aucune correction n'a
-    /// été faite. Une vieille séance illisible pour de bon ne le fait pas revenir à chaque ouverture si la séance coupée, elle, est lue.
+    /// été faite. Une vieille séance illisible pour de bon ne le fait pas revenir à chaque ouverture : c'est peut-être la séance coupée, et la
+    /// réponse le dit.
     /// </summary>
     [Theory]
-    [InlineData(true, 0)]
-    [InlineData(true, 1)]
-    [InlineData(false, 0)]
-    public void Once_read_the_history_answers_and_the_notice_leaves_every_page(bool written, int unreadable) => OnSimpleHome(async () =>
+    [InlineData(true, 0, "celles qui ont été faites sont dans la liste")]
+    [InlineData(true, 1, "celles qui ont été faites sont dans la liste")]
+    [InlineData(false, 0, "le journal n'en a noté aucune")]
+    [InlineData(false, 1, "aucune n'est dans la liste, mais une partie du journal n'a pas pu être lue")]
+    public void Once_read_the_history_answers_and_the_notice_leaves_every_page(bool written, int unreadable, string answer) => OnSimpleHome(async () =>
     {
         using var bench = Bench(new Rights { Open = true });
         var cut = DateTimeOffset.Now.AddHours(-1);
@@ -1241,11 +1240,170 @@ public sealed class SimpleRepairTests
         Assert.Null(next.SimpleHome.Notice);
         Assert.StartsWith("Dernières corrections : ", next.SimpleHome.LastFixText, StringComparison.Ordinal);
         Assert.DoesNotContain(CutShort, next.StatusText, StringComparison.Ordinal);
-        var answer = written ? "celles qui ont été faites sont dans la liste" : "le journal n'en a noté aucune";
         Assert.Contains(answer, next.StatusText, StringComparison.Ordinal);
         Assert.Contains(answer, next.JournalSummary, StringComparison.Ordinal);
         Assert.Null(bench.Store.Load().FixStartedAt);
         Assert.Null(bench.Reopen().SimpleHome.Notice);
+    });
+
+    /// <summary>« Actualiser » : la séance illisible un instant se lit, et la réponse suit. Une lecture ratée ne répond rien, au-dessus d'une liste vide.</summary>
+    [Fact]
+    public void The_answer_about_a_cut_follows_every_reading_of_the_journal() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        var cut = DateTimeOffset.Now.AddHours(-1);
+        bench.Store.Save(bench.Store.Load() with { FixStartedAt = cut });
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new JournalListing([], 1);
+        var next = bench.Reopen();
+        Assert.Contains(CutShort, next.SimpleHome.Notice, StringComparison.Ordinal);
+        await next.RefreshJournalAsync(withoutAsking: true);
+        Assert.Contains("aucune n'est dans la liste", next.JournalSummary, StringComparison.Ordinal);
+
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new IOException("occupé");
+        await next.RefreshJournalAsync(withoutAsking: true);
+        Assert.Contains("n'a pas pu être lu", next.JournalSummary, StringComparison.Ordinal);
+        Assert.DoesNotContain("interrompues", next.JournalSummary, StringComparison.Ordinal);
+
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new JournalListing([SessionWith("coupee", cut.AddSeconds(40), EntryState.Applied)], 0);
+        await next.RefreshJournalAsync(withoutAsking: true);
+        foreach (var text in new[] { next.JournalSummary, next.StatusText })
+        {
+            Assert.Contains("celles qui ont été faites sont dans la liste", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("aucune n'est dans la liste", text, StringComparison.Ordinal);
+        }
+    });
+
+    /// <summary>Rien noté de la coupure : la séance d'un autre compte, ou la réparation suivante de cette fenêtre, ne passe pas pour elle.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Only_a_session_of_the_cut_answers_for_it(bool otherAccount) => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        var cut = DateTimeOffset.Now.AddHours(-1);
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new IOException("occupé");
+        bench.Store.Save(bench.Store.Load() with { FixStartedAt = cut });
+        if (otherAccount)
+        {
+            bench.Sessions.Add(new JournalSession { Id = "autre", CreatedAt = cut.AddMinutes(5), UserSid = "S-1-5-21-1-2-3-1001" });
+        }
+        else
+        {
+            Answer(bench, id => Done(id));
+            var answer = bench.Fake.Answers["ApplyAsync"];
+            bench.Fake.Answers["ApplyAsync"] = args =>
+            {
+                bench.Sessions.Add(SessionWith("suivante", DateTimeOffset.Now, EntryState.Applied));
+                return answer(args);
+            };
+            await FixAsync(bench, SimpleFamily.Repair);
+            Assert.Equal(cut, bench.Store.Load().FixStartedAt);
+        }
+
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new JournalListing(bench.Sessions, 0);
+        await bench.ViewModel.RefreshJournalAsync(withoutAsking: true);
+
+        Assert.NotEmpty(bench.ViewModel.Sessions);
+        Assert.Contains("le journal n'en a noté aucune", bench.ViewModel.JournalSummary, StringComparison.Ordinal);
+        Assert.Null(bench.Store.Load().FixStartedAt);
+    });
+
+    /// <summary>
+    /// Le PC s'éteint : Windows peut arrêter le moteur avant la fenêtre, et personne ne lit son compte rendu. La note reste, l'ouverture suivante le
+    /// dit. Dans la même fenêtre, qui l'a déjà dit, le journal relu suffit à l'effacer.
+    /// </summary>
+    [Fact]
+    public void An_engine_stopped_without_an_answer_leaves_the_note_until_the_journal_is_read() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        var place = new Maus.Core.Preferences.WindowPlacement(10, 10, 800, 600, false);
+        bench.Fake.Answers["ApplyAsync"] = _ => new IOException("moteur arrêté");
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new IOException("moteur arrêté");
+
+        await FixAsync(bench, SimpleFamily.Repair);
+        bench.ViewModel.RememberView(place);
+
+        Assert.StartsWith("Corrections interrompues : ", bench.ViewModel.SimpleHome.LastFixText, StringComparison.Ordinal);
+        var next = bench.Reopen();
+        Assert.Contains(CutShort, next.SimpleHome.Notice, StringComparison.Ordinal);
+        Assert.StartsWith("Corrections interrompues : ", next.SimpleHome.LastFixText, StringComparison.Ordinal);
+
+        // Rien d'écrit : ni avis, ni date de corrections qui n'ont pas eu lieu, même après la fermeture.
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new JournalListing([], 0);
+        await bench.ViewModel.RefreshJournalAsync(withoutAsking: true);
+        bench.ViewModel.RememberView(place);
+        Assert.DoesNotContain("interrompues", bench.ViewModel.JournalSummary, StringComparison.Ordinal);
+        Assert.False(bench.ViewModel.SimpleHome.ShowLastFix);
+        Assert.Null(bench.Reopen().SimpleHome.Notice);
+        Assert.False(bench.Reopen().SimpleHome.ShowLastFix);
+    });
+
+    /// <summary>Corrections finies, mais leur note reste sur le disque (fichier occupé) : cette fenêtre ne les dit pas coupées, et la fermeture l'efface.</summary>
+    [Fact]
+    public void Finished_fixes_are_never_told_cut_when_their_note_cannot_be_erased() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        var store = new BusyStore();
+        store.Save(bench.Store.Load());
+        var window = bench.Reopen(preferences: store);
+        await window.RunAuditAsync();
+        foreach (var change in window.Changes)
+        {
+            change.IsSelected = change.Change.Id == "M06.panne";
+        }
+
+        Answer(bench, id => Done(id));
+        var answer = bench.Fake.Answers["ApplyAsync"];
+        bench.Fake.Answers["ApplyAsync"] = args =>
+        {
+            store.Busy = true;
+            bench.Sessions.Add(SessionWith("faite", DateTimeOffset.Now, EntryState.Applied));
+            return answer(args);
+        };
+        await window.ApplyAsync();
+
+        Assert.NotNull(store.Load().FixStartedAt);
+        Assert.NotEmpty(window.Sessions);
+        Assert.DoesNotContain("interrompues", window.JournalSummary, StringComparison.Ordinal);
+        Assert.Null(window.JournalAlert);
+
+        store.Busy = false;
+        window.RememberView(new Maus.Core.Preferences.WindowPlacement(10, 10, 800, 600, false));
+        Assert.Null(store.Load().FixStartedAt);
+        Assert.Null(bench.Reopen(preferences: store).SimpleHome.Notice);
+    });
+
+    private sealed class BusyStore : Maus.Core.Preferences.IPreferencesStore
+    {
+        private Maus.Core.Preferences.UserPreferences _value = Maus.Core.Preferences.UserPreferences.Default;
+
+        public bool Busy { get; set; }
+
+        public Maus.Core.Preferences.UserPreferences Load() => _value;
+
+        public void Save(Maus.Core.Preferences.UserPreferences preferences) => _value = Busy ? throw new IOException("occupé") : preferences;
+    }
+
+    /// <summary>
+    /// Une correction interrompue, puis annulée : MAUS ne redemande pas de l'annuler parce qu'une autre séance, vieille, reste illisible.
+    /// </summary>
+    [Fact]
+    public void An_interrupted_fix_once_undone_is_not_asked_for_again_because_of_an_unreadable_session() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        var at = DateTimeOffset.Now.AddHours(-1);
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new JournalListing([SessionWith("coupee", at, EntryState.Applied, EntryState.Pending)], 1);
+        await bench.ViewModel.RefreshJournalAsync(withoutAsking: true);
+        Assert.Contains("a été interrompue : « Corriger M06.essai1 »", bench.ViewModel.JournalAlert, StringComparison.Ordinal);
+
+        // Absente de cette lecture : c'est peut-être elle, la séance illisible.
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new JournalListing([], 2);
+        await bench.ViewModel.RefreshJournalAsync(withoutAsking: true);
+        Assert.NotNull(bench.ViewModel.JournalAlert);
+
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new JournalListing([SessionWith("coupee", at, EntryState.Applied, EntryState.Reverted)], 1);
+        await bench.ViewModel.RefreshJournalAsync(withoutAsking: true);
+        Assert.Null(bench.ViewModel.JournalAlert);
     });
 
     /// <summary>La note est sur le disque avant la première écriture, et la réponse du moteur l'efface, bonne ou mauvaise : la fenêtre la dit elle-même.</summary>
@@ -1278,6 +1436,7 @@ public sealed class SimpleRepairTests
         await FixAsync(bench, SimpleFamily.Repair);
 
         Assert.InRange(whileWriting!.Value, before, DateTimeOffset.Now);
+        Assert.DoesNotContain("interrompues", bench.ViewModel.JournalSummary, StringComparison.Ordinal);
         Assert.Null(bench.Store.Load().FixStartedAt);
         Assert.Null(bench.Reopen().SimpleHome.Notice);
     });
@@ -1380,31 +1539,45 @@ public sealed class SimpleRepairTests
 
     /// <summary>Sans droits, le journal ne se lit pas : un test, arrêté, refusé ou fini, ne fait pas oublier l'avis de l'ouverture.</summary>
     [Theory]
-    [InlineData("fini")]
-    [InlineData("refusé")]
-    [InlineData("échoué")]
-    public void A_test_without_rights_does_not_hide_the_notice_of_a_cut(string end) => OnSimpleHome(async () =>
+    [InlineData("fini", "Audit sans droits administrateur terminé")]
+    [InlineData("arrêté", "Test arrêté : rien n'a été changé.")]
+    [InlineData("refusé", "refusé")]
+    [InlineData("échoué", "échoué")]
+    public void A_test_without_rights_does_not_hide_the_notice_of_a_cut(string end, string words) => OnSimpleHome(async () =>
     {
         using var bench = Bench(new Rights { Open = false }, elevatedAudit: false);
         bench.Store.Save(bench.Store.Load() with { FixStartedAt = DateTimeOffset.Now.AddDays(-2) });
+        MainViewModel? testing = null;
         if (end != "fini")
         {
-            bench.Fake.Answers["RunAuditAsync"] = _ => end == "refusé" ? new Maus.Core.Engine.Broker.EngineDeclinedException("refusé") : new IOException("échoué");
+            bench.Fake.Answers["RunAuditAsync"] = _ =>
+            {
+                testing!.StopAudit();
+                return end switch
+                {
+                    "arrêté" => new OperationCanceledException(),
+                    "refusé" => new Maus.Core.Engine.Broker.EngineDeclinedException("refusé"),
+                    _ => new IOException("échoué"),
+                };
+            };
         }
 
-        var simple = bench.Reopen();
+        var simple = testing = bench.Reopen();
         Assert.Contains(CutShort, simple.SimpleHome.Notice, StringComparison.Ordinal);
         await simple.TestAndSayFailureAsync();
         Assert.Contains(CutShort, simple.SimpleHome.Notice, StringComparison.Ordinal);
-        Assert.Equal(end != "fini", simple.SimpleHome.Notice!.Contains(end, StringComparison.Ordinal));
+        Assert.Equal(end != "fini", simple.SimpleHome.Notice!.Contains(words, StringComparison.Ordinal));
+
+        // La même fenêtre, passée ensuite à l'affichage complet, n'a plus que la phrase d'état : l'avis y est.
+        Assert.Equal(2, simple.StatusText.Split(CutShort).Length);
 
         // Affichage complet, ou une autre page : la phrase d'état porte les deux, une seule fois chacune.
-        var full = bench.Reopen();
+        var full = testing = bench.Reopen();
         full.RestoreView(bench.Store.Load());
         full.SelectedTab = MainViewModel.TabFindings;
         await full.RunAuditAsync();
         Assert.Equal(2, full.StatusText.Split(CutShort).Length);
-        Assert.Contains(end == "fini" ? "Audit sans droits administrateur terminé" : end, full.StatusText, StringComparison.Ordinal);
+        Assert.Contains(words, full.StatusText, StringComparison.Ordinal);
     });
 
     /// <summary>Un fichier des choix abîmé a son propre avis à l'ouverture : celui de la coupure s'y ajoute, dans les deux affichages.</summary>

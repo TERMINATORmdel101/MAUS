@@ -626,6 +626,12 @@ public sealed partial class MainViewModel
     /// <summary>La note de début (<see cref="NoteFixStartAsync"/>) est celle de la demande en cours : ce n'est pas une coupure.</summary>
     private bool _fixStartNoted;
 
+    /// <summary>
+    /// La première demande de corrections de cette fenêtre. Une note plus récente est la sienne : elle en dit la fin elle-même. Une séance plus
+    /// récente n'est pas celle d'une coupure d'avant.
+    /// </summary>
+    private DateTimeOffset? _fixesAskedAt;
+
     private async Task<ApplyResult> ApplyViaEngineAsync(IReadOnlyList<string> ids, ApplyOptions options)
     {
         _engineAsked = true;
@@ -633,7 +639,10 @@ public sealed partial class MainViewModel
         // Une coupure d'avant, que l'Historique n'a pas encore montrée, garde sa note : cette demande peut être refusée.
         var cutBefore = await Task.Run(FixesCutShort);
         _fixStartNoted = true;
-        await NoteFixStartAsync(cutBefore ?? DateTimeOffset.Now);
+        var start = DateTimeOffset.Now;
+        _fixesAskedAt ??= start;
+        start = cutBefore ?? start;
+        await NoteFixStartAsync(start);
         try
         {
             var result = await WriteAsync(() => Engine.ApplyAsync(ids, options, CancellationToken.None));
@@ -648,16 +657,26 @@ public sealed partial class MainViewModel
         }
         finally
         {
-            // Même en cas d'erreur : le compte rendu la dit tout de suite, l'ouverture suivante n'a plus à le faire.
-            await NoteFixStartAsync(cutBefore);
+            if (!_engineAsked)
+            {
+                await NoteFixStartAsync(cutBefore);
+            }
+            else if (_simpleHome is { } home)
+            {
+                // Moteur arrêté sans répondre : le compte rendu le dit, et la note reste jusqu'à la lecture du journal. Quand le PC s'éteint,
+                // Windows peut arrêter le moteur avant la fenêtre : personne n'a alors lu ce compte rendu.
+                home.FixesCutAt = start;
+            }
+
             _fixStartNoted = false;
         }
     }
 
     /// <summary>
     /// Note que des corrections commencent, avant la première écriture (<c>null</c> : leur résultat est connu). Un échec est sans conséquence :
-    /// après une coupure, l'accueil n'en dirait rien, et l'Historique montre toujours ce qui a été fait. L'attente est donc bornée : une question
-    /// du moteur, laissée sans réponse, peut retenir l'enregistrement des choix deux minutes, et les corrections ne l'attendent pas.
+    /// après une coupure, l'accueil n'en dirait rien, et l'Historique montre toujours ce qui a été fait ; une note restée après la fin s'efface à
+    /// la fermeture (<see cref="RememberView"/>). L'attente est donc bornée : une question du moteur, laissée sans réponse, peut retenir
+    /// l'enregistrement des choix deux minutes, et les corrections ne l'attendent pas.
     /// </summary>
     private async Task NoteFixStartAsync(DateTimeOffset? at)
     {

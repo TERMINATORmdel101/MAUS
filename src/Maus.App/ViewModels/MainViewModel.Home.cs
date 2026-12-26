@@ -360,11 +360,14 @@ public sealed partial class MainViewModel
         // Fermé pendant que le moteur écrit des corrections (question acceptée) : les premières sont peut-être déjà écrites, et la réponse
         // qui poserait la date n'arrivera pas. L'Historique, relu en entier, l'efface s'il n'y a rien à annuler.
         var writing = _engineAsked ? DateTimeOffset.Now : (DateTimeOffset?)null;
+
+        // Corrections finies, mais leur note de début est restée (fichier occupé à ce moment-là) : l'ouverture suivante les dirait coupées.
+        var ended = _engineAsked ? null : _fixesAskedAt;
         var save = Task.Run(() =>
         {
             try
             {
-                PreferencesStore.Update(p => p with { MainWindow = placement, LastTab = tab, LastWorkshopSection = section, UiZoom = zoom, LastFixAt = writing ?? p.LastFixAt });
+                PreferencesStore.Update(p => p with { MainWindow = placement, LastTab = tab, LastWorkshopSection = section, UiZoom = zoom, LastFixAt = writing ?? p.LastFixAt, FixStartedAt = p.FixStartedAt >= ended ? null : p.FixStartedAt });
             }
             catch (Exception ex) when (ex is Maus.Core.Fixes.JournalUnsafeException or Maus.Core.Engine.Broker.EngineException or System.IO.IOException or UnauthorizedAccessException)
             {
