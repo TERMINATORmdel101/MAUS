@@ -259,14 +259,14 @@ jobs:
           name: MAUS-installation
           path: artifacts/nouvelle
 
-      # Fichier public, pris à son adresse, sans aucun droit sur le dépôt ; son empreinte est celle de la page de la 0.9.0.
+      # Fichier public, pris à son adresse, sans aucun droit sur le dépôt ; son empreinte est celle de la page de la 0.9.1.
       - name: Version publiée
         shell: pwsh
         run: |
           $null = New-Item -ItemType Directory -Force artifacts/ancienne
-          $file = 'artifacts/ancienne/MAUS-0.9.0-installation.exe'
-          Invoke-WebRequest -Uri 'https://github.com/TERMINATORmdel101/MAUS/releases/download/0.9.0/MAUS-0.9.0-installation.exe' -OutFile $file
-          $expected = 'DE63FFDCA189FA69A89558B36C04AF65B70325B19F61CD83EF69D9EEB42239C7'
+          $file = 'artifacts/ancienne/MAUS-0.9.1-installation.exe'
+          Invoke-WebRequest -Uri 'https://github.com/TERMINATORmdel101/MAUS/releases/download/0.9.1/MAUS-0.9.1-installation.exe' -OutFile $file
+          $expected = '9F93505ECEBB430F9B6C7391E0B556CA068E7A05D6BCFA3B2D2A0A7726A7EB9C'
           $hash = (Get-FileHash -Algorithm SHA256 $file).Hash
           if ($hash -ne $expected) { throw "Empreinte inattendue : $hash" }
 
