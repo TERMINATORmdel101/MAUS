@@ -55,6 +55,7 @@ Available in English, French, Spanish, German and Brazilian Portuguese; the tran
 - “Repair” (a single fault, set on purpose: the Windows Update service turned off) and “Optimize”, then their undo, on Windows 11 25H2 (ARM processor) and Windows Server 2025;
 - the same on Windows 11 25H2 with a drive that has kept the permissions set by a format: 0.9.0 refused every fix there;
 - the undo of fixes made by 0.8.8 and 0.9.1, on these two versions of Windows;
+- on Windows 11 25H2: the restore point refused, MAUS closed during the fixes, MAUS stopped dead in the middle of one of them, and its administrator engine stopped on its own. MAUS says so each time, and what was done is undone;
 - without any window or question: installing and updating from 0.9.1, on these two versions of Windows, and uninstalling, on Windows Server only.
 
 **Not tried on a real PC yet**, only checked by simulated tests, by reading the code or on these machines of GitHub:
@@ -167,6 +168,7 @@ Version actuelle : **1.0.0**, en **bêta** : essayée en vrai sur très peu de P
 - « Réparer » (une seule panne, posée exprès : le service Windows Update désactivé) et « Optimiser », puis leur annulation, sur Windows 11 25H2 (processeur ARM) et Windows Server 2025 ;
 - la même chose sur un Windows 11 25H2 dont le disque a gardé les droits posés par un formatage : la 0.9.0 y refusait toutes les corrections ;
 - l'annulation de corrections faites par la 0.8.8 et la 0.9.1, sur ces deux Windows ;
+- sur Windows 11 25H2 : le point de restauration refusé, MAUS fermé pendant les corrections, MAUS arrêté d'un coup au milieu de l'une d'elles, et son moteur administrateur arrêté seul. MAUS le dit chaque fois, et ce qui était fait s'annule ;
 - sans fenêtre ni question : l'installation et la mise à jour depuis la 0.9.1, sur ces deux Windows, et la désinstallation, sur Windows Server seulement.
 
 **Pas encore essayé en vrai** (vérifié seulement par les tests simulés, la lecture du code ou ces machines de GitHub) :
