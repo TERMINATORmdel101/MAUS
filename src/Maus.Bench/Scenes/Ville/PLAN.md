@@ -785,6 +785,8 @@ Matières et débris :
 - `MaxBy` dans une boucle de placement prenait un tiers du temps : une boucle simple donne les mêmes pièces.
 - Le grain fin des murs (`fine` dans `MatWall`) revient tous les 53 cm : passé par un seuil net, il pose la même tache en rang sur toute la
   façade. Pour des taches, prendre `large` (11 m), et juger sur un grand morceau de mur.
+- Un carreau trempé a un reflet d'environ 0,05 rad de large : penché davantage, il s'allume ou s'éteint tout seul. Les carreaux décollés
+  restent à ± 0,0225 rad par axe, les fendus à 0,012 (`WallTileOdd`).
 - `WallPick` donne une suite régulière : pour des longueurs de mots ou de lignes, prendre `Hash31` ou `Hash33`.
 
 Pluie :
@@ -794,6 +796,8 @@ Pluie :
 - Pétillement : diviser l'image par l'albédo prenait le reflet pour de la lumière reçue, multipliée par 17 : du sel blanc partout.
 - Filets réguliers sous les stores : une grille de tirets.
 - Une goutte de rayon nul (`smoothstep` à bornes égales) donne n'importe quoi : case sèche par un masque (`MatDropLayer`).
+- Une goutte bombée de quelques pixels rendait la vitre rugueuse, et l'éclat d'un néon y passait en petits carrés : hors mode léger, la vitre
+  reste plane sous ses gouttes (`MatGlass`, test).
 - Un seuil sur la teinte se règle sur de vraies images : un néon à cœur blanc garde un peu des trois couleurs, et passait pour pâle.
 - Couper un reflet pâle en lames trop sombres fait un zèbre, puis au loin un code-barres : mieux vaut une image adoucie et des rides fines.
 - L'eau d'une rigole aux rides trop hautes met en pétales la traînée d'un néon : des rides basses, étirées dans le sens du courant.
