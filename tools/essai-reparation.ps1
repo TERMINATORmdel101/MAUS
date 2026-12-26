@@ -624,10 +624,14 @@ function Undo-FromHistory([string[]]$Ids) {
         }
         Save-Screen 'historique'
         # Seule la question « Annuler ? » dit que MAUS a pris la demande. Pendant qu'il vérifie le PC après l'annulation d'avant, il répond
-        # « attendez », puis efface cette réponse dès qu'il a fini : le clic est alors perdu sans un mot. Une personne attend et recommence.
+        # « attendez ». Selon sa version, il garde la demande et pose la question de lui-même à la fin, à tout moment, ou il l'oublie sans un
+        # mot. Une personne regarde, attend et recommence.
         $lost = 0
         foreach ($attempt in 1..12) {
-            Push-Button (Wait-For 'bouton « Annuler cette séance »' 60 { Find-Button '^Annuler cette séance' })
+            $button = Wait-For 'bouton « Annuler cette séance », ou question' 60 { if ($q = Find-Question) { $q } else { Find-Button '^Annuler cette séance' } }
+            if ($asked = Find-Question) { break }
+            # La question s'ouvre à cet instant : le bouton refuse le clic, et le tour suivant la trouve.
+            try { Push-Button $button } catch [System.Windows.Automation.ElementNotEnabledException], [System.Windows.Automation.ElementNotAvailableException] { continue }
             Start-Sleep -Seconds 2
             if ($asked = Find-Question) { break }
             $said = try { ((Find-Item $kinds::Edit '^Résultat de la dernière annulation$').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -split "`n")[0].Trim() } catch { '' }
@@ -640,6 +644,7 @@ function Undo-FromHistory([string[]]$Ids) {
             Write-Host "clic perdu ($lost) : ni question, ni « attendez »"
             if ($lost -eq 3) { break }
         }
+        if ($lost) { $script:notes.Add("« Annuler cette séance » : $lost clic(s) sans réponse de MAUS, ni question, ni « attendez »") }
         if (-not $asked) { throw "« Annuler cette séance » : $attempt clics, dont $lost perdus, et MAUS n'a jamais posé sa question" }
         Wait-Undone $open
         Show-Engine $separate
@@ -777,7 +782,8 @@ foreach ($name in $start.Keys) { if ($start[$name] -ne $end[$name]) { Add-Ecart 
 Compare-Branch $branchesBefore (Read-Branch)
 
 # La photo de départ doit être revenue, valeur par valeur. Un réglage que MAUS n'a jamais noté est seulement dit, car Windows en change tout
-# seul. Sauf dans les stratégies et les effets visuels, où Windows n'a rien changé en quatorze passages (26/12/2026) : là, c'est un écart.
+# seul. Sauf dans les stratégies, les effets visuels et les réglages de l'Explorateur, où Windows n'a rien changé en seize passages
+# (26/12/2026) : là, c'est un écart.
 if ($script:photo) {
     $last = Get-Photo
     $written = @(Get-Session | ForEach-Object { $_.entries } | Where-Object { $_.key.kind -eq 'Registry' } | ForEach-Object { Get-KeyText $_.key } | Sort-Object -Unique)
@@ -785,7 +791,7 @@ if ($script:photo) {
     Write-Host "Photo sans MAUS, à la fin : $($last.Count) valeurs, $($changed.Count) différente(s)."
     foreach ($name in $changed) {
         $line = "$name valait « $($script:photo[$name]) » avant la première correction, « $($last[$name]) » à la fin"
-        if ($name -in $written -or $name -match '^(HK(LM|CU)\\Software\\Policies|HKCU\\Control Panel\\Desktop)\\') { Add-Ecart $line } else { Write-Host "  pas noté par MAUS : $($line.Substring(0, [math]::Min(300, $line.Length)))" }
+        if ($name -in $written -or $name -match '\\(Policies|Control Panel\\Desktop|DWM|Explorer\\(Advanced|VisualEffects)|Themes\\Personalize)\\') { Add-Ecart $line } else { Write-Host "  pas noté par MAUS : $($line.Substring(0, [math]::Min(300, $line.Length)))" }
     }
 }
 
