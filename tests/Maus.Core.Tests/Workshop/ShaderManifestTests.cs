@@ -1,10 +1,12 @@
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 using Maus.Bench;
 using Maus.Bench.Gpu;
 using Maus.Bench.Render;
 using Maus.Bench.Scenes;
 using Maus.Bench.Ui;
 using Maus.Core.Diagnostics;
+using Maus.Core.Tests.Published;
 using Xunit.Abstractions;
 
 namespace Maus.Core.Tests.Workshop;
@@ -27,6 +29,20 @@ public class ShaderManifestTests(ITestOutputHelper output)
         }
 
         Assert.Empty(missing);
+    }
+
+    /// <summary>
+    /// Les shaders du lancer de rayons (modèle 6.5) sont préparés à part, par DXC. S'il en manque un, la galerie des glaces et son score
+    /// disparaissent sans erreur : elle se dit seulement « absente de cette version ». Leurs noms sont lus dans le code de la scène.
+    /// </summary>
+    [Fact]
+    public void Every_ray_tracing_shader_is_shipped_with_maus()
+    {
+        var scene = File.ReadAllText(Path.Combine(PublishedList.SourceFolder(), "Maus.Bench", "Scenes", nameof(MirrorHallScene) + ".cs"));
+        var names = Regex.Matches(scene, "\"(raytracing\\.[^\"]+)\"").Select(m => m.Groups[1].Value).Distinct().ToList();
+
+        Assert.True(names.Count >= 3, "Les noms des shaders n'ont pas été trouvés : cet essai ne vérifie plus rien.");
+        Assert.All(names, name => Assert.True(ShaderLibrary.Precompiled(name) is { } shader && ShaderCompiler.IsCompleteBytecode(shader.Bytecode.Span), $"{name} manque, ou est incomplet"));
     }
 
     /// <summary>
