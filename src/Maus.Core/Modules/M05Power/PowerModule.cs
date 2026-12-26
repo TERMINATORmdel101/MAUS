@@ -51,8 +51,10 @@ public sealed class PowerModule : Fixes.IFixableModule
     private static readonly TimeSpan EffectiveModeTimeout = TimeSpan.FromSeconds(3);
 
     /// <summary>
-    /// Windows 11 24H2 : la première version dont l'économiseur d'énergie peut être actif sur un PC branché (Microsoft Learn, « Energy Saver »,
-    /// lu le 26/12/2026). L'économiseur de batterie d'avant s'arrête dès que le PC est branché (« EnergySaverStatus Enum ») : rien à y lire.
+    /// Windows 11 24H2 : la première version qui a <see cref="EnergySaver.Status"/>, et dont l'économiseur se règle pour rester actif sur un PC
+    /// branché (Microsoft Learn, « Energy Saver », lu le 26/12/2026). Avant elle, l'économiseur de batterie s'arrête dès que le PC est branché
+    /// (« EnergySaverStatus Enum »), mais une stratégie peut lui fixer un seuil sur secteur (EnergySaverBatteryThresholdPluggedIn, « Power Policy
+    /// CSP ») : le mode effectif, lu de toute façon, le dit alors.
     /// </summary>
     private const int EnergySaverBuild = 26100;
 
@@ -117,7 +119,7 @@ public sealed class PowerModule : Fixes.IFixableModule
 
         // L'économiseur d'énergie est dit par le constat du mode sur secteur, ou par celui du mode de gestion quand le premier n'existe pas (fixe
         // ordinaire). Un autre mode qu'« Utilisation normale », s'il est à changer, garde sa raison : l'étape Plan la reprend pour sa correction.
-        var energySaverOnAc = IsEnergySaverOnAc(context.Windows);
+        var energySaverOnAc = IsEnergySaverOnAc(context.Windows, effectiveMode);
         var hasAcMode = plan?.Kind == SchemeKind.Balanced && profile is PowerProfile.Laptop or PowerProfile.DesktopX3D or PowerProfile.DesktopHybrid or PowerProfile.DesktopModernStandby;
         if (energySaverOnAc && !hasAcMode && (plan?.Kind == SchemeKind.Balanced || !planFinding.IsDeviation))
         {
@@ -899,13 +901,14 @@ public sealed class PowerModule : Fixes.IFixableModule
     }
 
     /// <summary>
-    /// L'économiseur d'énergie est actif alors que le PC est branché ; sur batterie, il est normal. <c>false</c> aussi quand la source de courant
-    /// ou l'économiseur n'a pas pu être lu : les constats restent alors ce qu'ils sont sans lui.
+    /// L'économiseur d'énergie est actif alors que le PC est branché ; sur batterie, il est normal. Avant la 24H2, ou si Windows ne répond pas, le
+    /// mode effectif « Économiseur d'énergie » suffit à le dire (« EFFECTIVE_POWER_MODE ») ; ses autres valeurs ne prouvent rien. <c>false</c> aussi
+    /// quand la source de courant ou l'économiseur n'a pas pu être lu : les constats restent alors ce qu'ils sont sans lui.
     /// </summary>
-    private bool IsEnergySaverOnAc(WindowsInfo windows) =>
-        windows.Build >= EnergySaverBuild
-        && CallPlatform(_platform.IsPluggedIn) == true
-        && CallPlatform(() => _platform.IsEnergySaverOn(EffectiveModeTimeout)) == true;
+    private bool IsEnergySaverOnAc(WindowsInfo windows, EffectivePowerMode? effectiveMode) =>
+        CallPlatform(_platform.IsPluggedIn) == true
+        && ((windows.Build >= EnergySaverBuild ? CallPlatform(() => _platform.IsEnergySaverOn(EffectiveModeTimeout)) : null)
+            ?? effectiveMode == EffectivePowerMode.BatterySaver);
 
     private static Finding DescribeEffectiveMode(EffectivePowerMode? mode)
     {

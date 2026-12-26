@@ -652,6 +652,47 @@ public class PowerModuleTests
         }
     }
 
+    /// <summary>
+    /// Avant la 24H2, ou quand Windows ne répond pas, le mode effectif dit encore l'économiseur quand il vaut « Économiseur d'énergie » : le mode sur
+    /// secteur n'est plus dit conforme à côté. « Meilleure efficacité énergétique » ne prouve rien, et une réponse claire de Windows passe avant.
+    /// </summary>
+    [Theory]
+    [InlineData(22631, true, true, (int)EffectivePowerMode.BatterySaver, 0, true)]
+    [InlineData(26200, true, null, (int)EffectivePowerMode.BatterySaver, 1, true)]
+    [InlineData(26200, true, false, (int)EffectivePowerMode.BatterySaver, 1, false)]
+    [InlineData(22631, false, null, (int)EffectivePowerMode.BatterySaver, 0, false)]
+    [InlineData(22631, null, null, (int)EffectivePowerMode.BatterySaver, 0, false)]
+    [InlineData(22631, true, null, (int)EffectivePowerMode.BetterBattery, 0, false)]
+    [InlineData(26200, true, null, (int)EffectivePowerMode.BetterBattery, 1, false)]
+    public async Task The_effective_mode_tells_the_energy_saver_when_windows_gives_no_other_answer(int build, bool? pluggedIn, bool? energySaverOn, int mode, int reads, bool told)
+    {
+        var registry = new FakeRegistry().Set(RegistryHive.LocalMachine, PowerModule.SchemesKey, "ActiveOverlayAcPowerScheme", PowerSchemes.OverlayBestPerformance.ToString("D"));
+        foreach (var hardware in new[] { Laptop, HybridDesktop, Desktop })
+        {
+            var context = TestContext.Create(registry, hardware: hardware, windows: new WindowsInfo("Windows 11 Pro", "Professional", "Test", build, 1));
+            var platform = new FakePowerPlatform
+            {
+                ActiveScheme = PowerSchemes.Balanced,
+                EfficiencyClasses = hardware == HybridDesktop ? 2 : 1,
+                EffectiveMode = (EffectivePowerMode)mode,
+                PluggedIn = false,
+            };
+            var onBattery = await new PowerModule(platform).DetectAsync(context, CancellationToken.None);
+
+            (platform.PluggedIn, platform.EnergySaverOn) = (pluggedIn, energySaverOn);
+            var findings = await new PowerModule(platform).DetectAsync(context, CancellationToken.None);
+
+            var id = hardware == Desktop ? "M05.power-plan" : "M05.power-mode-ac";
+            var (before, after) = (Get(onBattery, id), Get(findings, id));
+            Assert.Equal(FindingStatus.Ok, before.Status);
+            Assert.Equal(
+                (told ? FindingStatus.Info : FindingStatus.Ok, before.Current, told ? EnergySaverNote + " " + before.Explanation : before.Explanation),
+                (after.Status, after.Current, after.Explanation));
+            Assert.Equal(Json(told ? onBattery.Except([before]) : onBattery), Json(told ? findings.Except([after]) : findings));
+            Assert.Equal(reads, platform.EnergySaverReads);
+        }
+    }
+
     /// <summary>« Constaté » n'a pas changé : une marque « voulu » posée avant que l'économiseur soit actif vaut toujours.</summary>
     [Theory]
     [InlineData(true, "M05.power-mode-ac", "Équilibré (réglage par défaut)")]
