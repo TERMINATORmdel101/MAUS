@@ -249,6 +249,27 @@ public sealed class RestartPcTests
         Assert.Single(bench.PcRestarts);
     });
 
+    /// <summary>Une réparation de Windows dure ; des corrections faites pendant ce temps récrivent le compte rendu : le refus s'y lit encore, jusqu'à la vraie fin.</summary>
+    [Fact]
+    public void The_refusal_stays_until_nothing_is_left_running() => OnPage(simple: false, async bench =>
+    {
+        var model = bench.ViewModel;
+        var repaired = Start(bench, Work.Repair);
+        await ClickAsync(bench, simple: false);
+        Assert.StartsWith(Busy, model.FixReport, StringComparison.Ordinal);
+
+        bench.Fake.Answers["ApplyAsync"] = _ => new ApplyResult(null, [], null);
+        await model.ApplyAsync();
+        Assert.StartsWith(Busy + Environment.NewLine + Environment.NewLine, model.FixReport, StringComparison.Ordinal);
+        var report = model.FixReport[(Busy.Length + (2 * Environment.NewLine.Length))..];
+        Assert.DoesNotContain(Busy, report, StringComparison.Ordinal);
+
+        await repaired();
+        await Until(() => !model.FixReport.Contains(Busy, StringComparison.Ordinal));
+        Assert.Equal(report, model.FixReport);
+        Assert.Empty(bench.PcRestarts);
+    });
+
     /// <summary>winget travaille dans sa fenêtre et MAUS ne sait pas s'il a fini : la question le dit, sans refuser. Rien si aucune ne s'est ouverte.</summary>
     [Theory]
     [InlineData(null, false)]

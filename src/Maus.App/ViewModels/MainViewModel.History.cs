@@ -773,12 +773,25 @@ public sealed partial class MainViewModel
 
     private void EndRestartRefusal()
     {
-        if (_restartRefusal is { } refusal && !IsBusyForLanguageChange)
+        if (_restartRefusal is not { } refusal)
+        {
+            return;
+        }
+
+        if (!IsBusyForLanguageChange)
         {
             _restartRefusal = null;
             FixReport = WithoutAnswer(refusal);
         }
+        else if (!FixReport.Contains(refusal, StringComparison.Ordinal))
+        {
+            // Des corrections faites pendant une réparation de Windows ont récrit le compte rendu : la phrase est toujours vraie.
+            FixReport = AboveFixReport(refusal);
+        }
     }
+
+    /// <summary>Le compte rendu à recopier sur l'accueil simple, sans le refus du redémarrage : il partirait du compte rendu, pas de la copie.</summary>
+    private string FixReportForHome => _restartRefusal is { } refusal ? WithoutAnswer(refusal) : FixReport;
 
     /// <summary>Une mesure ou un outil de Windows peut finir sans audit ni correction : le refus du redémarrage part alors avec lui.</summary>
     private async Task EndRestartRefusalWhenFreeAsync()

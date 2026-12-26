@@ -1528,6 +1528,37 @@ public sealed class SimpleRepairTests
         }
     });
 
+    /// <summary>« Redémarrer le PC », refusé sur une autre page pendant la vérification : l'accueil recopie la réponse du moteur, pas ce refus passager.</summary>
+    [Fact]
+    public void A_restart_refused_during_the_check_does_not_stay_on_the_home() => OnSimpleHome(async () =>
+    {
+        const string Refused = "Attendez la fin de l'opération en cours pour redémarrer le PC.";
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id));
+        bench.Fake.Answers["RevertAsync"] = args => new RevertResult(bench.Sessions.Single(s => s.Id == (string)args[0]!), [], "Vous avez répondu Non : rien n'a été annulé.");
+        var home = await FixAsync(bench, SimpleFamily.Repair);
+        var audit = bench.Fake.Answers["RunAuditAsync"];
+        bench.Fake.Answers["RunAuditAsync"] = args =>
+        {
+            // L'écran montre alors l'Historique, où le bouton est aussi.
+            bench.ViewModel.SelectedTab = MainViewModel.TabHistory;
+            bench.ViewModel.RestartPcCommand.Execute(null);
+            Assert.StartsWith(Refused, bench.ViewModel.FixReport, StringComparison.Ordinal);
+            return audit(args);
+        };
+
+        await home.Undo!();
+
+        Assert.Equal("Vous avez répondu Non : rien n'a été annulé.", home.Notice);
+        Assert.Empty(bench.PcRestarts);
+        for (var i = 0; i < 300 && bench.ViewModel.FixReport.Contains(Refused, StringComparison.Ordinal); i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.Equal("Vous avez répondu Non : rien n'a été annulé.", bench.ViewModel.FixReport);
+    });
+
     [Fact]
     public void While_it_works_the_screen_says_each_step() => OnSimpleHome(async () =>
     {

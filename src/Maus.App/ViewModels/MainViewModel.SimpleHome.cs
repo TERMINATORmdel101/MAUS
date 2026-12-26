@@ -998,7 +998,7 @@ public sealed partial class MainViewModel
                 // Une autre opération est en cours : le compte rendu vient de le dire. Question refusée : il n'y a rien à ajouter.
                 if (RevertAnswers != answersBefore)
                 {
-                    home.Notice = FixReport;
+                    home.Notice = FixReportForHome;
                 }
 
                 return;
@@ -1009,7 +1009,7 @@ public sealed partial class MainViewModel
                 ShowSimpleResults(home);
             }
 
-            home.BackToResults(summary ?? (RevertAnswers != answersBefore ? FixReport : T("Rien n'a été changé.")));
+            home.BackToResults(summary ?? (RevertAnswers != answersBefore ? FixReportForHome : T("Rien n'a été changé.")));
             ShowRefusal(home);
         }
         finally
