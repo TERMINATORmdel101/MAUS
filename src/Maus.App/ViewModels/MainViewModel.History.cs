@@ -183,7 +183,7 @@ public sealed partial class MainViewModel
     /// <summary>L'avis en cours est celui d'une coupure : le seul qui se dise sans droits, donc sans lecture du journal pour le redire après un test.</summary>
     private bool TellsCut => _cutAlert is not null && JournalAlert == _cutAlert;
 
-    /// <summary>Ce que le journal, une fois lu, y répond : en haut de l'Historique, jusqu'aux corrections suivantes.</summary>
+    /// <summary>Ce que le journal, une fois lu, y répond : en haut de l'Historique, jusqu'à la prochaine correction ou annulation.</summary>
     private string? _cutAnswer;
 
     /// <summary>

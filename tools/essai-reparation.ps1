@@ -553,7 +553,7 @@ function Start-Test {
     Write-Host "Constat : $(Get-Name (Find-Result))"
 }
 
-$taste = 'animation|\bombres?\b|transparen|Widgets|Vue des tâches|\bjeux?\b'
+$taste = 'animation|\bombres?\b|transparen|Widgets|Vue des tâches|\bjeux?\b|fondu|disparition progressive|défilement doux|Peek|miniatures de la barre|bouton Xbox'
 
 # « Réparer » ou « Optimiser », jusqu'à l'écran de fin ; rend la séance écrite dans le journal, ou rien s'il n'y a rien à faire.
 function Start-Fix([string]$Family) {
@@ -798,7 +798,7 @@ function Test-CutNotice([bool]$Expected, [string]$When) {
 
 # L'Historique, une fois lu, répond à cet avis.
 function Test-CutAnswer([string]$When) {
-    try { $null = Wait-For "réponse de l'Historique" 20 { Find-Item $kinds::Text "interrompues par l'arrêt de MAUS ou du PC" } } catch { Add-Ecart "$When, l'Historique ne dit pas ce que sont devenues les corrections coupées" }
+    try { $null = Wait-For "réponse de l'Historique" 20 { Find-Item $kinds::Text 'celles qui ont été faites sont dans la liste' } } catch { Add-Ecart "$When, l'Historique ne dit pas ce que sont devenues les corrections coupées" }
 }
 
 # MAUS et son moteur arrêtés d'un coup, une valeur notée « à écrire » : c'est ce que laisse un PC éteint, sauf ce que Windows n'avait pas
@@ -859,7 +859,8 @@ function Test-ClosedDuringFix {
     if (-not (Find-Item $kinds::Text 'la correction commencée ira au bout, et les suivantes ne seront peut-être pas faites')) { Add-Ecart 'la croix pendant les corrections : la question ne dit pas ce qui va se passer' }
     $cut = Suspend-Engine $run.Known { param($s) @($s.entries | Where-Object { $_.state -eq 'Applied' }).Count -ge 3 }
     Push-Button (Get-Answer $question 'Oui')
-    Start-Sleep -Seconds 2
+    # La fenêtre se ferme pour de bon avant que le moteur ne reprenne : sinon, il lui répondrait encore.
+    if (-not $script:maus.WaitForExit(30000)) { Add-Ecart 'MAUS, fermé par la croix, est encore là après 30 s' }
     $null = [Essai.Ecran]::NtResumeProcess($cut.Engine.Handle)
     Wait-NoMaus 'après la croix'
     if ($script:maus.ExitCode -ne 0) { Add-Ecart "MAUS, fermé pendant les corrections, a rendu le code $($script:maus.ExitCode)" }
@@ -868,8 +869,14 @@ function Test-ClosedDuringFix {
     foreach ($entry in $session.entries) { if ($entry.state -eq 'Pending') { Add-Ecart "$($entry.changeTitle) : commencée, et pas menée au bout" } }
     Open-Maus
     Test-CutNotice $true 'après la croix'
-    Undo-FromHistory @($session.id)
+    # Une annulation efface cette réponse : la lire avant.
+    Open-History
     Test-CutAnswer 'après la croix'
+    Save-Screen 'historique-ferme'
+    Close-Maus
+    Open-Maus
+    Test-CutNotice $false "après la croix, puis la lecture de l'Historique"
+    Undo-FromHistory @($session.id)
     Close-Maus
 }
 
@@ -1084,6 +1091,6 @@ $script:notes | ForEach-Object { "À noter : $_" }
 if ($ecarts.Count) { $ecarts | Select-Object -First 30 | ForEach-Object { "::error title=Essai de réparation::$($_ -replace '\s+', ' ')" }; exit 1 }
 if ($Mode -eq 'refus') { 'TOUT EST BON : Windows a refusé les droits, MAUS l''a dit, aucune correction n''est notée, et les réglages surveillés n''ont pas changé.' }
 elseif ($Mode -eq 'accidents') { 'TOUT EST BON : point de restauration refusé, MAUS fermé puis arrêté d''un coup en pleine correction ; il l''a dit, et tout est revenu.' }
-elseif ($Mode -eq 'verdicts') { 'TOUT EST BON : pare-feu imposé et journal de Windows vidé, MAUS dit ce que Windows applique vraiment.' }
+elseif ($Mode -eq 'verdicts') { "TOUT EST BON : pare-feu imposé et journal de Windows vidé, MAUS dit ce qu'il en est." }
 else { 'TOUT EST BON : testé, réparé, optimisé, annulé, et chaque réglage relu dans Windows.' }
 exit 0
