@@ -221,16 +221,18 @@ public class DisplayModuleTests
 
     /// <summary>
     /// Une marque posée sur « 60 Hz » quand MAUS ne reconnaissait pas « Dynamique » : elle vaut encore si l'écran reste sous son maximum. S'il
-    /// l'atteint, il n'y a plus rien à marquer ; elle reste dans les préférences, et vaut de nouveau si l'écran revient à 60 Hz fixes.
+    /// l'atteint, il n'y a plus rien à marquer ; elle reste dans les préférences, et vaut de nouveau si l'écran revient à 60 Hz fixes. Elle ne vaut pas
+    /// pour un écran que l'ancienne version disait à une autre fréquence.
     /// </summary>
     [Fact]
     public async Task A_wanted_mark_put_before_dynamic_was_recognised_is_not_lost()
     {
-        async Task<Finding> Read(DynamicRefresh? dynamic) => Get(await Detect(DesktopWithDedicatedGpu, Monitor(refresh: 60) with { Dynamic = dynamic }), "M14.refresh.display-1");
+        async Task<Finding> Read(DynamicRefresh? dynamic, double read = 60) => Get(await Detect(DesktopWithDedicatedGpu, Monitor(refresh: read) with { Dynamic = dynamic }), "M14.refresh.display-1");
         var marked = UserPreferences.Default.Acknowledge(await Read(null), DateTimeOffset.UnixEpoch);
         Finding Shown(Finding finding) => Acknowledgements.Apply(new ModuleResult("M14", "Écran", [finding], TimeSpan.Zero), marked).Findings[0];
 
         Assert.Equal(FindingStatus.Warning, Shown(await Read(new(60, 120))).AcknowledgedFrom);
+        Assert.Null(Shown(await Read(new(60, 120), read: 120)).AcknowledgedFrom);
         Assert.Equal((FindingStatus.Info, null), (Shown(await Read(new(60, 165))).Status, Shown(await Read(new(60, 165))).AcknowledgedFrom));
         Assert.Equal(FindingStatus.Warning, Shown(await Read(null)).AcknowledgedFrom);
     }
