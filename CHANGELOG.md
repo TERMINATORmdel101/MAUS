@@ -215,7 +215,7 @@ Trois nouvelles scènes entrent dans le benchmark, **à regarder seulement** : e
 
 **Le téléchargement est nettement plus gros que celui de la 0.8.9** (environ 170 Mo au lieu de 90) : les images des nouvelles scènes sont livrées avec MAUS.
 
-**Essais** : les tests automatiques passent (plus de 7 400). Sur le PC du porteur (GeForce RTX 2080 Ti), la Terre et la ville ont été regardées en entier et en plein écran le 23/12, avant leurs dernières retouches ; la montagne, et tout ce qui a changé depuis, seulement en images, hors écran. En « 720p léger », les trois scènes ont aussi été calculées par la petite puce graphique AMD d'un Ryzen 9 9900X3D. **Pas encore essayé sur un vrai PC** avec cette version : le bouton « Voir les nouvelles scènes » ; ces scènes sur une carte AMD dédiée, une carte Intel ou un portable ; un benchmark arrêté par une mise en veille, une mémoire pleine ou un pilote manquant ; la santé d'un vrai disque dur ou d'un vrai SSD SATA ; Resizable BAR sur une vraie carte AMD ou Intel Arc. Ce qui restait à essayer avec la 0.8.9 l'est toujours.
+**Essais** : les tests automatiques passent (plus de 7 400). Sur le PC du porteur (GeForce RTX 2080 Ti), les trois nouvelles scènes ont été regardées en entier et en plein écran, les 23 et 24/12. La ville a été refaite depuis : sa nouvelle version n'a été vue qu'en images, hors écran. En « 720p léger », les trois scènes ont aussi été calculées par la petite puce graphique AMD d'un Ryzen 9 9900X3D. **Pas encore essayé sur un vrai PC** avec cette version : le bouton « Voir les nouvelles scènes » ; ces scènes sur une carte AMD dédiée, une carte Intel ou un portable ; un benchmark arrêté par une mise en veille, une mémoire pleine ou un pilote manquant ; la santé d'un vrai disque dur ou d'un vrai SSD SATA ; Resizable BAR sur une vraie carte AMD ou Intel Arc. Ce qui restait à essayer avec la 0.8.9 l'est toujours.
 
 ### Le benchmark
 
@@ -241,7 +241,7 @@ Trois nouvelles scènes entrent dans le benchmark, **à regarder seulement** : e
 - **Santé d'un disque dur ou d'un SSD SATA** : avec les droits administrateur, MAUS lit les erreurs, la température, les heures et l'usure que Windows tient pour ces disques. Il les demande maintenant disque par disque : la question posée jusqu'à la 0.8.9 reste sans réponse sous Windows 11.
   - Une seule erreur de lecture que le disque n'a pas pu corriger suffit à conseiller de sauvegarder et de prévoir son remplacement.
   - L'usure donnée par Windows est toujours écrite avec sa réserve, car certains SSD comptent à l'envers ; haute, elle n'est qu'une information.
-  - Une valeur que le disque ne donne pas est dite « non lue », jamais « bonne ». Sans le nombre d'erreurs de lecture, le constat reste indéterminé.
+  - Quand le disque ne donne pas ses erreurs de lecture, ou un SSD son usure, MAUS les dit « non lues », jamais « bonnes ». Sans le nombre d'erreurs de lecture, le constat reste indéterminé.
   - Pour un SSD NVMe dont le journal de santé est lu, rien ne change.
 - **Resizable BAR sur une carte AMD ou Intel Arc** : MAUS lit la taille réelle de la fenêtre mémoire de la carte et sait de nouveau dire s'il est actif ou non. Dans un boîtier externe (Thunderbolt ou USB4), un Resizable BAR inactif n'est qu'une information, sans conseil de BIOS.
 - **De nouveaux signalements sont possibles sans que votre PC ait changé**, et le score de santé peut bouger : un disque avec des erreurs de lecture passe en rouge, un Resizable BAR inactif en bleu.
