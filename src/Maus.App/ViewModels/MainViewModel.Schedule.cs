@@ -145,9 +145,10 @@ public sealed partial class MainViewModel
     /// <summary>
     /// Pourquoi l'audit de la semaine ne se programme pas d'ici ; <c>null</c> s'il se programme. Une clé USB retirée, la tâche échouerait
     /// chaque semaine. Un disque branché en USB se dit souvent fixe : il n'est pas refusé, et <see cref="ScheduleRisk"/> prévient.
+    /// Un partage réseau (« \\serveur\partage ») n'a pas de lettre : son type n'est pas demandé, .NET répondrait par une erreur.
     /// </summary>
     private string? ScheduleRefusal =>
-        !IsInstalled && System.IO.Path.GetPathRoot(CurrentExecutable) is { Length: > 0 } root && DriveTypeOf(root) == System.IO.DriveType.Removable
+        !IsInstalled && System.IO.Path.GetPathRoot(CurrentExecutable) is [_, ':', ..] root && DriveTypeOf(root) == System.IO.DriveType.Removable
             ? T("Ce MAUS est lancé depuis {0}, un lecteur que l'on retire : l'audit de la semaine ne pourrait plus se faire. Installez MAUS, puis programmez l'audit.", root)
             : null;
 

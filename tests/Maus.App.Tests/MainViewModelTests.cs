@@ -1180,6 +1180,22 @@ public sealed class MainViewModelTests
         Assert.StartsWith("Audit automatique programmé", bench.ViewModel.ScheduleResult, StringComparison.Ordinal);
     });
 
+    /// <summary>Un partage réseau n'a pas de lettre, et .NET refuse sa racine par une erreur : la question vient quand même, avec sa phrase de plus, et le jour est accepté.</summary>
+    [Fact]
+    public void Weekly_audit_from_a_network_share_is_asked_as_from_any_other_folder() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.ViewModel.CurrentExecutable = @"\\serveur\partage\MAUS\MAUS.exe";
+        Assert.Throws<ArgumentException>(() => bench.ViewModel.DriveTypeOf(@"\\serveur\partage"));
+        await bench.ViewModel.LoadWeeklySettingsAsync();
+
+        bench.ViewModel.ScheduleChoice = bench.ViewModel.ScheduleOptions.Single(o => o.Value == DayOfWeek.Friday);
+        await Until(() => bench.ViewModel.HasScheduleResult);
+
+        Assert.StartsWith("Audit automatique programmé", bench.ViewModel.ScheduleResult, StringComparison.Ordinal);
+        Assert.Contains(@"À savoir : Ce MAUS est lancé depuis \\serveur\partage\MAUS : si ce dossier est déplacé ou supprimé", Assert.Single(bench.Questions).Message, StringComparison.Ordinal);
+    });
+
     /// <summary>MAUS installé, dans Program Files ou par le Store sur un autre disque : ni refus ni phrase de plus, même si Windows dit ce lecteur amovible.</summary>
     [Theory]
     [InlineData(null)]
