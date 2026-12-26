@@ -40,6 +40,7 @@ Les versions 0.8.3, 0.7.1, 0.6.1, 0.6.0, 0.5.3, 0.5.1 et toutes celles d'avant n
 - Deux tâches de démarrage au nom presque identique, rangées dans deux dossiers, ne peuvent plus être confondues au moment de corriger.
 - Les textes qui renvoient à un bouton pour défaire une correction donnent son vrai nom : « Annuler cette correction », dans l'Historique.
 - Marquer un point « voulu » alors que les droits administrateur s'étaient refermés : MAUS dit qu'il refait d'abord son contrôle, et que cela peut prendre une minute.
+- **Une règle du PC interdit les droits administrateur à ce compte ?** MAUS le dit et explique quoi faire, au lieu de conseiller de réessayer ou de redémarrer.
 
 ### Changer de langue
 
@@ -143,6 +144,7 @@ Windows rend parfois une liste vide, sans erreur, à une question qui a toujours
 - **Pendant une réparation, la fenêtre dit depuis combien de minutes elle est en cours** et de quand date le dernier message de l'outil.
 - Quand la liste des logiciels à mettre à jour est très longue, MAUS annonce le nombre vraiment lancé, et non le nombre coché.
 - **Des gains plus justes** : réactiver le Mode Jeu, couper les captures ou rendre la Game Bar disponible dit maintenant ce que cela apporte. Pour les effets visuels, la ligne ne commence plus par « Gain : Gain », et réactiver le lissage des polices ne promet plus un Windows plus réactif.
+- **« Désactiver les Widgets » prévient d'avance** que Windows peut refuser ce changement, même avec les droits administrateur : c'est le cas sur un Windows 11 récent (26200). MAUS vous le dit alors, et rien n'est changé.
 
 ### Suivi
 

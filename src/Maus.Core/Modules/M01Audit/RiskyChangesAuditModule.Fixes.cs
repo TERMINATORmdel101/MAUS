@@ -80,10 +80,6 @@ public sealed partial class RiskyChangesAuditModule : IFixableModule
     /// <summary>Début des descriptions qui retirent une stratégie : ce qu'est une stratégie, et ce que la retirer change.</summary>
     private static string PolicyRemovalText => T("Une stratégie est un réglage imposé à Windows. La retirer rend la main à Sécurité Windows.");
 
-    /// <summary>Windows protège ce réglage : l'écriture peut échouer, et le moteur défait alors la correction entière.</summary>
-    private static string ProtectedSettingRisk =>
-        T("Windows protège ce réglage et peut refuser le changement, même avec les droits administrateur. Dans ce cas, MAUS vous le dit et ce réglage reste comme il était.");
-
     /// <summary>Services dont Windows protège le démarrage : le conseil et la correction disent tous deux que le changement peut être refusé.</summary>
     internal static bool IsProtectedService(string name) => name is "WinDefend" or "mpssvc" or "WaaSMedicSvc";
 
@@ -146,7 +142,7 @@ public sealed partial class RiskyChangesAuditModule : IFixableModule
                 PolicyRemovalText + " " + T("Si la protection reste coupée ensuite, réactivez-la dans Sécurité Windows > Protection contre les virus et menaces."),
                 T("Ce réglage imposé ne vise plus la protection en temps réel, qui se règle dans Sécurité Windows."),
                 [Delete(RealtimePolicyKey, "DisableRealtimeMonitoring")],
-                risk: ProtectedSettingRisk);
+                risk: PlannedChange.ProtectedSettingRisk);
         }
 
         if (plan.Deviates("M01.uac-prompt", out var uacPrompt))
@@ -249,7 +245,7 @@ public sealed partial class RiskyChangesAuditModule : IFixableModule
                         [Set(@"SYSTEM\CurrentControlSet\Services\" + name, "Start", start)],
                         id: $"{check}.{name}",
                         effect: ChangeEffect.Restart,
-                        risk: IsProtectedService(name) ? ProtectedSettingRisk : null);
+                        risk: IsProtectedService(name) ? PlannedChange.ProtectedSettingRisk : null);
                 }
             }
         }

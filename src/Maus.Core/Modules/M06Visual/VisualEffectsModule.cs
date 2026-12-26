@@ -185,10 +185,12 @@ public sealed class VisualEffectsModule : IFixableModule
                 Gain = T("Moins de contenu en ligne chargé en arrière-plan (actualités, météo, publicités)."),
                 Effect = ChangeEffect.ExplorerRestart,
 
+                // Vu le 26/12/2026 sur une machine de GitHub (Windows 11, build 26200) : même en administrateur, Windows refuse d'écrire
+                // cette stratégie. MAUS l'a dit et le réglage est resté comme avant ; la correction prévient maintenant d'avance.
                 // Policy CSP NewsAndInterests/AllowNewsAndInterests (Microsoft Learn) : « applies to the entire widgets experience,
                 // including content on the taskbar ».
                 Risk = PlannedChange.WithPolicyRisk(
-                    T("Tant que cette correction est en place, les Widgets ne reviennent pas par Paramètres : elle s'applique à toute l'expérience Widgets, barre des tâches comprise (source : Microsoft Learn)."),
+                    PlannedChange.ProtectedSettingRisk + " " + T("Tant que cette correction est en place, les Widgets ne reviennent pas par Paramètres : elle s'applique à toute l'expérience Widgets, barre des tâches comprise (source : Microsoft Learn)."),
                     setsPolicy: true),
             }).AsChoice());
         }

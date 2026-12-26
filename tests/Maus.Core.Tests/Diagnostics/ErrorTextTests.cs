@@ -23,6 +23,18 @@ public class ErrorTextTests
         Assert.Contains("annulé", ErrorText.For(new Win32Exception(1223)), StringComparison.Ordinal);
 
     [Fact]
+    public void A_rule_of_the_pc_is_not_solved_by_trying_again()
+    {
+        // Vu le 26/12/2026 sur une machine de GitHub, avec un compte standard à qui Windows refuse les droits d'office.
+        var text = ErrorText.For(new Win32Exception(1260));
+
+        Assert.Contains("règle de ce PC", text, StringComparison.Ordinal);
+        Assert.Contains("compte administrateur", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("réessayez", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("redémarrez", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Several_errors_at_once_are_explained_by_the_first_one()
     {
         ErrorText.Verbose = false;

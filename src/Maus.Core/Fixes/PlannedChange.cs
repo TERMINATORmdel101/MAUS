@@ -116,6 +116,9 @@ public sealed record PlannedChange
     /// </summary>
     public static string PolicyRisk => Localization.Texts.T("Cette correction impose le réglage par une « stratégie » de Windows. L'application Paramètres peut alors afficher « Certains de ces paramètres sont gérés par votre organisation », même sur un PC personnel, et ne plus laisser changer ce réglage. C'est normal ; pour revenir en arrière, utilisez « Annuler cette correction » dans l'Historique de MAUS.");
 
+    /// <summary>Windows protège ce réglage : l'écriture peut échouer, et le moteur défait alors la correction entière.</summary>
+    public static string ProtectedSettingRisk => Localization.Texts.T("Windows protège ce réglage et peut refuser le changement, même avec les droits administrateur. Dans ce cas, MAUS vous le dit et ce réglage reste comme il était.");
+
     /// <summary>Rappel de <see cref="PolicyRisk"/> dans la question posée avant d'appliquer, si une correction cochée pose une stratégie.</summary>
     public static string PolicyNotice => Localization.Texts.T("Certaines de ces corrections posent une stratégie de Windows : Paramètres peut ensuite afficher « Certains de ces paramètres sont gérés par votre organisation », même sur un PC personnel, et ne plus laisser changer ces réglages. Pour revenir en arrière, utilisez « Annuler cette correction » dans l'Historique de MAUS.");
 

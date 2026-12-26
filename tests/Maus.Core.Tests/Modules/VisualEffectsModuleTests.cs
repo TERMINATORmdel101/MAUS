@@ -156,6 +156,10 @@ public class VisualEffectsFixTests
         var widgets = plan.Single(c => c.Id == "M06.widgets");
         Assert.True(widgets.SetsPolicy);
         Assert.Contains("gérés par votre organisation", widgets.Risk, StringComparison.Ordinal);
+
+        // Windows 11 récent refuse d'écrire cette stratégie : la correction le dit d'abord, aussi là où le rappel des stratégies est retiré.
+        Assert.StartsWith("Windows protège ce réglage et peut refuser le changement", widgets.Risk, StringComparison.Ordinal);
+        Assert.StartsWith(Maus.Core.Fixes.PlannedChange.ProtectedSettingRisk, widgets.RiskWithoutPolicy(), StringComparison.Ordinal);
         Assert.Contains("ne reviennent pas par Paramètres", widgets.Risk, StringComparison.Ordinal);
         Assert.DoesNotContain("AllowNewsAndInterests", widgets.Risk, StringComparison.Ordinal);
         Assert.DoesNotContain(plan, c => c.Id.StartsWith("M06.keep", StringComparison.Ordinal));
