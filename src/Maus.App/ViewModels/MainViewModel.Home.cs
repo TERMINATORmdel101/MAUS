@@ -99,6 +99,7 @@ public sealed partial class MainViewModel
                 Workshop.IsActive = value == TabWorkshop;
                 ExplorerRestartAnswer = string.Empty;
                 ForgetRepairResultOnceShown();
+                ForgetKeptRevert();
                 if (value == TabHome)
                 {
                     Maus.Core.Diagnostics.BackgroundTasks.Forget(CelebrateThreeMonthsIfShownAsync(), "carte des 3 mois : première apparition");
@@ -447,10 +448,11 @@ public sealed partial class MainViewModel
         }), "choix protégés après les droits administrateur", _ => { });
     }
 
-    /// <summary>Fermeture de la fenêtre : plus aucune mesure ni aucun test ne doit tourner en arrière-plan.</summary>
+    /// <summary>Fermeture de la fenêtre : plus aucune mesure ni aucun test ne doit tourner en arrière-plan, ni aucune question s'ouvrir.</summary>
     public void Shutdown()
     {
         EngineHost.ElevationChanged -= OnElevationChanged;
+        ForgetKeptRevert();
         CloseSideWindows();
         UnhookAppearance();
         _workshop?.Stop();

@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Threading;
 using Maus.Core.Fixes;
 using Maus.Core.Preferences;
 using Maus.Core.Reporting;
@@ -232,7 +234,7 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>Réponses données à une annulation demandée (faite, refusée ou à refaire plus tard) : l'Historique revient au compte rendu à chacune.</summary>
+    /// <summary>Réponses données à une annulation demandée (faite, refusée, gardée ou à refaire plus tard) : l'Historique revient au compte rendu à chacune.</summary>
     public int RevertAnswers { get; private set; }
 
     private void AnswerRevert(string report)
@@ -452,7 +454,7 @@ public sealed partial class MainViewModel
     /// </summary>
     private async Task RevertManyAsync(bool today)
     {
-        if (SaysBusyBeforeRevert())
+        if (SaysBusyBeforeRevert(null, null, today))
         {
             return;
         }
@@ -466,7 +468,7 @@ public sealed partial class MainViewModel
         }
 
         // Regardé de nouveau après la question : un audit a pu commencer pendant qu'elle était ouverte.
-        if (SaysBusyBeforeRevert())
+        if (SaysBusyBeforeRevert(null, null, today))
         {
             ForgetRepairResultOnceShown();
             return;
@@ -551,6 +553,7 @@ public sealed partial class MainViewModel
         await TryRefreshJournalAsync();
         ForgetRestartIfUndone(undone);
         AnnounceUndone(undone, failure, note);
+        ResumeKeptRevert();
     }
 
     /// <summary>Une réponse du moteur à une annulation : une valeur au moins a pu être remise, et les constats affichés datent d'avant.</summary>
@@ -588,33 +591,139 @@ public sealed partial class MainViewModel
     /// <summary>
     /// Corrections, autre annulation ou audit en cours : une annulation lancée maintenant aurait un audit de vérification
     /// refusé (un audit tourne déjà), donc un compte rendu « échec » inexact. Le dit en tête du compte rendu affiché, sans
-    /// l'effacer, et renvoie vrai.
+    /// l'effacer, et renvoie vrai. Demandée sur la page Historique, l'annulation est gardée (<see cref="_keptRevert"/>).
     /// </summary>
-    private bool SaysBusyBeforeRevert()
+    /// <param name="sessionId">La séance demandée ; <c>null</c> pour « Tout annuler ».</param>
+    /// <param name="changeId">Une seule de ses corrections ; <c>null</c> pour toute la séance.</param>
+    /// <param name="today">« Tout annuler d'aujourd'hui ».</param>
+    private bool SaysBusyBeforeRevert(string? sessionId, string? changeId, bool today = false)
     {
         var busy = IsApplying ? T("Corrections en cours : attendez qu'elles soient finies avant d'annuler.")
             : _reverting ? T("Annulation en cours : attendez qu'elle soit finie avant d'en lancer une autre.")
             : IsRunning ? T("Audit en cours : attendez qu'il soit fini avant d'annuler.")
             : null;
+
+        // La dernière demande gagne, même si elle part tout de suite : celle d'avant ne revient pas après elle.
+        _keptRevert = busy is not null && SelectedTab == TabHistory ? (sessionId, changeId, today) : null;
         if (busy is not null)
         {
-            _busyAnswer = busy;
-            AnswerRevert(AboveFixReport(busy));
+            SayAboveReport(_keptRevert is null ? busy : busy + " " + T("Votre dernière demande est gardée : MAUS vous posera la question dès la fin, si vous restez sur cette page."));
         }
 
         return busy is not null;
     }
 
-    /// <summary>« Attendez… », affiché au-dessus du compte rendu tant que le travail nommé n'est pas fini.</summary>
+    /// <summary>
+    /// L'annulation demandée sur la page Historique pendant un travail, une seule : elle attend la fin de ce travail, puis repart par son
+    /// bouton, donc avec sa question. Gardée par ses identifiants, jamais avec la séance affichée : la liste est refaite d'ici là.
+    /// </summary>
+    private (string? SessionId, string? ChangeId, bool Today)? _keptRevert;
+
+    /// <summary>Page Historique quittée, ou MAUS fermé : la demande gardée tombe, avec la phrase qui l'annonçait.</summary>
+    private void ForgetKeptRevert()
+    {
+        if (_keptRevert is not null)
+        {
+            _keptRevert = null;
+            RemoveBusyAnswer();
+        }
+    }
+
+    /// <summary>Début d'un audit de vérification : le compte rendu vient d'être récrit, et la demande gardée doit s'y lire encore.</summary>
+    private void SayKeptRevertAgain()
+    {
+        if (_keptRevert is not null && _busyAnswer is { } answer)
+        {
+            FixReport = AboveFixReport(answer);
+        }
+    }
+
+    /// <summary>Tout à la fin d'un travail, sa liste relue et son résultat annoncé : la demande gardée repart. L'audit qui vérifie une écriture n'en est pas la fin.</summary>
+    private void ResumeKeptRevert()
+    {
+        if (_keptRevert is not null && !IsWriting)
+        {
+            Maus.Core.Diagnostics.BackgroundTasks.Forget(ResumeKeptRevertAsync(), "annulation gardée : reprise");
+        }
+    }
+
+    private async Task ResumeKeptRevertAsync()
+    {
+        // L'écran montre d'abord la fin de ce travail.
+        await Dispatcher.Yield(DispatcherPriority.Background);
+        if (ComponentDispatcher.IsThreadModal)
+        {
+            // Une seule question à la fois : « Redémarrer l'Explorateur ? » ou « Fermer MAUS ? » peut déjà être ouverte.
+            ComponentDispatcher.LeaveThreadModal += OnOtherWindowClosed;
+            return;
+        }
+
+        if (_keptRevert is not { } kept)
+        {
+            return;
+        }
+
+        _keptRevert = null;
+        if (!CanReadJournalSilently())
+        {
+            // Droits refermés entre-temps : les boutons de la page sont gris, et rien ne redemande l'accord de Windows sans un nouveau clic.
+            SayAboveReport(T("Pour annuler, cliquez d'abord sur « Toutes les fonctionnalités », en haut de la fenêtre."));
+        }
+        else if (RevertButton(kept.SessionId, kept.ChangeId, kept.Today) is { } button)
+        {
+            // Un autre travail a pu commencer juste avant : le bouton garde alors la demande de nouveau.
+            button.Execute(null);
+        }
+        else
+        {
+            SayAboveReport(T("Rien de plus à annuler : ce que vous avez demandé est déjà annulé, ou n'est plus dans la liste."));
+        }
+    }
+
+    private void OnOtherWindowClosed(object? sender, EventArgs e)
+    {
+        ComponentDispatcher.LeaveThreadModal -= OnOtherWindowClosed;
+        ResumeKeptRevert();
+    }
+
+    /// <summary>Le bouton de cette demande dans la liste telle qu'elle est maintenant ; <c>null</c> s'il n'a plus rien à annuler.</summary>
+    private ICommand? RevertButton(string? sessionId, string? changeId, bool today)
+    {
+        if (sessionId is null)
+        {
+            return RevertibleSessions(today).Count == 0 ? null : today ? RevertTodayCommand : RevertEverythingCommand;
+        }
+
+        var session = Sessions.FirstOrDefault(s => s.Session.Id == sessionId && s.CanRevert);
+        return changeId is null ? session?.RevertCommand : session?.Changes.FirstOrDefault(c => c.ChangeId == changeId && c.CanRevert)?.RevertCommand;
+    }
+
+    /// <summary>« Attendez… », affiché au-dessus du compte rendu tant que le travail nommé n'est pas fini ; ou pourquoi la demande gardée est tombée, jusqu'à la fin du travail suivant.</summary>
     private string? _busyAnswer;
 
+    /// <summary>Met cette phrase au-dessus du compte rendu, à la place de la précédente.</summary>
+    private void SayAboveReport(string answer)
+    {
+        RemoveBusyAnswer();
+        _busyAnswer = answer;
+        AnswerRevert(AboveFixReport(answer));
+    }
+
     /// <summary>
-    /// Plus rien en cours : « attendez… » s'en va, le compte rendu en dessous reste. La page ne bouge pas : ce n'est pas une nouvelle réponse.
-    /// Un compte rendu écrit entre-temps l'a déjà remplacé : il n'y a alors rien à retirer.
+    /// Plus rien en cours : cette phrase s'en va, le compte rendu en dessous reste. La page ne bouge pas : ce n'est pas une nouvelle réponse.
+    /// Un compte rendu écrit entre-temps l'a déjà remplacée : il n'y a alors rien à retirer.
     /// </summary>
     private void EndBusyAnswer()
     {
-        if (_busyAnswer is not { } answer || IsWriting || IsRunning)
+        if (!IsWriting && !IsRunning)
+        {
+            RemoveBusyAnswer();
+        }
+    }
+
+    private void RemoveBusyAnswer()
+    {
+        if (_busyAnswer is not { } answer)
         {
             return;
         }
@@ -670,7 +779,7 @@ public sealed partial class MainViewModel
     /// <returns>Ce qui a été fait, en une phrase ; <c>null</c> si <see cref="FixReport"/> suffit (rien n'a été annulé).</returns>
     private async Task<string?> RevertAsync(SessionViewModel session, string? changeId, Action? confirmed = null)
     {
-        if (SaysBusyBeforeRevert())
+        if (SaysBusyBeforeRevert(session.Session.Id, changeId))
         {
             return null;
         }
@@ -695,7 +804,7 @@ public sealed partial class MainViewModel
         }
 
         // Regardé de nouveau après la question : un audit a pu commencer pendant qu'elle était ouverte.
-        if (SaysBusyBeforeRevert())
+        if (SaysBusyBeforeRevert(session.Session.Id, changeId))
         {
             ForgetRepairResultOnceShown();
             return null;
@@ -768,6 +877,7 @@ public sealed partial class MainViewModel
         await TryRefreshJournalAsync();
         ForgetRestartIfUndone(undone);
         AnnounceUndone(undone, failure, note);
+        ResumeKeptRevert();
         return summary;
     }
 

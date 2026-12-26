@@ -606,7 +606,9 @@ public sealed partial class MainViewModel
             RestoreRepairResult();
             IsApplying = false;
             _onlyVerifying = false;
+            EndBusyAnswer();
             AnnounceWorkEnd(end);
+            ResumeKeptRevert();
         }
 
         return true;

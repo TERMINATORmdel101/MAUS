@@ -288,6 +288,7 @@ public sealed partial class MainViewModel : ObservableObject
         _auditIsReading = true;
         _auditReadsChoices = CanReadJournalSilently();
         IsRunning = true;
+        SayKeptRevertAgain();
         Completed = 0;
         SavedReport = null;
         _findingsSeen = false;
@@ -438,6 +439,8 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 AnnounceEnd(StatusText);
             }
+
+            ResumeKeptRevert();
         }
 
         return fresh;
