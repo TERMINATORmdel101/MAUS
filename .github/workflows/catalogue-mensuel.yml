@@ -37,6 +37,7 @@ jobs:
           Le catalogue \`src/Maus.Core/Catalog/m09-gpu-drivers.json\` doit être revérifié sur les pages officielles (au-delà de 45 jours, MAUS ne dit plus « à jour »). Ouvrir ces pages dans un vrai navigateur : celles de NVIDIA et d'AMD ne montrent pas leurs versions à un outil automatique. Une version non lue ne se devine pas.
 
           - [ ] NVIDIA Game Ready et pilote de sécurité R580 (Maxwell, Pascal, Volta) : https://www.nvidia.com/fr-fr/drivers/
+          - [ ] NVIDIA Quadro M, P et GV, sur la même page : un autre pilote R580 que celui des GeForce, avec son propre numéro et sa propre date.
           - [ ] AMD Adrenalin (RX 5000 à RX 9000) et Polaris / Vega : https://www.amd.com/fr/support/download/drivers.html
           - [ ] Intel Arc et Core Ultra : https://www.intel.com/content/www/us/en/download/785597/intel-arc-graphics-windows.html
           - [ ] Intel 11e à 14e génération : https://www.intel.com/content/www/us/en/download/864990/intel-11th-14th-gen-processor-graphics-windows.html
