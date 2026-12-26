@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Text.Json;
 using Maus.Core.Hardware;
 using Maus.Core.Modules.M05Power;
 using Maus.Core.Platform;
@@ -10,6 +11,8 @@ namespace Maus.Core.Tests.Modules.M05Power;
 public class PowerModuleTests
 {
     private const string FasterModeNote = "Le PC peut consommer un peu plus, et vous ne remarquerez peut-être aucune différence.";
+
+    private const string EnergySaverNote = "L'économiseur d'énergie de Windows est actif alors que le PC est branché : il réduit la consommation, au prix d'un peu de vitesse.";
 
     private const string UltimateCopy = "c2b44dfa-c4f8-45f2-9568-379082a805d4";
 
@@ -516,6 +519,154 @@ public class PowerModuleTests
 
         Assert.Equal(FindingStatus.Ok, Get(findings, "M05.power-mode-ac").Status);
         Assert.Equal(FindingStatus.Unknown, Get(findings, "M05.power-mode-dc").Status);
+    }
+
+    /// <summary>
+    /// Économiseur d'énergie de Windows actif sur un PC branché : « Meilleures performances » n'est plus dit conforme. C'est peut-être voulu : une
+    /// information, jamais un écart. « Constaté » ne change pas, et aucun autre constat ne bouge.
+    /// </summary>
+    [Theory]
+    [InlineData("Portable", "Batterie et alimentation")]
+    [InlineData("PC fixe, processeur Intel hybride", "Marche/Arrêt")]
+    [InlineData("PC fixe en veille moderne", "Marche/Arrêt")]
+    public async Task Best_performance_on_ac_is_not_called_compliant_while_the_energy_saver_is_on(string pc, string page)
+    {
+        var hardware = pc switch { "Portable" => Laptop, "PC fixe en veille moderne" => Desktop, _ => HybridDesktop };
+        var platform = new FakePowerPlatform
+        {
+            ActiveScheme = PowerSchemes.Balanced,
+            EfficiencyClasses = hardware == HybridDesktop ? 2 : 1,
+            Capabilities = FakePowerPlatform.Caps(aoAc: hardware == Desktop, s3: hardware != Desktop),
+        };
+
+        var (off, on) = await EnergySaverOffThenOn(platform, hardware, PowerSchemes.OverlayBestPerformance, EnglishBalancedOnlyList);
+
+        var (before, after) = (Get(off, "M05.power-mode-ac"), Get(on, "M05.power-mode-ac"));
+        Assert.Equal(pc, Get(on, "M05.profile").Current);
+        Assert.Equal((FindingStatus.Ok, "Meilleures performances", "Meilleures performances"), (before.Status, before.Current, before.Expected));
+        Assert.Equal((FindingStatus.Info, Severity.Info, "Meilleures performances", null), (after.Status, after.Severity, after.Current, after.Expected));
+        Assert.Equal((false, false), (after.IsDeviation, after.Fixable));
+        Assert.Equal(EnergySaverNote + " " + before.Explanation, after.Explanation);
+        Assert.Equal(EnergySaverNote, Maus.Core.Simple.SimpleVerdict.WhyOf(after));
+        Assert.Equal($"Rien à faire si c'est votre choix. Sinon, désactivez l'économiseur d'énergie dans Paramètres > Système > {page}.", after.Advice);
+        Assert.Equal("ms-settings:powersleep", after.SettingsPage);
+        Assert.Equal(Json(off.Except([before])), Json(on.Except([after])));
+    }
+
+    /// <summary>
+    /// Les autres verdicts du mode sur secteur restent ce qu'ils étaient. Couper l'économiseur passe avant leur conseil : tant qu'il est actif,
+    /// Windows ne laisse pas changer de mode. Une valeur illisible reste illisible.
+    /// </summary>
+    [Fact]
+    public async Task Other_verdicts_on_ac_are_kept_while_the_energy_saver_is_on()
+    {
+        foreach (var (hardware, package, status, isChoice) in new[]
+        {
+            (Laptop, "Autre.Application", FindingStatus.Improvable, false),
+            (Laptop, "E046963F.LenovoCompanion", FindingStatus.Info, true),
+            (X3DDesktop, "Autre.Application", FindingStatus.Info, false),
+        })
+        {
+            var (off, on) = await EnergySaverOffThenOn(new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced }, hardware, PowerSchemes.OverlayBalanced, FrenchList, package);
+
+            var (before, after) = (Get(off, "M05.power-mode-ac"), Get(on, "M05.power-mode-ac"));
+            Assert.Equal((status, isChoice), (before.Status, before.IsChoice));
+            Assert.Equal((before.Status, before.IsChoice, before.Current, before.Expected), (after.Status, after.IsChoice, after.Current, after.Expected));
+            Assert.Equal(EnergySaverNote + " " + before.Explanation, after.Explanation);
+            Assert.StartsWith("Rien à faire si c'est votre choix. Sinon, désactivez l'économiseur d'énergie dans Paramètres > Système > ", after.Advice, StringComparison.Ordinal);
+            Assert.EndsWith(before.Advice is null ? "." : ". " + before.Advice, after.Advice, StringComparison.Ordinal);
+            Assert.Equal(Json(off.Except([before])), Json(on.Except([after])));
+        }
+
+        // Le choix « autonomie » était dit conforme : lui aussi devient une information.
+        var (battery, saving) = await EnergySaverOffThenOn(new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced }, Laptop, PowerSchemes.OverlayBalanced, FrenchList, choice: LaptopPowerChoice.Battery);
+        Assert.Equal((FindingStatus.Ok, FindingStatus.Info), (Get(battery, "M05.power-mode-ac").Status, Get(saving, "M05.power-mode-ac").Status));
+
+        var registry = new FakeRegistry().Set(RegistryHive.LocalMachine, PowerModule.SchemesKey, "ActiveOverlayAcPowerScheme", "???");
+        var unreadable = Get(await Run(new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced, EnergySaverOn = true }, Laptop, registry), "M05.power-mode-ac");
+        Assert.Equal((FindingStatus.Unknown, "Valeur du mode d'alimentation illisible.", null), (unreadable.Status, unreadable.Explanation, unreadable.Advice));
+    }
+
+    /// <summary>
+    /// Fixe ordinaire : le mode sur secteur n'a pas de constat à lui, celui du mode de gestion le dit à sa place, avec la même règle. Un autre mode
+    /// qu'« Utilisation normale », s'il est à changer, garde sa raison : l'étape Plan la reprend pour décrire sa correction.
+    /// </summary>
+    [Fact]
+    public async Task Ordinary_desktop_tells_the_energy_saver_with_its_power_plan()
+    {
+        foreach (var (scheme, overlay, list, was, becomes) in new[]
+        {
+            (PowerSchemes.Balanced, PowerSchemes.OverlayBestPerformance, FrenchList, FindingStatus.Ok, FindingStatus.Info),
+            (PowerSchemes.HighPerformance, PowerSchemes.OverlayBalanced, FrenchList, FindingStatus.Ok, FindingStatus.Info),
+            (PowerSchemes.Balanced, PowerSchemes.OverlayBalanced, EnglishBalancedOnlyList, FindingStatus.Ok, FindingStatus.Info),
+            (PowerSchemes.Balanced, PowerSchemes.OverlayBalanced, FrenchList, FindingStatus.Info, FindingStatus.Info),
+            (PowerSchemes.Balanced, PowerSchemes.OverlayBestEfficiency, FrenchList, FindingStatus.Improvable, FindingStatus.Improvable),
+        })
+        {
+            var (off, on) = await EnergySaverOffThenOn(new FakePowerPlatform { ActiveScheme = scheme }, Desktop, overlay, list);
+
+            var (before, after) = (Get(off, "M05.power-plan"), Get(on, "M05.power-plan"));
+            Assert.Equal((was, was == FindingStatus.Info), (before.Status, before.IsChoice));
+            Assert.Equal((becomes, before.IsChoice, before.Current, was == FindingStatus.Ok ? null : before.Expected), (after.Status, after.IsChoice, after.Current, after.Expected));
+            Assert.Equal(EnergySaverNote + " " + before.Explanation, after.Explanation);
+            Assert.Equal("Rien à faire si c'est votre choix. Sinon, désactivez l'économiseur d'énergie dans Paramètres > Système > Marche/Arrêt." + (before.Advice is null ? null : " " + before.Advice), after.Advice);
+            Assert.Equal("ms-settings:powersleep", after.SettingsPage);
+            Assert.Equal(Json(off.Except([before])), Json(on.Except([after])));
+        }
+
+        var (saver, still) = await EnergySaverOffThenOn(new FakePowerPlatform { ActiveScheme = PowerSchemes.PowerSaver }, Desktop, PowerSchemes.OverlayBalanced, FrenchList);
+        Assert.Equal(FindingStatus.Improvable, Get(saver, "M05.power-plan").Status);
+        Assert.Equal(Json(saver), Json(still));
+
+        var registry = new FakeRegistry().Deny(RegistryHive.LocalMachine, $@"{PowerModule.SchemesKey}\{PowerSchemes.HighPerformance:D}");
+        var unreadable = Get(await Run(new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced, EnergySaverOn = true }, registry: registry), "M05.power-plan");
+        Assert.Equal((FindingStatus.Unknown, null), (unreadable.Status, unreadable.Advice));
+        Assert.DoesNotContain("économiseur", unreadable.Explanation, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Sur batterie, l'économiseur est normal ; avant la 24H2, il s'arrête quand le PC est branché ; et ce qui n'a pas pu être lu ne prouve
+    /// rien. Chaque constat reste alors exactement ce qu'il était.
+    /// </summary>
+    [Theory]
+    [InlineData(false, true, 26200, 0)]
+    [InlineData(null, true, 26200, 0)]
+    [InlineData(true, true, 22631, 0)]
+    [InlineData(true, true, 0, 0)]
+    [InlineData(true, null, 26200, 1)]
+    [InlineData(true, false, 26200, 1)]
+    public async Task Nothing_changes_unless_the_energy_saver_is_known_to_be_on_while_plugged_in(bool? pluggedIn, bool? energySaverOn, int build, int reads)
+    {
+        var registry = new FakeRegistry().Set(RegistryHive.LocalMachine, PowerModule.SchemesKey, "ActiveOverlayAcPowerScheme", PowerSchemes.OverlayBestPerformance.ToString("D"));
+        foreach (var hardware in new[] { Laptop, HybridDesktop, X3DDesktop, Desktop })
+        {
+            var context = TestContext.Create(registry, hardware: hardware, windows: new WindowsInfo("Windows 11 Pro", "Professional", "Test", build, 1));
+            var platform = new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced, EfficiencyClasses = hardware == HybridDesktop ? 2 : 1 };
+            var usual = await new PowerModule(platform).DetectAsync(context, CancellationToken.None);
+
+            var tested = new FakePowerPlatform { ActiveScheme = platform.ActiveScheme, EfficiencyClasses = platform.EfficiencyClasses, PluggedIn = pluggedIn, EnergySaverOn = energySaverOn };
+            var findings = await new PowerModule(tested).DetectAsync(context, CancellationToken.None);
+
+            Assert.Equal(Json(usual), Json(findings));
+            Assert.Equal(reads, tested.EnergySaverReads);
+        }
+    }
+
+    /// <summary>« Constaté » n'a pas changé : une marque « voulu » posée avant que l'économiseur soit actif vaut toujours.</summary>
+    [Theory]
+    [InlineData(true, "M05.power-mode-ac", "Équilibré (réglage par défaut)")]
+    [InlineData(false, "M05.power-plan", "Utilisation normale (mode Équilibré)")]
+    public async Task A_wanted_mark_still_holds_while_the_energy_saver_is_on(bool laptop, string id, string current)
+    {
+        var marked = UserPreferences.Default with { Acknowledged = [new Acknowledgement(id, current, DateTimeOffset.UnixEpoch, "fr")] };
+        var commands = new FakeCommands().Answer("powercfg /list", FrenchList);
+        var platform = new FakePowerPlatform { ActiveScheme = PowerSchemes.Balanced, EnergySaverOn = true };
+
+        var findings = await Run(platform, laptop ? Laptop : Desktop, commands: commands);
+
+        var finding = Get(Acknowledgements.Apply(new ModuleResult("M05", "Alimentation", findings, TimeSpan.Zero), marked).Findings, id);
+        Assert.Equal((FindingStatus.Info, FindingStatus.Improvable), (finding.Status, finding.AcknowledgedFrom));
+        Assert.StartsWith(EnergySaverNote, finding.Explanation, StringComparison.Ordinal);
     }
 
     /// <summary>Portable à deux groupes de cœurs X3D : sans choix de la personne, MAUS ne conseille pas de mode sur secteur, comme sur un fixe.</summary>
@@ -1091,6 +1242,50 @@ public class PowerModuleTests
         Assert.Null(PowerCapabilities.Parse(new byte[16]));
     }
 
+    /// <summary>
+    /// Seules les trois valeurs documentées disent quelque chose. Un autre réglage (ici l'ancien économiseur de batterie), une autre taille ou une
+    /// structure coupée ne disent rien.
+    /// </summary>
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    [InlineData(3, null)]
+    [InlineData(-1, null)]
+    public void Energy_saver_status_is_read_from_the_native_setting(int value, bool? expected)
+    {
+        const string energySaver = "550e8400-e29b-41d4-a716-446655440000";
+
+        Assert.Equal(expected, EnergySaver.Parse(Setting(energySaver, 4, value)));
+        Assert.Null(EnergySaver.Parse(Setting("e00958c0-c213-4ace-ac77-fecced2eeea5", 4, value)));
+        Assert.Null(EnergySaver.Parse(Setting(energySaver, 1, value)));
+        Assert.Null(EnergySaver.Parse(Setting(energySaver, 4, value).AsSpan(0, 20)));
+        Assert.Null(EnergySaver.Parse([]));
+
+        static byte[] Setting(string id, int size, int value)
+        {
+            var buffer = new byte[24];
+            new Guid(id).TryWriteBytes(buffer);
+            BinaryPrimitives.WriteInt32LittleEndian(buffer.AsSpan(16), size);
+            BinaryPrimitives.WriteInt32LittleEndian(buffer.AsSpan(20), value);
+            return buffer;
+        }
+    }
+
+    /// <summary>
+    /// Lecture du vrai Windows : un Windows 11 à partir de la 24H2 répond dès l'abonnement. Une version plus ancienne, ou un serveur (GitHub
+    /// Actions), peut se taire : rien n'est alors levé.
+    /// </summary>
+    [Fact]
+    public void Windows_says_if_its_energy_saver_is_on_without_administrator_rights()
+    {
+        var windows = WindowsInfo.Read(new WindowsRegistryReader());
+
+        var on = new Win32PowerPlatform().IsEnergySaverOn(TimeSpan.FromSeconds(5));
+
+        Assert.True(on is not null || windows.Build < 26100 || windows.EditionId.StartsWith("Server", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Efficiency_classes_are_counted_per_core()
     {
@@ -1157,6 +1352,20 @@ public class PowerModuleTests
         new PowerModule(platform).DetectAsync(
             TestContext.Create(registry, cim, commands, hardware: hardware ?? Desktop, packages: packages).WithPreferences(UserPreferences.Default with { LaptopPower = choice }),
             CancellationToken.None);
+
+    /// <summary>Les constats du même PC branché, économiseur d'énergie éteint puis actif.</summary>
+    private static async Task<(IReadOnlyList<Finding> Off, IReadOnlyList<Finding> On)> EnergySaverOffThenOn(
+        FakePowerPlatform platform, HardwareProfile hardware, Guid acMode, string list, string package = "Autre.Application", LaptopPowerChoice choice = LaptopPowerChoice.NotChosen)
+    {
+        var registry = new FakeRegistry().Set(RegistryHive.LocalMachine, PowerModule.SchemesKey, "ActiveOverlayAcPowerScheme", acMode.ToString("D"));
+        var commands = new FakeCommands().Answer("powercfg /list", list);
+        var packages = new FakePackages().Add(package);
+        var off = await Run(platform, hardware, registry, commands, packages: packages, choice: choice);
+        platform.EnergySaverOn = true;
+        return (off, await Run(platform, hardware, registry, commands, packages: packages, choice: choice));
+    }
+
+    private static string Json(IEnumerable<Finding> findings) => JsonSerializer.Serialize(findings);
 
     private static Finding Get(IReadOnlyList<Finding> findings, string id) => findings.Single(f => f.Id == id);
 

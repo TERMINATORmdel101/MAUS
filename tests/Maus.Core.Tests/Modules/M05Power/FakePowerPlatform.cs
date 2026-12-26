@@ -11,6 +11,13 @@ internal sealed class FakePowerPlatform : IPowerPlatform, Maus.Core.Platform.IPo
 
     public EffectivePowerMode? EffectiveMode { get; set; } = EffectivePowerMode.Balanced;
 
+    public bool? PluggedIn { get; set; } = true;
+
+    public bool? EnergySaverOn { get; set; } = false;
+
+    /// <summary>Lectures de l'économiseur d'énergie demandées par le module.</summary>
+    public int EnergySaverReads { get; private set; }
+
     public int? EfficiencyClasses { get; set; } = 1;
 
     public IReadOnlyList<string>? WakeArmedDevices { get; set; } = [];
@@ -27,6 +34,14 @@ internal sealed class FakePowerPlatform : IPowerPlatform, Maus.Core.Platform.IPo
 
     public Task<EffectivePowerMode?> GetEffectivePowerModeAsync(TimeSpan timeout, CancellationToken cancellationToken) =>
         Failure is null ? Task.FromResult(EffectiveMode) : throw Failure;
+
+    public bool? IsPluggedIn() => Failure is null ? PluggedIn : throw Failure;
+
+    public bool? IsEnergySaverOn(TimeSpan timeout)
+    {
+        EnergySaverReads++;
+        return Failure is null ? EnergySaverOn : throw Failure;
+    }
 
     public int? GetEfficiencyClassCount() => Failure is null ? EfficiencyClasses : throw Failure;
 

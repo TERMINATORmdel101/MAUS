@@ -12,6 +12,7 @@ namespace Maus.Core.Modules.M05Power;
 /// au réglage proposé pour le profil du PC : fixe, fixe Ryzen X3D à deux CCD, fixe Intel hybride ou portable.
 /// Vérifie aussi le démarrage rapide, la veille moderne et les utilitaires constructeur. Le démarrage rapide, « Utilisation normale » sur un
 /// fixe ordinaire et le mode qu'un utilitaire constructeur peut avoir réglé sont laissés au choix (<see cref="Finding.IsChoice"/>).
+/// L'économiseur d'énergie de Windows actif sur un PC branché est dit, sans en faire un défaut.
 /// </summary>
 public sealed class PowerModule : Fixes.IFixableModule
 {
@@ -48,6 +49,12 @@ public sealed class PowerModule : Fixes.IFixableModule
 
     private static readonly TimeSpan CommandTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan EffectiveModeTimeout = TimeSpan.FromSeconds(3);
+
+    /// <summary>
+    /// Windows 11 24H2 : la première version dont l'économiseur d'énergie peut être actif sur un PC branché (Microsoft Learn, « Energy Saver »,
+    /// lu le 26/12/2026). L'économiseur de batterie d'avant s'arrête dès que le PC est branché (« EnergySaverStatus Enum ») : rien à y lire.
+    /// </summary>
+    private const int EnergySaverBuild = 26100;
 
     private readonly IPowerPlatform _platform;
 
@@ -108,6 +115,15 @@ public sealed class PowerModule : Fixes.IFixableModule
             planFinding = planFinding with { Fixable = PlanPreselectsFix(context.Hardware, isIntelHybrid, capabilities, listed, registry, context.Preferences.LaptopPower, oemUtilities.Count > 0) };
         }
 
+        // L'économiseur d'énergie est dit par le constat du mode sur secteur, ou par celui du mode de gestion quand le premier n'existe pas (fixe
+        // ordinaire). Un autre mode qu'« Utilisation normale », s'il est à changer, garde sa raison : l'étape Plan la reprend pour sa correction.
+        var energySaverOnAc = IsEnergySaverOnAc(context.Windows);
+        var hasAcMode = plan?.Kind == SchemeKind.Balanced && profile is PowerProfile.Laptop or PowerProfile.DesktopX3D or PowerProfile.DesktopHybrid or PowerProfile.DesktopModernStandby;
+        if (energySaverOnAc && !hasAcMode && (plan?.Kind == SchemeKind.Balanced || !planFinding.IsDeviation))
+        {
+            planFinding = WithEnergySaver(planFinding, powerPage);
+        }
+
         var findings = new List<Finding>
         {
             // Mesure interne pour l'étape Plan : ce que powercfg a listé, absente si powercfg n'a pas répondu.
@@ -115,9 +131,10 @@ public sealed class PowerModule : Fixes.IFixableModule
                 ? planFinding
                 : planFinding with { Measures = new Dictionary<string, double> { [HighPerformanceListedMeasure] = listed.Any(s => s.Guid == PowerSchemes.HighPerformance) ? 1 : 0 } },
         };
-        if (plan?.Kind == SchemeKind.Balanced && profile is PowerProfile.Laptop or PowerProfile.DesktopX3D or PowerProfile.DesktopHybrid or PowerProfile.DesktopModernStandby)
+        if (hasAcMode)
         {
-            findings.Add(EvaluateAcMode(overlays, profile, noAdviceOnAc, context.Preferences.LaptopPower, oemUtilities, powerPage));
+            var acMode = EvaluateAcMode(overlays, profile, noAdviceOnAc, context.Preferences.LaptopPower, oemUtilities, powerPage);
+            findings.Add(energySaverOnAc ? WithEnergySaver(acMode, powerPage) : acMode);
             if (profile == PowerProfile.Laptop)
             {
                 findings.Add(EvaluateDcMode(overlays, context.Preferences.LaptopPower, oemUtilities, powerPage));
@@ -569,6 +586,28 @@ public sealed class PowerModule : Fixes.IFixableModule
         : finding with { Explanation = finding.Explanation + " " + FasterModeNote };
 
     /// <summary>
+    /// Dit que l'économiseur d'énergie est actif sur un PC branché. « Conforme » devient une information, jamais un écart : c'est peut-être
+    /// voulu. Le conseil déjà donné vient après : tant que l'économiseur est actif, le mode d'alimentation ne se change pas dans Paramètres
+    /// (Microsoft Learn, « Energy Saver »). Un mode qui n'a pas pu être lu reste illisible.
+    /// </summary>
+    private static Finding WithEnergySaver(Finding finding, string powerPage)
+    {
+        if (finding.Status == FindingStatus.Unknown)
+        {
+            return finding;
+        }
+
+        var advice = T("Rien à faire si c'est votre choix. Sinon, désactivez l'économiseur d'énergie dans {0}.", powerPage);
+        finding = finding with
+        {
+            Explanation = T("L'économiseur d'énergie de Windows est actif alors que le PC est branché : il réduit la consommation, au prix d'un peu de vitesse.") + " " + finding.Explanation,
+            Advice = finding.Advice is null ? advice : advice + " " + finding.Advice,
+            SettingsPage = PowerSettingsPage,
+        };
+        return finding.Status == FindingStatus.Ok ? finding with { Status = FindingStatus.Info, Severity = Severity.Info, Expected = null } : finding;
+    }
+
+    /// <summary>
     /// Mode d'un portable que la personne n'a pas choisi dans MAUS, sur un PC où un utilitaire constructeur peut l'avoir réglé : laissé au choix.
     /// </summary>
     private static Finding LeftToOemUtility(Finding finding, LaptopPowerChoice choice, IReadOnlyList<string> oemUtilities, string powerPage) =>
@@ -858,6 +897,15 @@ public sealed class PowerModule : Fixes.IFixableModule
             return null;
         }
     }
+
+    /// <summary>
+    /// L'économiseur d'énergie est actif alors que le PC est branché ; sur batterie, il est normal. <c>false</c> aussi quand la source de courant
+    /// ou l'économiseur n'a pas pu être lu : les constats restent alors ce qu'ils sont sans lui.
+    /// </summary>
+    private bool IsEnergySaverOnAc(WindowsInfo windows) =>
+        windows.Build >= EnergySaverBuild
+        && CallPlatform(_platform.IsPluggedIn) == true
+        && CallPlatform(() => _platform.IsEnergySaverOn(EffectiveModeTimeout)) == true;
 
     private static Finding DescribeEffectiveMode(EffectivePowerMode? mode)
     {
