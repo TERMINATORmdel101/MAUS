@@ -766,7 +766,7 @@ function Start-Optimizing {
 }
 
 # Ce que la coupure a laissé : chaque valeur « Applied » est en place, une valeur « Pending » est l'ancienne ou la nouvelle, rien d'autre.
-function Compare-Cut($Session, [int]$Checked) {
+function Compare-Cut($Session, [int]$Checked, [switch]$Closed) {
     foreach ($entry in $Session.entries) {
         $now = Read-Setting $entry.key
         $new = Test-Same $now $entry.after; $old = Test-Same $now $entry.before
@@ -776,7 +776,9 @@ function Compare-Cut($Session, [int]$Checked) {
     }
     $done = @($Session.entries | Where-Object { $_.state -eq 'Applied' } | ForEach-Object { $_.changeId } | Sort-Object -Unique).Count
     Write-Host "Coupé après $done correction(s) sur $Checked."
-    if ($done -lt 1 -or $done -ge $Checked) { Add-Ecart "la coupure n'est pas tombée au milieu : $done correction(s) sur $Checked" }
+    # Fermé par la croix, MAUS dit que les suivantes ne seront « peut-être » pas faites : le moteur met un instant à voir la fenêtre fermée, et les
+    # finit parfois toutes. Arrêté d'un coup, il ne peut pas les avoir finies.
+    if ($done -lt 1 -or ($done -ge $Checked -and -not $Closed)) { Add-Ecart "la coupure n'est pas tombée au milieu : $done correction(s) sur $Checked" }
 }
 
 function Wait-NoMaus([string]$Why) {
@@ -842,7 +844,7 @@ function Test-KilledDuringFix {
     Close-Maus
 }
 
-# La croix pendant les corrections, puis « Oui » à « Fermer MAUS ? » : la correction commencée va au bout, et les dernières ne sont pas faites.
+# La croix pendant les corrections, puis « Oui » à « Fermer MAUS ? » : la correction commencée va au bout, et rien ne reste à moitié.
 function Test-ClosedDuringFix {
     $run = Start-Optimizing
     Push-Button (Get-Answer (Wait-Question 'Protection du système coupée') 'Oui')
@@ -862,7 +864,7 @@ function Test-ClosedDuringFix {
     Wait-NoMaus 'après la croix'
     if ($script:maus.ExitCode -ne 0) { Add-Ecart "MAUS, fermé pendant les corrections, a rendu le code $($script:maus.ExitCode)" }
     $session = Get-Session | Where-Object { $_.id -eq $cut.Session.id }
-    Compare-Cut $session $run.Checked
+    Compare-Cut $session $run.Checked -Closed
     foreach ($entry in $session.entries) { if ($entry.state -eq 'Pending') { Add-Ecart "$($entry.changeTitle) : commencée, et pas menée au bout" } }
     Open-Maus
     Test-CutNotice $true 'après la croix'
