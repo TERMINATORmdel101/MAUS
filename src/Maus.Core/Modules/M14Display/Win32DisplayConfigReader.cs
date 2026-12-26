@@ -12,6 +12,10 @@ internal sealed unsafe partial class Win32DisplayConfigReader : IDisplayConfigRe
 {
     private const uint QdcOnlyActivePaths = 0x2;
     private const uint QdcVirtualModeAware = 0x10;
+    private const uint QdcVirtualRefreshRateAware = 0x40;
+    private const uint PathSupportVirtualMode = 0x8;
+    private const uint PathBoostRefreshRate = 0x10;
+    private const uint ModeInfoTypeTarget = 2;
     private const int ErrorInsufficientBuffer = 122;
     private const uint DisplayInterlaced = 0x2;
     private const int MaxModes = 4096;
@@ -28,7 +32,7 @@ internal sealed unsafe partial class Win32DisplayConfigReader : IDisplayConfigRe
     {
         try
         {
-            return ReadCore();
+            return ReadCore(Query);
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
         {
@@ -36,17 +40,21 @@ internal sealed unsafe partial class Win32DisplayConfigReader : IDisplayConfigRe
         }
     }
 
-    private static List<DisplayPath>? ReadCore()
+    /// <param name="query"><see cref="Query"/>, ou des réponses simulées : aucun essai ne peut régler un écran sur « Dynamique ».</param>
+    internal static List<DisplayPath>? ReadCore(Func<uint, (PathInfo[] Paths, ModeInfo[] Modes)?> query)
     {
-        var paths = QueryPaths();
-        if (paths is null)
+        if (query(QdcOnlyActivePaths | QdcVirtualModeAware) is not { } active)
         {
             return null;
         }
 
+        // Seconde demande, seulement pour reconnaître « Dynamique » : son drapeau, de Windows 11, annonce que MAUS connaît la fréquence virtuelle
+        // (Microsoft Learn, « QueryDisplayConfig »). La page ne dit pas ce qu'il change à celle d'un écran ordinaire : tout ce que MAUS affiche pour
+        // lui vient donc toujours de la première. Refusée (Windows plus ancien), elle ne change rien.
+        var aware = query(QdcOnlyActivePaths | QdcVirtualModeAware | QdcVirtualRefreshRateAware);
         var adapterNames = ReadAdapterNames();
         var result = new List<DisplayPath>();
-        foreach (var path in paths)
+        foreach (var path in active.Paths)
         {
             var sourceName = ReadSourceName(path);
             var target = ReadTargetName(path);
@@ -61,7 +69,8 @@ internal sealed unsafe partial class Win32DisplayConfigReader : IDisplayConfigRe
                 Output = (OutputTechnology)(target.Output ?? path.OutputTechnology),
                 Width = current?.Width ?? 0,
                 Height = current?.Height ?? 0,
-                RefreshHz = path.RefreshDenominator == 0 ? null : (double)path.RefreshNumerator / path.RefreshDenominator,
+                RefreshHz = Rate(path.RefreshNumerator, path.RefreshDenominator),
+                Dynamic = aware is { } answer ? DynamicOf(Array.Find(answer.Paths, p => p.Target == path.Target), answer.Modes) : null,
                 NativeWidth = preferred?.Width,
                 NativeHeight = preferred?.Height,
                 Modes = sourceName.Length > 0 ? ReadModes(sourceName) : [],
@@ -72,9 +81,29 @@ internal sealed unsafe partial class Win32DisplayConfigReader : IDisplayConfigRe
         return result;
     }
 
-    private static PathInfo[]? QueryPaths()
+    /// <summary>
+    /// Les deux fréquences d'un écran réglé sur « Dynamique » : Windows monte de lui-même de la fréquence virtuelle, celle du chemin, à la
+    /// fréquence physique, celle du mode cible (<c>DISPLAYCONFIG_PATH_BOOST_REFRESH_RATE</c>, Windows 11 ; Microsoft Learn,
+    /// « DISPLAYCONFIG_PATH_INFO »). <c>null</c> sans ce drapeau, ou si les deux ne se lisent pas : l'écran est jugé comme un écran ordinaire.
+    /// </summary>
+    internal static DynamicRefresh? DynamicOf(PathInfo path, ModeInfo[] modes)
     {
-        const uint flags = QdcOnlyActivePaths | QdcVirtualModeAware;
+        // Le champ de l'index en contient deux si le chemin accepte les modes virtuels : celui du mode cible est dans les 16 bits du haut
+        // (Microsoft Learn, « DISPLAYCONFIG_PATH_TARGET_INFO »).
+        var index = (path.Flags & PathSupportVirtualMode) != 0 ? path.TargetModeInfoIdx >> 16 : path.TargetModeInfoIdx;
+        return (path.Flags & PathBoostRefreshRate) != 0
+            && index < modes.Length && modes[index] is { InfoType: ModeInfoTypeTarget } mode && mode.Target == path.Target
+            && Rate(path.RefreshNumerator, path.RefreshDenominator) is { } low && low > 0
+            && Rate(mode.VSyncNumerator, mode.VSyncDenominator) is { } high && high > low
+            ? new DynamicRefresh(low, high)
+            : null;
+    }
+
+    private static double? Rate(uint numerator, uint denominator) => denominator == 0 ? null : (double)numerator / denominator;
+
+    /// <summary>Chemins actifs et leurs modes ; les index des premiers ne valent que pour les seconds de la même réponse.</summary>
+    internal static (PathInfo[] Paths, ModeInfo[] Modes)? Query(uint flags)
+    {
         for (var attempt = 0; attempt < 3; attempt++)
         {
             uint pathCount;
@@ -98,7 +127,7 @@ internal sealed unsafe partial class Win32DisplayConfigReader : IDisplayConfigRe
                 continue;
             }
 
-            return status == 0 ? paths[..(int)pathCount] : null;
+            return status == 0 ? (paths[..(int)pathCount], modes[..(int)modeCount]) : null;
         }
 
         return null;
@@ -205,7 +234,7 @@ internal sealed unsafe partial class Win32DisplayConfigReader : IDisplayConfigRe
 
     /// <summary><c>DISPLAYCONFIG_PATH_INFO</c> (72 octets) : source (20), cible (48), drapeaux (4).</summary>
     [StructLayout(LayoutKind.Sequential)]
-    private struct PathInfo
+    internal struct PathInfo
     {
         public uint SourceLuidLow;
         public int SourceLuidHigh;
@@ -225,13 +254,30 @@ internal sealed unsafe partial class Win32DisplayConfigReader : IDisplayConfigRe
         public int TargetAvailable;
         public uint TargetStatusFlags;
         public uint Flags;
+
+        /// <summary>L'écran du chemin : sa carte graphique, puis son numéro.</summary>
+        public readonly (uint, int, uint) Target => (TargetLuidLow, TargetLuidHigh, TargetId);
     }
 
-    /// <summary><c>DISPLAYCONFIG_MODE_INFO</c> (64 octets), lu seulement pour dimensionner le tampon.</summary>
+    /// <summary>
+    /// <c>DISPLAYCONFIG_MODE_INFO</c> (64 octets). À partir de <see cref="PixelRate"/>, les champs sont ceux d'un mode cible
+    /// (<c>DISPLAYCONFIG_VIDEO_SIGNAL_INFO</c>) : MAUS n'y lit que <c>vSyncFreq</c>.
+    /// </summary>
     [StructLayout(LayoutKind.Sequential, Size = 64)]
-    private struct ModeInfo
+    internal struct ModeInfo
     {
-        public ulong Unused;
+        public uint InfoType;
+        public uint Id;
+        public uint AdapterLuidLow;
+        public int AdapterLuidHigh;
+        public ulong PixelRate;
+        public uint HSyncNumerator;
+        public uint HSyncDenominator;
+        public uint VSyncNumerator;
+        public uint VSyncDenominator;
+
+        /// <summary>L'écran de ce mode, comme <see cref="PathInfo.Target"/>.</summary>
+        public readonly (uint, int, uint) Target => (AdapterLuidLow, AdapterLuidHigh, Id);
     }
 
     [StructLayout(LayoutKind.Sequential)]

@@ -53,6 +53,9 @@ internal sealed record AdvancedColorInfo(
     ColorEncoding Encoding,
     int BitsPerColorChannel);
 
+/// <summary>Les deux fréquences d'un écran réglé sur « Dynamique » (DRR, Windows 11) : Windows passe de lui-même de l'une à l'autre.</summary>
+internal sealed record DynamicRefresh(double LowHz, double HighHz);
+
 /// <summary>Un chemin d'affichage actif : un écran, sa source et l'adaptateur qui le pilote.</summary>
 internal sealed record DisplayPath
 {
@@ -74,8 +77,14 @@ internal sealed record DisplayPath
 
     public int Height { get; init; }
 
-    /// <summary>Fréquence exacte du chemin (<c>targetInfo.refreshRate</c>), ou <c>null</c> si illisible.</summary>
+    /// <summary>
+    /// Fréquence exacte du chemin (<c>targetInfo.refreshRate</c>), ou <c>null</c> si illisible. Pour un écran « Dynamique », Microsoft ne dit pas
+    /// laquelle des deux est rendue ici : voir <see cref="Dynamic"/>.
+    /// </summary>
     public double? RefreshHz { get; init; }
+
+    /// <summary>Écran réglé sur « Dynamique » ; <c>null</c> pour une fréquence fixe, ou si Windows ne le dit pas clairement.</summary>
+    public DynamicRefresh? Dynamic { get; init; }
 
     /// <summary>Résolution native (mode préféré de l'écran), si connue.</summary>
     public int? NativeWidth { get; init; }

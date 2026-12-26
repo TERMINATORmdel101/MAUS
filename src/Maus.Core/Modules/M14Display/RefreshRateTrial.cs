@@ -120,7 +120,8 @@ public static class RefreshRateUndo
             return new(false, T("Cet écran n'est pas branché en ce moment : rien n'a changé."));
         }
 
-        if (path.Width != kept.Width || path.Height != kept.Height || path.RefreshHz is not { } current || Math.Abs(current - kept.ToHz) > 1)
+        // « Dynamique » a été choisi depuis : la fréquence notée peut être l'une des deux, mais revenir l'enlèverait sans pouvoir le remettre.
+        if (path.Dynamic is not null || path.Width != kept.Width || path.Height != kept.Height || path.RefreshHz is not { } current || Math.Abs(current - kept.ToHz) > 1)
         {
             return new(true, T("{0} n'est plus à {1} Hz : le réglage a changé depuis, MAUS le laisse tel quel.", kept.Label, kept.ToHz));
         }
@@ -155,7 +156,7 @@ public static class RefreshRateTargets
     public static bool IsRefreshFinding(string findingId) =>
         findingId is not null && findingId.StartsWith(Prefix, StringComparison.Ordinal);
 
-    /// <summary>Relit la configuration d'affichage (lecture seule) ; <c>null</c> si l'écran est déjà au maximum ou introuvable.</summary>
+    /// <summary>Relit la configuration d'affichage (lecture seule) ; <c>null</c> si l'écran est déjà au maximum, réglé sur « Dynamique » ou introuvable.</summary>
     public static RefreshTarget? Find(string findingId) => Find(new Win32DisplayConfigReader().ReadActivePaths(), findingId);
 
     internal static RefreshTarget? Find(IReadOnlyList<DisplayPath>? paths, string findingId)
@@ -168,7 +169,7 @@ public static class RefreshRateTargets
         }
 
         var path = paths[index - 1];
-        if (path.Width <= 0 || path.Height <= 0 || path.RefreshHz is not { } current || string.IsNullOrEmpty(path.SourceName)
+        if (path.Dynamic is not null || path.Width <= 0 || path.Height <= 0 || path.RefreshHz is not { } current || string.IsNullOrEmpty(path.SourceName)
             || DisplayParsers.MaxRefreshAt(path.Modes, path.Width, path.Height) is not { } max || current >= max - Tolerance)
         {
             return null;
