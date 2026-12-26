@@ -142,7 +142,7 @@ Ces droits ne sont donnés qu'à un **moteur** séparé : il n'accepte qu'une li
 
 ## État du projet
 
-Version actuelle : **1.0.0**, en **bêta** : essayée en vrai sur très peu de PC. Commencez par un PC dont les données sont sauvegardées. Elle paraît d'abord sur GitHub, puis sur winget et le Microsoft Store, après leur validation. Elle passe plus de 8 300 tests automatiques, avec registre, WMI et matériel simulés. Ses [défauts connus](docs/criteres-beta.md#défauts-connus) sont publiés, avec ce qu'il reste à essayer.
+Version actuelle : **1.0.0**, en **bêta** : essayée en vrai sur très peu de PC. Commencez par un PC dont les données sont sauvegardées. Elle paraît d'abord sur GitHub, puis sur winget et le Microsoft Store, après leur validation. Elle passe plus de 8 700 tests automatiques, avec registre, WMI et matériel simulés. Ses [défauts connus](docs/criteres-beta.md#défauts-connus) sont publiés, avec ce qu'il reste à essayer.
 
 **Essayé en vrai**, sur les PC Windows de l'auteur, avec la 1.0.0 avant ses dernières retouches pour la première ligne, la 0.8.9 pour les deux suivantes, la 0.9.0 avant ses dernières retouches pour la quatrième, et les versions 0.8.6 à 0.8.7.2 pour les autres :
 
@@ -163,6 +163,7 @@ Version actuelle : **1.0.0**, en **bêta** : essayée en vrai sur très peu de P
 - le bouton « Voir les nouvelles scènes » du benchmark, et ces scènes sur une carte AMD dédiée, une carte Intel ou un portable ;
 - une passe du benchmark lancée avec les droits administrateur, le benchmark complet en 1080p et en 720p, une passe arrêtée par une mise en veille, une mémoire pleine ou un pilote graphique manquant ;
 - la capacité passée de la batterie sur un vrai portable, la fiche mémoire détaillée sur les autres processeurs AMD, le test Curve Optimizer sur un processeur AMD, les cartes graphiques AMD dédiées et Intel et leur Resizable BAR, les compteurs de santé d'un disque dur ou d'un SSD SATA ;
+- l'économiseur d'énergie de Windows actif sur un PC branché (sur le PC de l'auteur, MAUS l'a seulement lu éteint), et un écran réglé sur la fréquence « Dynamique » de Windows 11 ;
 - l'information sur un disque interne que l'Explorateur ne montre pas (jamais initialisé, hors connexion ou sans lettre).
 
 Dernières versions (toutes sont dans [CHANGELOG.md](CHANGELOG.md)) :
