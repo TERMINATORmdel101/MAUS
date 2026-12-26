@@ -33,7 +33,8 @@
   // GeForce 920M : puce Kepler, dans la liste 470.xx de NVIDIA (nvidia.com, « Legacy GPU ») ; la 920MX est dans la liste 580.xx.
   // Quadro M, P et GV : même branche 580, mais un autre pilote que celui des GeForce, « NVIDIA RTX Driver Release 580 ». Lu le 26/12/2026 dans
   // la recherche de pilotes de NVIDIA (40 cartes, dont la Quadro P2000 : psfid=73, pfid=841) et sur la page du 582.99, qui cite ces cartes et
-  // aucune GeForce. À relire chaque mois, à part : les deux pilotes ne sortent pas le même jour.
+  // aucune GeForce. Même recherche, même jour, pour la Quadro GP100 (pfid=839) : 582.99 aussi. À relire chaque mois, à part : les deux
+  // pilotes ne sortent pas le même jour.
   // Intel 7e à 10e génération : la page du pilote ne cite ni la 5e, ni la 6e génération (HD Graphics 510 à 530, 5300 à 6000, Iris Pro) ; elle
   // cite Apollo Lake, dont les puces sont les HD Graphics 500 et 505 (fiches d'Intel des Celeron N3350 et Pentium N4200).
   // Les branches sont testées dans l'ordre : la première dont le motif correspond au nom du GPU l'emporte.
@@ -58,7 +59,7 @@
       "id": "nvidia-r580-quadro",
       "vendor": "Nvidia",
       "label": "branche 580 de maintenance (Maxwell, Pascal, Volta)",
-      "namePattern": "Quadro\\s*(M|P|GV)\\d",
+      "namePattern": "Quadro\\s*(M|P|GP|GV)\\d",
       "scheme": "NvidiaMarketing",
       "latestVersion": "582.99",
       "releasedOn": "2026-10-21",

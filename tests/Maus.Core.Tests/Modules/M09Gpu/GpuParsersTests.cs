@@ -134,6 +134,7 @@ public class GpuParsersTests
     [InlineData(HardwareVendor.Nvidia, "NVIDIA GeForce GTX 970", "nvidia-r580-legacy")]
     [InlineData(HardwareVendor.Nvidia, "NVIDIA Quadro P2000", "nvidia-r580-quadro")]
     [InlineData(HardwareVendor.Nvidia, "NVIDIA Quadro M1200", "nvidia-r580-quadro")]
+    [InlineData(HardwareVendor.Nvidia, "NVIDIA Quadro GP100", "nvidia-r580-quadro")]
     [InlineData(HardwareVendor.Nvidia, "NVIDIA Quadro GV100", "nvidia-r580-quadro")]
     [InlineData(HardwareVendor.Nvidia, "NVIDIA Quadro T1000", "nvidia-game-ready")]
     [InlineData(HardwareVendor.Amd, "Radeon RX 580 Series", "amd-polaris-vega")]
