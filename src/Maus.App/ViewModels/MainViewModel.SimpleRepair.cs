@@ -302,7 +302,7 @@ public sealed partial class MainViewModel
             else
             {
                 // Rien n'a commencé : MAUS n'applique pas de correction ici, ou ne propose plus aucune de celles qui étaient cochées.
-                SimpleRepairReport = said ? FixReport
+                SimpleRepairReport = said ? FixReportForHome
                     : BlockingReason is { } blocked ? blocked
                     : ChosenChanges().Count == 0 ? SimpleHomeViewModel.LeftOutText(chosen.Count)
                     : T("Rien n'a été changé.");
