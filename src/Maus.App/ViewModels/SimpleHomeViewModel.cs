@@ -582,10 +582,28 @@ public sealed class SimpleHomeViewModel : ObservableObject
         }
     }
 
-    public string LastFixText => LastFix is { } at ? T("Dernières corrections : {0:g}", at.LocalDateTime) : string.Empty;
+    /// <summary>
+    /// Début de corrections que l'arrêt de MAUS ou du PC a coupées, tant que le journal n'a pas dit lesquelles sont faites ; <c>null</c> sinon.
+    /// </summary>
+    public DateTimeOffset? FixesCutAt
+    {
+        get => _fixesCutAt;
+        set
+        {
+            if (SetProperty(ref _fixesCutAt, value))
+            {
+                Refresh(nameof(LastFixText), nameof(ShowLastFix));
+            }
+        }
+    }
+
+    private DateTimeOffset? _fixesCutAt;
+
+    public string LastFixText => FixesCutAt is { } cut ? T("Corrections interrompues : {0:g}", cut.LocalDateTime)
+        : LastFix is { } at ? T("Dernières corrections : {0:g}", at.LocalDateTime) : string.Empty;
 
     /// <summary>Accueil seulement : le lendemain d'une correction, le chemin vers l'Historique n'est plus sous les yeux.</summary>
-    public bool ShowLastFix => IsReady && LastFix is not null;
+    public bool ShowLastFix => IsReady && (FixesCutAt ?? LastFix) is not null;
 
     /// <summary>
     /// Des corrections, des annulations ou une réparation de Windows attendent encore un redémarrage du PC, peut-être demandé avant que MAUS se

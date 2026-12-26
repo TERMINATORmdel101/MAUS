@@ -789,8 +789,14 @@ function Wait-NoMaus([string]$Why) {
 function Test-CutNotice([bool]$Expected, [string]$When) {
     $said = Find-Item $kinds::Text "s'est arrêté avant la fin des corrections"
     if ($Expected -and -not $said) { Add-Ecart "$When, l'accueil ne dit pas que les corrections ont été coupées" }
+    if ($Expected -and -not (Find-Item $kinds::Text '^Corrections interrompues')) { Add-Ecart "$When, l'accueil donne la coupure pour des corrections faites" }
     if ($Expected -and -not (Find-Button "^Voir l'Historique$")) { Add-Ecart "$When, l'accueil ne mène pas à l'Historique" }
     if (-not $Expected -and $said) { Add-Ecart "$When, l'accueil parle encore de la coupure : $(Get-Name $said)" }
+}
+
+# L'Historique, une fois lu, répond à cet avis.
+function Test-CutAnswer([string]$When) {
+    try { $null = Wait-For "réponse de l'Historique" 20 { Find-Item $kinds::Text "interrompues par l'arrêt de MAUS ou du PC" } } catch { Add-Ecart "$When, l'Historique ne dit pas ce que sont devenues les corrections coupées" }
 }
 
 # MAUS et son moteur arrêtés d'un coup, une valeur notée « à écrire » : c'est ce que laisse un PC éteint, sauf ce que Windows n'avait pas
@@ -811,6 +817,7 @@ function Test-KilledDuringFix {
     Test-CutNotice $true "après l'arrêt d'un coup"
     Open-History
     Save-Screen 'historique-coupe'
+    Test-CutAnswer "après l'arrêt d'un coup"
     if (-not (Find-Item $kinds::Text 'interrompue : à vérifier$')) { Add-Ecart "l'Historique ne dit pas que cette séance a été interrompue" }
     $fold = Wait-For '« Corrections de cette séance »' 30 { if ($g = Find-Item $kinds::Group '^Corrections de cette séance') { $g } else { Find-Button '^Corrections de cette séance' } }
     if ($fold.Current.ControlType -eq $kinds::Group) { $fold.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand() } else { $fold.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle() }
@@ -860,6 +867,7 @@ function Test-ClosedDuringFix {
     Open-Maus
     Test-CutNotice $true 'après la croix'
     Undo-FromHistory @($session.id)
+    Test-CutAnswer 'après la croix'
     Close-Maus
 }
 

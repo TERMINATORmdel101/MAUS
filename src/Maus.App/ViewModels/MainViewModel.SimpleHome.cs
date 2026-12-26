@@ -189,7 +189,8 @@ public sealed partial class MainViewModel
         home.NeedsPermission = !ElevationState.Current.IsFull;
         home.MoreToolsShown = _moreTools;
         home.LastTest = lastTest;
-        home.LastFix = new[] { RememberedFix(), FixesCutShort() }.Max();
+        home.LastFix = RememberedFix();
+        home.FixesCutAt = FixesCutShort();
         TellFixesCutShort();
         home.RestartNote = HasRestartPending ? RestartPendingNote : null;
         ShowWeeklyProblems(home, lastTest);
@@ -328,10 +329,13 @@ public sealed partial class MainViewModel
     /// </summary>
     private string? _refusedChoice;
 
-    /// <summary>Le choix refusé, à la suite de ce que le bandeau montre déjà (test arrêté, compte rendu, consigne) ; sans refus, rien ne change.</summary>
+    /// <summary>
+    /// Le choix refusé, à la suite de ce que le bandeau montre déjà (test arrêté, compte rendu, consigne), et l'avis d'une coupure devant ; sans
+    /// l'un ni l'autre, rien ne change.
+    /// </summary>
     private void ShowRefusal(SimpleHomeViewModel home)
     {
-        if (_refusedChoice is not null)
+        if (_refusedChoice is not null || TellsCut)
         {
             var kept = home.LastingNotice == _homeBanner;
             ShowBanner(home, kept ? _homeStanding : home.LastingNotice, kept ? _homeAnswer : null);
