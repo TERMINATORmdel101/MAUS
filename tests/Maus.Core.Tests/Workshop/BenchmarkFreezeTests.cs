@@ -65,14 +65,29 @@ public sealed class BenchmarkFreezeTests
             $".NET ne tire plus les mêmes nombres ({string.Join(", ", drawn.Select(n => FormattableString.Invariant($"{n}f")))}) : les rochers de l'anneau et le décor des autres scènes ont changé de place. Image changée : nouvelle édition, avec l'accord de l'auteur.");
     }
 
-    /// <summary>Ce qui ne change pas une empreinte : une ligne de commentaire, une fin de ligne. Tout le reste la change.</summary>
+    /// <summary>
+    /// Ce qui ne change pas une empreinte : une ligne de commentaire, une fin de ligne de Windows ou d'Unix. Tout le reste la change. Un
+    /// « \r » seul ne finit pas une ligne : le compilateur de shaders lit la suite comme du commentaire.
+    /// </summary>
     [Theory]
     [InlineData("float a = 1.0;\nfloat b = 2.0;\n", true)]
     [InlineData("// un autre texte\r\nfloat a = 1.0;\r\nfloat b = 2.0;\r\n", true)]
     [InlineData("float a = 1.0;\r\nfloat b = 2.1;\r\n", false)]
     [InlineData("float a = 1.0; // en bout de ligne\r\nfloat b = 2.0;\r\n", false)]
+    [InlineData("float a = 1.0;\r\n    // un commentaire\rfloat b = 2.0;\r\n", false)]
     public void Only_the_code_counts_in_a_fingerprint(string text, bool same) =>
         Assert.Equal(same, Fingerprint(text) == Fingerprint("float a = 1.0;\r\n    // un commentaire\r\nfloat b = 2.0;\r\n"));
+
+    /// <summary>
+    /// Trois lignes de commentaire qui changent le shader, sans erreur ni avertissement : « \ » au bout avale la ligne suivante, une ligne
+    /// glissée dans une macro l'arrête là, « */ » ferme un bloc. L'empreinte les voit : la même, sans cette ligne, est différente.
+    /// </summary>
+    [Theory]
+    [InlineData("x += 1.0;\n// mesures : C:\\mesures\\\nx *= 2.0;")]
+    [InlineData("#define PLUS x += 1.0; \\\n// la suite\nx *= 2.0;")]
+    [InlineData("/*\n// */\nx *= 2.0;")]
+    public void A_comment_that_touches_the_code_counts(string text) =>
+        Assert.NotEqual(Fingerprint(text), Fingerprint(string.Join('\n', text.Split('\n').Where(line => !line.StartsWith("//", StringComparison.Ordinal)))));
 
     [Fact]
     public void The_message_names_every_change_and_gives_all_the_lines_at_once()
@@ -116,13 +131,21 @@ public sealed class BenchmarkFreezeTests
     }));
 
     /// <summary>
-    /// Empreinte du code seul. Les lignes de commentaire (« // » en tête, après des espaces ou non) n'y sont pas, et les fins de ligne sont
-    /// ramenées à une seule sorte : git n'écrit pas les mêmes sur ce PC et sur GitHub.
+    /// Empreinte du code seul. Les lignes de commentaire (« // » en tête, après des espaces ou non) n'y sont pas, sauf celles qui touchent au
+    /// code (<see cref="A_comment_that_touches_the_code_counts"/>). Les fins de ligne sont ramenées à une seule sorte : git n'écrit pas les
+    /// mêmes sur ce PC et sur GitHub.
     /// </summary>
     private static string Fingerprint(string text)
     {
-        var code = text.ReplaceLineEndings("\n").Split('\n').Where(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal));
+        var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        var code = lines.Where((line, i) => !IsOnlyComment(line) || (i > 0 && RunsOn(lines[i - 1])));
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', code))))[..16];
+
+        static bool IsOnlyComment(string line) =>
+            line.TrimStart().StartsWith("//", StringComparison.Ordinal) && !RunsOn(line) && !line.Contains("*/", StringComparison.Ordinal);
+
+        // DXC accepte aussi des espaces après « \ ».
+        static bool RunsOn(string line) => line.TrimEnd().EndsWith('\\');
     }
 
     /// <summary>Le message d'un essai rouge ; <c>null</c> si rien n'a changé. Écrit pour qui ne connaît pas le benchmark.</summary>
