@@ -557,6 +557,20 @@ public sealed class MainViewModelTests
         Assert.False(bench.ViewModel.IsApplying);
     });
 
+    /// <summary>La raison finit déjà par un point : la phrase qui l'entoure n'en ajoute pas un second.</summary>
+    [Fact]
+    public void An_interrupted_fix_gives_its_reason_without_a_double_period() => UiThread.Run(async () =>
+    {
+        using var bench = Audited(TestBench.Change("M06.a"));
+        bench.Fake.Answers["ApplyAsync"] = _ => new TimeoutException();
+        await bench.ViewModel.RunAuditAsync();
+
+        await bench.ViewModel.ApplyAsync();
+
+        Assert.StartsWith("Les corrections ont été interrompues : Windows n'a pas répondu à temps.", bench.ViewModel.FixReport, StringComparison.Ordinal);
+        Assert.Contains("redémarrez le PC. Consultez la page « Historique »", bench.ViewModel.FixReport, StringComparison.Ordinal);
+    });
+
     [Fact]
     public void After_an_interrupted_fix_the_history_never_says_that_nothing_was_changed() => UiThread.Run(async () =>
     {

@@ -591,7 +591,7 @@ public sealed partial class MainViewModel
             }
 
             SetApplyStep(0);
-            FixReport = T("Les corrections ont été interrompues : {0}. Consultez la page « Historique » pour annuler ce qui a été fait.", Maus.Core.Diagnostics.ErrorText.For(ex)) + NoNewAuditNote();
+            FixReport = T("Les corrections ont été interrompues : {0}. Consultez la page « Historique » pour annuler ce qui a été fait.", Maus.Core.Diagnostics.ErrorText.For(ex).TrimEnd('.')) + NoNewAuditNote();
             end = [FixReport];
         }
         finally
