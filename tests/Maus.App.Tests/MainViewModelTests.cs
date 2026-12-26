@@ -1121,6 +1121,46 @@ public sealed class MainViewModelTests
         Assert.DoesNotContain("SetScheduleAsync", bench.Fake.Calls);
     });
 
+    /// <summary>Lancé depuis une clé USB, l'audit de la semaine est refusé avec la raison, sans question à Windows ; « Désactivé » reste accepté.</summary>
+    [Fact]
+    public void Weekly_audit_is_refused_from_a_removable_drive_and_off_is_still_accepted() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.ViewModel.CurrentExecutable = @"E:\MAUS\MAUS.exe";
+        bench.ViewModel.IsOnRemovableDrive = _ => true;
+        bench.Fake.Answers["GetScheduleAsync"] = _ => new ScheduleState(DayOfWeek.Monday, @"E:\MAUS\MAUS.exe");
+        await bench.ViewModel.LoadWeeklySettingsAsync();
+
+        bench.ViewModel.ScheduleChoice = bench.ViewModel.ScheduleOptions.Single(o => o.Value == DayOfWeek.Friday);
+        await Until(() => bench.ViewModel.HasScheduleResult);
+
+        Assert.Contains("un lecteur que l'on retire", bench.ViewModel.ScheduleResult, StringComparison.Ordinal);
+        Assert.Empty(bench.Questions);
+        Assert.DoesNotContain("SetScheduleAsync", bench.Fake.Calls);
+
+        bench.ViewModel.ScheduleChoice = bench.ViewModel.ScheduleOptions[0];
+        await Until(() => bench.Fake.Calls.Contains("SetScheduleAsync"));
+
+        Assert.Contains("SetScheduleAsync", bench.Fake.Calls);
+    });
+
+    /// <summary>Hors de Program Files et du Store, la question dit que le dossier déplacé fera perdre l'audit.</summary>
+    [Fact]
+    public void Weekly_audit_from_another_folder_says_in_the_question_what_happens_if_it_moves() => UiThread.Run(async () =>
+    {
+        using var bench = new TestBench();
+        bench.ViewModel.CurrentExecutable = @"D:\Outils\MAUS\MAUS.exe";
+        bench.ViewModel.IsOnRemovableDrive = _ => false;
+        await bench.ViewModel.LoadWeeklySettingsAsync();
+        bench.Answer = (_, _) => false;
+
+        bench.ViewModel.ScheduleChoice = bench.ViewModel.ScheduleOptions.Single(o => o.Value == DayOfWeek.Friday);
+        await Until(() => bench.Questions.Count > 0);
+
+        Assert.Contains("si ce dossier est déplacé ou supprimé", Assert.Single(bench.Questions).Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("SetScheduleAsync", bench.Fake.Calls);
+    });
+
     private static async Task Until(Func<bool> done)
     {
         for (var i = 0; i < 200 && !done(); i++)

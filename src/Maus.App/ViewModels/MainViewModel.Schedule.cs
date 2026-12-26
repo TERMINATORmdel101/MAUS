@@ -135,6 +135,22 @@ public sealed partial class MainViewModel
     /// <summary>Chemin de MAUS que la tâche devrait lancer ; remplaçable pour les tests.</summary>
     internal string CurrentExecutable { get; set; } = TaskSchedulerClient.Executable;
 
+    /// <summary>MAUS tourne-t-il depuis un lecteur amovible (clé USB) ? Remplaçable pour les tests.</summary>
+    internal Func<string, bool> IsOnRemovableDrive { get; set; } = DriveIsRemovable;
+
+    private static bool DriveIsRemovable(string executable)
+    {
+        try
+        {
+            var root = System.IO.Path.GetPathRoot(executable);
+            return !string.IsNullOrEmpty(root) && new System.IO.DriveInfo(root).DriveType == System.IO.DriveType.Removable;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>La tâche de la semaine n'est plus celle que cette version poserait : l'accueil le dit, et seul son bouton la remet en place.</summary>
     public bool IsScheduleOutdated => _outdatedDay is not null;
 
@@ -311,6 +327,13 @@ public sealed partial class MainViewModel
         ScheduleResult = string.Empty;
         try
         {
+            // Une tâche qui pointe vers une clé USB disparaît avec la clé : refusée ici, avant toute question à Windows.
+            if (choice.Value is not null && IsOnRemovableDrive(CurrentExecutable))
+            {
+                SayScheduleResult(T("Ce MAUS est lancé depuis {0}, un lecteur que l'on retire : l'audit de la semaine ne pourrait plus se faire. Installez MAUS, puis programmez l'audit.", System.IO.Path.GetDirectoryName(CurrentExecutable) ?? CurrentExecutable));
+                return;
+            }
+
             // Relue avec les droits juste avant de demander : sans eux, Windows dit absente la tâche d'un autre compte. Le moteur
             // tourne déjà, sinon la liste est grisée ; s'il vient de s'arrêter, c'est lui qui repart, ce choix en a besoin.
             if (EngineHost.OnDemand is { } onDemand)
@@ -324,10 +347,20 @@ public sealed partial class MainViewModel
                 return;
             }
 
-            if (choice.Value is not null
-                && !Confirm(T("Audit automatique chaque semaine ?"), Maus.Core.Reporting.ConfirmationText.Build(T("MAUS va créer une tâche dans le Planificateur de tâches de Windows (« {0} ») : si vous êtes connecté à ce moment-là (sinon à la prochaine occasion), MAUS fait un audit en lecture seule, sans fenêtre, en priorité basse et sans réseau : il lit ce que Windows Update a déjà trouvé, et la liste des logiciels à mettre à jour attend votre prochain audit. À la fin, il se signale selon votre choix dans « Prévenir après l'audit » (par défaut : seulement s'il trouve un problème rouge). Rien n'est envoyé. Vous pouvez l'arrêter ici à tout moment.", choice.Label), undo: T("choisissez « Désactivé » dans la même liste : la tâche est retirée du Planificateur."))))
+            if (choice.Value is not null)
             {
-                return;
+                var task = T("MAUS va créer une tâche dans le Planificateur de tâches de Windows (« {0} ») : si vous êtes connecté à ce moment-là (sinon à la prochaine occasion), MAUS fait un audit en lecture seule, sans fenêtre, en priorité basse et sans réseau : il lit ce que Windows Update a déjà trouvé, et la liste des logiciels à mettre à jour attend votre prochain audit. À la fin, il se signale selon votre choix dans « Prévenir après l'audit » (par défaut : seulement s'il trouve un problème rouge). Rien n'est envoyé. Vous pouvez l'arrêter ici à tout moment.", choice.Label);
+
+                // Hors de Program Files et hors du Store : le dossier peut être déplacé ou supprimé, et la tâche alors se perd.
+                if (!ScheduledAudit.IsInProtectedFolder(CurrentExecutable, ScheduledAudit.ProtectedRoots()) && !ScheduledAudit.IsInStoreFolder(CurrentExecutable))
+                {
+                    task += " " + T("Ce MAUS est lancé depuis {0} : si ce dossier est déplacé ou supprimé, l'audit ne se fera plus.", System.IO.Path.GetDirectoryName(CurrentExecutable) ?? CurrentExecutable);
+                }
+
+                if (!Confirm(T("Audit automatique chaque semaine ?"), Maus.Core.Reporting.ConfirmationText.Build(task, undo: T("choisissez « Désactivé » dans la même liste : la tâche est retirée du Planificateur."))))
+                {
+                    return;
+                }
             }
 
             var error = await Engine.SetScheduleAsync(choice.Value, CancellationToken.None);
