@@ -11,17 +11,20 @@
 # -Mode sans-droits : pareil, mais avec un second compte. La session reste celle du premier : MAUS doit laisser les réglages de profil de
 #                     côté, et ne corriger que ceux du PC.
 # -Mode refus       : un compte standard ouvre MAUS, et Windows refuse les droits. MAUS doit le dire et ne rien changer.
+# -Mode disque-formate : comme-un-pc, sur un disque de Windows dont la racine a gardé les droits que pose un formatage. La 0.9.0 y refusait
+#                     toutes les corrections. Rien n'est formaté : ces droits sont posés avant MAUS, et ceux d'origine reviennent à la fin.
 #
 # Une panne ordinaire est posée avant : le service Windows Update désactivé. C'est ce que « Réparer » doit remettre en état.
 # Les réglages d'origine sont photographiés sans MAUS juste avant la première correction : son journal doit dire la même chose, et la même
 # photo doit revenir à la fin. Une correction cochée et pas faite, faite sans être cochée, refusée ou sans effet fait échouer l'essai.
 #
 # Ce que cela ne prouve pas : ces machines donnent les droits administrateur sans montrer la demande de Windows. Personne ne répond donc
-# « Oui » ou « Non » à cette demande-là. Rien n'est redémarré.
+# « Oui » ou « Non » à cette demande-là. Rien n'est redémarré. Et les machines « Windows 11 » ont un processeur ARM : MAUS, fait pour les
+# processeurs x64, y tourne par émulation. Un PC Windows 11 ordinaire n'est pas essayé ici.
 #
 # À tenir à jour : un texte de l'écran qui change (RepairTrialTests le dit) ; une correction ailleurs dans le registre (l'essai répond « la
 # photo de départ ne le couvrait pas » : ajouter la zone à $zones) ; la dernière version publiée, avec son empreinte, dans build-installer.yml.
-param([string]$Nouvelle, [string]$Ancienne, [string]$Images, [ValidateSet('avec-droits', 'comme-un-pc', 'sans-droits', 'refus')][string]$Mode = 'avec-droits')
+param([string]$Nouvelle, [string]$Ancienne, [string]$Images, [ValidateSet('avec-droits', 'comme-un-pc', 'sans-droits', 'refus', 'disque-formate')][string]$Mode = 'avec-droits')
 
 $ErrorActionPreference = 'Stop'
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Cet essai change des réglages de Windows : il ne tourne que sur une machine jetable de GitHub.' }
@@ -48,6 +51,8 @@ public static extern void mouse_event(uint flags, uint x, uint y, uint data, Sys
 public static extern bool OpenProcessToken(System.IntPtr process, uint access, ref System.IntPtr token);
 [System.Runtime.InteropServices.DllImport("advapi32.dll", SetLastError = true)]
 public static extern bool GetTokenInformation(System.IntPtr token, int kind, ref int value, int size, ref int needed);
+[System.Runtime.InteropServices.DllImport("advapi32.dll", SetLastError = true, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+public static extern bool SetFileSecurityW(string name, uint information, byte[] descriptor);
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
 public struct Depart { public int Size; public string Reserved; public string Desktop; public string Title; public int X; public int Y; public int Width; public int Height; public int Columns; public int Rows; public int Fill; public int Flags; public short Show; public short More; public System.IntPtr Extra; public System.IntPtr In; public System.IntPtr Out; public System.IntPtr Error; }
 [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
@@ -120,6 +125,28 @@ function Set-SameAccount {
 
 function Get-LocalFolder { if ($script:personne) { Join-Path $script:personne.Dossier 'AppData\Local' } else { $env:LOCALAPPDATA } }
 
+# ---- La racine du disque de Windows ----
+
+# Ce qu'un formatage pose à la racine d'un disque, et que certains PC ont gardé sur celui de Windows : « Modification » (0x1301bf) pour les
+# utilisateurs authentifiés (AU), en plus de SYSTEM (SY), des administrateurs (BA) et de la lecture pour les utilisateurs (BU).
+$formattedRights = 'D:(A;OICIIO;GA;;;BA)(A;;FA;;;BA)(A;OICIIO;GA;;;SY)(A;;FA;;;SY)(A;OICIIO;SDGXGWGR;;;AU)(A;;0x1301bf;;;AU)(A;;0x1200a9;;;BU)(A;OICIIO;GXGR;;;BU)'
+
+function Get-RootRights { (Get-Acl -LiteralPath "$env:SystemDrive\").Sddl }
+
+# Chaque droit de ce texte, dans un ordre fixe : quand il les relit, Windows les range et les étiquette à sa façon.
+function Get-RightList([string]$Sddl) { ([regex]::Matches($Sddl, '\([^)]+\)').Value | Sort-Object) -join '' }
+
+# La racine seulement : ce que le disque contient garde ses droits, et son propriétaire ne change pas.
+function Set-RootRights([string]$Sddl) {
+    $descriptor = [Security.AccessControl.RawSecurityDescriptor]::new($Sddl)
+    $bytes = [byte[]]::new($descriptor.BinaryLength)
+    $descriptor.GetBinaryForm($bytes, 0)
+    if (-not [Essai.Ecran]::SetFileSecurityW("$env:SystemDrive\", 4, $bytes)) { throw "droits de $env:SystemDrive\ refusés par Windows (code $([Runtime.InteropServices.Marshal]::GetLastWin32Error()))" }
+    $now = Get-RootRights
+    Write-Host "Droits de $env:SystemDrive\ : $now"
+    if ((Get-RightList $now) -ne (Get-RightList $Sddl)) { throw "droits de $env:SystemDrive\ : il fallait « $Sddl »" }
+}
+
 # ---- Regarder et cliquer ----
 
 function Get-OfKind($Root, $Kind, $Scope = $descendants) {
@@ -152,7 +179,7 @@ function Show-Engine([int]$Expected) {
     foreach ($engine in $engines) { Write-Host "moteur administrateur séparé : processus $($engine.Id), droits administrateur : $(Test-Elevated $engine)" }
     if ($engines.Count -ne $Expected) { Add-Ecart "moteur administrateur séparé : $Expected attendu(s), $($engines.Count) trouvé(s)" }
 }
-$separate = [int]($Mode -in 'comme-un-pc', 'sans-droits')
+$separate = [int]($Mode -in 'comme-un-pc', 'sans-droits', 'disque-formate')
 
 # Espaces insécables et apostrophes courbes ramenés à la forme simple : les textes cherchés s'écrivent alors comme au clavier.
 function Get-Name($Item) { try { ([string]$Item.Current.Name) -replace '[\u00A0\u202F]', ' ' -replace '\u2019', "'" } catch { '' } }
@@ -228,7 +255,7 @@ function Save-Screen([string]$Name) {
 }
 
 # Questions auxquelles l'essai répond « Oui ». Toute autre question l'arrête : personne ne l'a prévue.
-$expectedQuestions = '^(Appliquer les corrections \?|Protection du système coupée|Point de restauration impossible|Annuler \?|MAUS \(administrateur\) : .*)$'
+$expectedQuestions = '^(Appliquer les corrections \?|Protection du système coupée|Point de restauration impossible|Annuler \?|MAUS \(administrateur\) : annulation sensible)$'
 
 function Set-Front($Window) {
     $frame = [Essai.Ecran+Cadre]::new()
@@ -237,6 +264,9 @@ function Set-Front($Window) {
     [Essai.Ecran]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
     [Essai.Ecran]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
 }
+
+# Une question de MAUS est ouverte : elle seule a un bouton « Oui ».
+function Find-Question { Get-MausWindow | Where-Object { Get-OfKind $_ $kinds::Button | Where-Object { (Get-Name $_) -eq 'Oui' } } | Select-Object -First 1 }
 
 function Submit-Answer {
     foreach ($window in @(Get-MausWindow)) {
@@ -366,8 +396,9 @@ $known = @{
     'HKLM\SYSTEM\CurrentControlSet\Services\wuauserv\Start' = '3'
 }
 
-# Windows 11 récent refuse cette écriture, même en administrateur (vu le 26/12/2026) ; les versions d'avant la 1.0.0 la cochaient d'avance.
-$knownRefusal = '^Désactiver les Widgets( \(stratégie AllowNewsAndInterests\))?$'
+# Windows 11 récent refuse cette écriture, même en administrateur (vu le 26/12/2026). Les versions d'avant la 1.0.0 la cochaient d'avance :
+# ce refus n'est pardonné que quand une version publiée corrige. Sinon, « (?!) » ne correspond à aucun titre.
+$knownRefusal = if ($Ancienne) { '^Désactiver les Widgets( \(stratégie AllowNewsAndInterests\))?$' } else { '(?!)' }
 
 # Chaque valeur du journal, relue dans Windows : « after » une fois corrigé, « before » une fois annulé.
 function Compare-Session($Session, [string]$Side) {
@@ -378,6 +409,8 @@ function Compare-Session($Session, [string]$Side) {
             if ($entry.state -ne 'Applied' -and $entry.changeTitle -notmatch $knownRefusal) { Add-Ecart "$($entry.changeTitle) : correction pas faite ($($entry.state)) $($entry.error)" }
             # Une note « effet après redémarrage » est normale ; « Écrit, mais… » dit que Windows n'en tient pas compte.
             if ($entry.effectNote -match '^Écrit, mais') { Add-Ecart "$($entry.changeTitle) : $($entry.effectNote)" }
+            # Second compte : la session est celle d'un autre, MAUS doit laisser de côté les réglages de profil.
+            if ($Mode -eq 'sans-droits' -and ($entry.key.hive -eq 'HKCU' -or $entry.key.kind -in 'SystemParameter', 'MinimizeAnimation')) { Add-Ecart "$($entry.changeTitle) : réglage de profil changé ($text), alors que la session est celle d'un autre compte" }
             if ($entry.key.kind -eq 'Registry') {
                 # L'origine notée par MAUS est-elle celle que la photo a vue ?
                 $was = [string]$script:photo[$text]
@@ -488,7 +521,7 @@ function Open-Maus {
     $null = $script:maus.Handle
     $elevated = Test-Elevated $script:maus
     Write-Host "MAUS ouvert : processus $($script:maus.Id), droits administrateur : $elevated"
-    if ($elevated -eq $(if ($Mode -eq 'avec-droits') { 'non' } else { 'oui' })) { Add-Ecart "droits administrateur de la fenêtre : $elevated, ce n'est pas ce que cet essai voulait" }
+    if ($elevated -ne $(if ($Mode -eq 'avec-droits') { 'oui' } else { 'non' })) { Add-Ecart "droits administrateur de la fenêtre : $elevated, ce n'est pas ce que cet essai voulait" }
     $first = Wait-For 'première fenêtre' 90 { if ($w = Find-Item $kinds::CheckBox "^J.ai lu ces avertissements") { $w } elseif ($h = Find-ById 'TestButton') { $h } elseif ($h = Find-Result) { $h } }
     if ($first.Current.ControlType -eq $kinds::CheckBox) {
         Save-Screen 'bienvenue'
@@ -534,6 +567,14 @@ function Start-Fix([string]$Family) {
     if ($new.Count -ne 1) { Add-Ecart "« $Family » : une séance attendue dans le journal, $($new.Count) trouvée(s)"; return }
     Write-Host "Séance $($new[0].id), MAUS $($new[0].mausVersion), $($new[0].entries.Count) valeur(s). Point de restauration : $(if ($new[0].restorePoint) { 'oui' } else { $new[0].restorePointNote })"
     Compare-Session $new[0] 'after'
+    # Ce que ces machines neuves ont toujours à corriger (sept passages, le 26/12/2026) : absent de la séance, MAUS ne l'a pas vu.
+    $due = if ($Family -eq 'Réparer') { 'HKLM\SYSTEM\CurrentControlSet\Services\wuauserv\Start' }
+        else {
+            'HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection\LimitDumpCollection'
+            if ($Mode -ne 'sans-droits') { 'HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager\SilentInstalledAppsEnabled', 'HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\Start_IrisRecommendations' }
+        }
+    $seen = @($new[0].entries | ForEach-Object { Get-KeyText $_.key })
+    foreach ($name in $due) { if ($name -notin $seen) { Add-Ecart "« $Family » : $name était à corriger, et n'est pas dans la séance" } }
     # Fait = coché : rien de moins, rien de plus.
     $done = @($new[0].entries | Where-Object { $_.state -eq 'Applied' } | ForEach-Object { $_.changeTitle -replace '[\u00A0\u202F]', ' ' -replace '\u2019', "'" } | Sort-Object -Unique)
     foreach ($name in $checked) { if ($name -notin $done -and $name -notmatch $knownRefusal) { Add-Ecart "« $name » : cochée sur la feuille, et pas faite d'après le journal" } }
@@ -579,23 +620,27 @@ function Undo-FromHistory([string[]]$Ids) {
         if ((Get-Name $button) -eq 'Voir mes corrections') {
             Save-Screen 'historique-sans-droits'
             Push-Button $button
-            $button = Wait-For 'bouton « Annuler cette séance »' 120 { Find-Button '^Annuler cette séance' } -Answering
+            $null = Wait-For 'bouton « Annuler cette séance »' 120 { Find-Button '^Annuler cette séance' } -Answering
         }
         Save-Screen 'historique'
-        Push-Button $button
-        # Pendant qu'il vérifie le PC après l'annulation d'avant, MAUS n'en commence pas une autre, et il le dit. Une personne attend et recommence.
+        # Seule la question « Annuler ? » dit que MAUS a pris la demande. Pendant qu'il vérifie le PC après l'annulation d'avant, il répond
+        # « attendez », puis efface cette réponse dès qu'il a fini : le clic est alors perdu sans un mot. Une personne attend et recommence.
+        $lost = 0
         foreach ($attempt in 1..12) {
+            Push-Button (Wait-For 'bouton « Annuler cette séance »' 60 { Find-Button '^Annuler cette séance' })
             Start-Sleep -Seconds 2
-            # La question « Annuler ? » est ouverte : MAUS a pris la demande, même si une réponse d'avant est encore affichée derrière.
-            if (Get-MausWindow | Where-Object { Get-OfKind $_ $kinds::Button | Where-Object { (Get-Name $_) -eq 'Oui' } }) { break }
-            $answer = Find-Item $kinds::Edit '^Résultat de la dernière annulation$'
-            $said = if ($answer) { ($answer.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -split "`n")[0].Trim() } else { '' }
-            if ($said -notmatch "n.a pas commencé|en cours : attendez") { break }
-            Write-Host "MAUS a répondu : « $said »"
+            if ($asked = Find-Question) { break }
+            $said = try { ((Find-Item $kinds::Edit '^Résultat de la dernière annulation$').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -split "`n")[0].Trim() } catch { '' }
             if ($attempt -eq 1) { Save-Screen 'attendre' }
             Start-Sleep -Seconds 10
-            Push-Button (Wait-For 'bouton « Annuler cette séance »' 60 { Find-Button '^Annuler cette séance' })
+            # La question peut venir après, sur une machine lente : cliquer encore ferait une seconde demande.
+            if ($asked = Find-Question) { break }
+            if ($said -match 'en cours : attendez') { Write-Host "MAUS a répondu : « $said »"; continue }
+            $lost++
+            Write-Host "clic perdu ($lost) : ni question, ni « attendez »"
+            if ($lost -eq 3) { break }
         }
+        if (-not $asked) { throw "« Annuler cette séance » : $attempt clics, dont $lost perdus, et MAUS n'a jamais posé sa question" }
         Wait-Undone $open
         Show-Engine $separate
     }
@@ -606,6 +651,7 @@ function Test-Refusal {
     $before = @(Get-Session).Count
     $button = Find-Button '^(Faire \d+ réparations?|Réparer( \(\d+\))?)$'
     if (-not $button) { Add-Ecart '« Réparer » : bouton absent, alors que le service Windows Update est désactivé'; return }
+    $script:photo = Get-Photo
     Push-Button $button
     $said = Wait-For 'phrase du refus' 240 { Find-Item $kinds::Text "[Rr]ien n'a été changé" }
     Save-Screen 'refus'
@@ -655,7 +701,7 @@ $system = Get-CimInstance Win32_OperatingSystem
 "Restauration du système : $(try { $null = Get-CimClass -Namespace root/default -ClassName SystemRestore -ErrorAction Stop; 'présente' } catch { 'absente' })"
 try { Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Stop } catch { "Taille de l'écran inchangée." }
 if ($Mode -eq 'refus') { Set-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -Name ConsentPromptBehaviorUser -Value 0 -Type DWord }
-if ($Mode -eq 'comme-un-pc') { Set-SameAccount } elseif ($Mode -ne 'avec-droits') { New-Person -Administrator:($Mode -eq 'sans-droits') }
+if ($Mode -in 'comme-un-pc', 'disque-formate') { Set-SameAccount } elseif ($Mode -ne 'avec-droits') { New-Person -Administrator:($Mode -eq 'sans-droits') }
 Start-Sleep -Seconds 1
 "Écran : $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds)"
 
@@ -672,6 +718,7 @@ $branchesBefore = Read-Branch
 'Réglages lus avant MAUS :'; $start.GetEnumerator() | ForEach-Object { "  $($_.Key) = $(if ($_.Value -eq '') { '(absente)' } else { $_.Value })" }
 
 try {
+    if ($Mode -eq 'disque-formate') { $rootRights = Get-RootRights; Set-RootRights $formattedRights }
     if ($Mode -eq 'refus') {
         Install-Maus $Nouvelle
         Open-Maus
@@ -715,13 +762,22 @@ catch {
     if ($script:maus -and -not $script:maus.HasExited) { try { Save-Screen 'arret' } catch { } }
     Get-Process MAUS -ErrorAction SilentlyContinue | Stop-Process -Force
 }
+finally {
+    # Les droits d'origine du disque reviennent toujours, même après un échec. MAUS n'avait pas à toucher à ceux du formatage.
+    if ($rootRights) {
+        $left = try { Get-RootRights } catch { $_.Exception.Message }
+        try { Set-RootRights $rootRights } catch { Add-Ecart $_.Exception.Message }
+        if ((Get-RightList $left) -ne (Get-RightList $formattedRights)) { Add-Ecart "droits de $env:SystemDrive\ : à la fin de l'essai, ce n'étaient plus ceux du formatage, mais « $left »" }
+    }
+}
 
 $end = Read-Watched
 foreach ($name in $start.Keys) { if ($start[$name] -ne $end[$name]) { Add-Ecart "$name valait « $($start[$name]) » avant MAUS, « $($end[$name]) » à la fin" } }
 
 Compare-Branch $branchesBefore (Read-Branch)
 
-# La photo de départ doit être revenue, valeur par valeur. Un réglage que MAUS n'a jamais noté est seulement dit : Windows en change tout seul.
+# La photo de départ doit être revenue, valeur par valeur. Un réglage que MAUS n'a jamais noté est seulement dit, car Windows en change tout
+# seul. Sauf dans les stratégies et les effets visuels, où Windows n'a rien changé en quatorze passages (26/12/2026) : là, c'est un écart.
 if ($script:photo) {
     $last = Get-Photo
     $written = @(Get-Session | ForEach-Object { $_.entries } | Where-Object { $_.key.kind -eq 'Registry' } | ForEach-Object { Get-KeyText $_.key } | Sort-Object -Unique)
@@ -729,17 +785,20 @@ if ($script:photo) {
     Write-Host "Photo sans MAUS, à la fin : $($last.Count) valeurs, $($changed.Count) différente(s)."
     foreach ($name in $changed) {
         $line = "$name valait « $($script:photo[$name]) » avant la première correction, « $($last[$name]) » à la fin"
-        if ($name -in $written) { Add-Ecart $line } else { Write-Host "  pas noté par MAUS : $($line.Substring(0, [math]::Min(300, $line.Length)))" }
+        if ($name -in $written -or $name -match '^(HK(LM|CU)\\Software\\Policies|HKCU\\Control Panel\\Desktop)\\') { Add-Ecart $line } else { Write-Host "  pas noté par MAUS : $($line.Substring(0, [math]::Min(300, $line.Length)))" }
     }
 }
 
 foreach ($folder in (Join-Path $env:ProgramData 'MAUS\logs'), (Join-Path (Get-LocalFolder) 'MAUS\logs')) {
     if (Test-Path $folder) { Get-ChildItem $folder -Filter 'erreur-*.txt' -File | ForEach-Object { Add-Ecart "MAUS a noté une erreur : $($_.Name)"; Get-Content -LiteralPath $_.FullName -Encoding UTF8 | Select-Object -First 60 } }
+    # Fenêtre figée plus de cinq secondes : MAUS le note à part. Dit, sans compter : ces machines sont lentes.
+    $frozen = Join-Path $folder 'interface-bloquee.txt'
+    if (Test-Path $frozen) { $script:notes.Add("la fenêtre de MAUS s'est figée plus de cinq secondes : $frozen"); Get-Content -LiteralPath $frozen -Encoding UTF8 | Select-Object -First 60 }
 }
 
 if ($script:personne) { Stop-Process -Id $script:personne.Garde.Id -Force -ErrorAction SilentlyContinue }
 $script:notes | ForEach-Object { "À noter : $_" }
 if ($ecarts.Count) { $ecarts | Select-Object -First 30 | ForEach-Object { "::error title=Essai de réparation::$($_ -replace '\s+', ' ')" }; exit 1 }
-if ($Mode -eq 'refus') { 'TOUT EST BON : Windows a refusé les droits, MAUS l''a dit, et aucun réglage n''a changé.' }
+if ($Mode -eq 'refus') { 'TOUT EST BON : Windows a refusé les droits, MAUS l''a dit, aucune correction n''est notée, et les réglages surveillés n''ont pas changé.' }
 else { 'TOUT EST BON : testé, réparé, optimisé, annulé, et chaque réglage relu dans Windows.' }
 exit 0

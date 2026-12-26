@@ -1,4 +1,6 @@
+using System.Security.AccessControl;
 using System.Text.RegularExpressions;
+using Maus.Core.Fixes;
 using Maus.Core.Localization;
 
 namespace Maus.Core.Tests.Installer;
@@ -19,8 +21,8 @@ public sealed partial class RepairTrialTests
     {
         var lines = File.ReadLines(Script).Select(l => l.Trim()).Where(l => l.Length > 0 && l[0] != '#').Take(3).ToList();
 
-        Assert.StartsWith("param(", lines[0], StringComparison.Ordinal);
-        Assert.DoesNotContain("$(", lines[0], StringComparison.Ordinal);
+        // Mot pour mot : une valeur par défaut calculée tournerait avant la garde.
+        Assert.Equal("param([string]$Nouvelle, [string]$Ancienne, [string]$Images, [ValidateSet('avec-droits', 'comme-un-pc', 'sans-droits', 'refus', 'disque-formate')][string]$Mode = 'avec-droits')", lines[0]);
         Assert.Equal("$ErrorActionPreference = 'Stop'", lines[1]);
         Assert.Equal("if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Cet essai change des réglages de Windows : il ne tourne que sur une machine jetable de GitHub.' }", lines[2]);
     }
@@ -62,6 +64,7 @@ public sealed partial class RepairTrialTests
     [InlineData("Non")]
     [InlineData("Résultat de la dernière annulation")]
     [InlineData("Désactiver les Widgets")]
+    [InlineData("annulation sensible")]
     public void The_trial_looks_for_texts_that_maus_shows(string text)
     {
         Assert.Contains(text, SearchedTexts(), StringComparison.Ordinal);
@@ -81,14 +84,16 @@ public sealed partial class RepairTrialTests
     [InlineData("Annulation en cours : attendez qu'elle soit finie avant d'en lancer une autre.", "en cours : attendez")]
     [InlineData("Windows bloque cette action, à cause d'une règle de ce PC. Que faire : essayez depuis un compte administrateur, ou demandez à la personne qui gère ce PC.", "règle de ce PC")]
     [InlineData("Fermer MAUS ?", "^Fermer MAUS")]
+    [InlineData("Écrit, mais sans effet sur votre édition : Windows Famille ignore cette stratégie. Vous pouvez l'annuler depuis l'Historique.", "'^Écrit, mais'")]
+    [InlineData("Écrit, mais Windows n'en tient pas compte pour l'instant (un autre réglage ou une application le remplace peut-être). Vous pouvez l'annuler depuis l'Historique.", "'^Écrit, mais'")]
     public void The_trial_follows_the_wording_of_maus(string shown, string searched)
     {
         Assert.Contains(searched, SearchedTexts(), StringComparison.Ordinal);
         Assert.Contains(shown, Texts.Load("en").Keys);
     }
 
-    /// <summary>Le script, sans ses espaces insécables : il compare des textes ramenés aux espaces ordinaires.</summary>
-    private static string SearchedTexts() => File.ReadAllText(Script).Replace("\\?", "?", StringComparison.Ordinal);
+    /// <summary>Le script sans ses commentaires, qui citent souvent les mêmes textes ; « \? » y redevient « ? ».</summary>
+    private static string SearchedTexts() => string.Join('\n', File.ReadLines(Script).Where(l => !l.TrimStart().StartsWith('#'))).Replace("\\?", "?", StringComparison.Ordinal);
 
     [Theory]
     [InlineData("TestButton")]
@@ -116,6 +121,29 @@ public sealed partial class RepairTrialTests
         Assert.NotEmpty(olds);
         Assert.All(olds, old => Assert.Matches($"'{Regex.Escape(old)}' = '[0-9A-F]{{64}}'", trial));
         Assert.Equal(Folder().Count(trial), Folder().Matches(trial).Select(m => m.Value).Distinct().Count());
+
+        // L'empreinte écrite est vraiment comparée, et le script reçoit le mode et l'ancienne version.
+        Assert.Contains("\n          if (-not $hashes[$env:ANCIENNE] -or $hash -ne $hashes[$env:ANCIENNE]) { throw ", trial, StringComparison.Ordinal);
+        Assert.Contains("\n          MODE: ${{ matrix.mode }}\n", trial, StringComparison.Ordinal);
+        Assert.Contains("\n          ./tools/essai-reparation.ps1 -Nouvelle artifacts/nouvelle -Ancienne $old -Images artifacts/images -Mode $env:MODE\n", trial, StringComparison.Ordinal);
+        Assert.Contains("\n            machine: windows-11-arm\n            mode: disque-formate\n", trial, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// « disque-formate » : la racine du disque reçoit, avant l'installation, des droits que MAUS n'accepte que là, et que la 0.9.0 refusait
+    /// partout. Ceux d'origine reviennent même après un échec.
+    /// </summary>
+    [Fact]
+    public void The_formatted_disk_gets_the_rights_that_maus_used_to_refuse_and_gives_them_back()
+    {
+        var script = File.ReadAllText(Script).ReplaceLineEndings("\n");
+        var root = new DirectorySecurity();
+        root.SetSecurityDescriptorSddlForm("O:BAG:SY" + FormattedRights().Match(script).Groups[1].Value);
+
+        Assert.True(WindowsDirectoryProtector.IsSafeAncestor(root, isWindowsDriveRoot: true));
+        Assert.False(WindowsDirectoryProtector.IsSafeAncestor(root));
+        Assert.Contains("\ntry {\n    if ($Mode -eq 'disque-formate') { $rootRights = Get-RootRights; Set-RootRights $formattedRights }\n", script, StringComparison.Ordinal);
+        Assert.Contains("Set-RootRights $rootRights", script[script.IndexOf("\nfinally {\n", StringComparison.Ordinal)..], StringComparison.Ordinal);
     }
 
     [GeneratedRegex(@"\[ValidateSet\((?:'([\w-]+)'(?:, )?)+\)\]")]
@@ -129,4 +157,7 @@ public sealed partial class RepairTrialTests
 
     [GeneratedRegex(@"\n            dossier: [\w-]+")]
     private static partial Regex Folder();
+
+    [GeneratedRegex(@"\n\$formattedRights = '([^']+)'")]
+    private static partial Regex FormattedRights();
 }
