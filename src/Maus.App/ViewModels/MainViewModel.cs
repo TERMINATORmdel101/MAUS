@@ -435,6 +435,12 @@ public sealed partial class MainViewModel : ObservableObject
                 StatusText += " " + refusal;
             }
 
+            // De même pour l'avis d'une coupure, tant que le journal n'a pas été lu.
+            if (TellsCut && !IsSimpleHomeShown && !StatusText.Contains(_cutAlert!, StringComparison.Ordinal))
+            {
+                StatusText += " " + _cutAlert;
+            }
+
             // Audit de vérification : c'est la fin des corrections ou de l'annulation qui se dit.
             if (!_onlyVerifying && !forLanguage)
             {

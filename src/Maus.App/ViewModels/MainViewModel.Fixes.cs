@@ -623,15 +623,16 @@ public sealed partial class MainViewModel
     /// </summary>
     private bool _engineAsked;
 
-    /// <summary>La note de début (<see cref="NoteFixStartAsync"/>) est celle de la demande en cours : une lecture du journal ne l'efface pas.</summary>
+    /// <summary>La note de début (<see cref="NoteFixStartAsync"/>) est celle de la demande en cours : ce n'est pas une coupure.</summary>
     private bool _fixStartNoted;
 
     private async Task<ApplyResult> ApplyViaEngineAsync(IReadOnlyList<string> ids, ApplyOptions options)
     {
-        _engineAsked = _fixStartNoted = true;
+        _engineAsked = true;
 
         // Une coupure d'avant, que l'Historique n'a pas encore montrée, garde sa note : cette demande peut être refusée.
         var cutBefore = await Task.Run(FixesCutShort);
+        _fixStartNoted = true;
         await NoteFixStartAsync(cutBefore ?? DateTimeOffset.Now);
         try
         {
@@ -655,25 +656,39 @@ public sealed partial class MainViewModel
 
     /// <summary>
     /// Note que des corrections commencent, avant la première écriture (<c>null</c> : leur résultat est connu). Un échec est sans conséquence :
-    /// après une coupure, l'accueil n'en dirait rien, et l'Historique montre toujours ce qui a été fait.
+    /// après une coupure, l'accueil n'en dirait rien, et l'Historique montre toujours ce qui a été fait. L'attente est donc bornée : une question
+    /// du moteur, laissée sans réponse, peut retenir l'enregistrement des choix deux minutes, et les corrections ne l'attendent pas.
     /// </summary>
     private async Task NoteFixStartAsync(DateTimeOffset? at)
     {
-        try
+        FixNotes = SaveAfterAsync(FixNotes);
+        await Task.WhenAny(FixNotes, Task.Delay(FixNoteWait));
+
+        async Task SaveAfterAsync(Task before)
         {
-            await Task.Run(() =>
+            await before;
+            try
             {
-                if (PreferencesStore.Load().FixStartedAt != at)
+                await Task.Run(() =>
                 {
-                    PreferencesStore.Update(p => p with { FixStartedAt = at });
-                }
-            });
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            Maus.Core.Diagnostics.Breadcrumbs.Add("début des corrections non enregistré");
+                    if (PreferencesStore.Load().FixStartedAt != at)
+                    {
+                        PreferencesStore.Update(p => p with { FixStartedAt = at });
+                    }
+                });
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                Maus.Core.Diagnostics.Breadcrumbs.Add("début des corrections non enregistré");
+            }
         }
     }
+
+    /// <summary>Ces enregistrements, l'un après l'autre : retardé, celui du début ne passe jamais après celui de la fin.</summary>
+    internal Task FixNotes { get; private set; } = Task.CompletedTask;
+
+    /// <summary>Le plus que les corrections attendent leur note ; raccourci pour les essais.</summary>
+    internal TimeSpan FixNoteWait { get; init; } = TimeSpan.FromSeconds(2);
 
     /// <summary>Corrections confirmées pendant un autre travail : rien n'est envoyé au moteur.</summary>
     private static string OtherWorkText => T("Une autre opération est en cours : attendez sa fin, puis recommencez. Aucune correction n'a été appliquée.");

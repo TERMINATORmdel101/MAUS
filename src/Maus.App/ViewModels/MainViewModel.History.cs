@@ -104,7 +104,7 @@ public sealed partial class MainViewModel
             var reopen = _journalRead && !CanReadJournalSilently() && Sessions.Any(s => s.CanRevert)
                 ? T("Pour annuler, cliquez d'abord sur « Toutes les fonctionnalités », en haut de la fenêtre.")
                 : null;
-            return ShownText.WithSignsKept(string.Join("\n", new[] { summary, reopen, _journalNotice, _journalListing?.SetAsideNotice, _journalRead ? ChangedSinceNote(day: null) : null }.Where(t => t is not null)))!;
+            return ShownText.WithSignsKept(string.Join("\n", new[] { summary, _journalRead ? _cutAnswer : null, reopen, _journalNotice, _journalListing?.SetAsideNotice, _journalRead ? ChangedSinceNote(day: null) : null }.Where(t => t is not null)))!;
         }
     }
 
@@ -170,14 +170,33 @@ public sealed partial class MainViewModel
     {
         if (!_journalRead && !IsApplying && JournalAlert is null && FixesCutShort() is { } at)
         {
-            JournalAlert = T("MAUS ou le PC s'est arrêté avant la fin des corrections du {0:d} : certaines sont peut-être faites. Dans l'Historique, « Voir mes corrections » montre lesquelles, et ce qui s'annule.", at.LocalDateTime);
-            StatusText = JournalAlert;
+            JournalAlert = _cutAlert = T("MAUS ou le PC s'est arrêté avant la fin des corrections du {0:d} : certaines sont peut-être faites. Dans l'Historique, la liste de vos corrections montre lesquelles, et ce qui s'annule.", at.LocalDateTime);
+
+            // Un avis d'ouverture (fichier des choix abîmé, par exemple) y est peut-être déjà : les deux se lisent.
+            StatusText = StatusText.Length == 0 ? _cutAlert : StatusText + Environment.NewLine + _cutAlert;
         }
     }
 
-    /// <summary>Le début de ces corrections ; <c>null</c> s'il n'y en a pas, ou si le fichier, modifiable, en donne une date à venir.</summary>
+    /// <summary>Cet avis, tel que cette fenêtre l'a dit ; <c>null</c> sans coupure.</summary>
+    private string? _cutAlert;
+
+    /// <summary>L'avis en cours est celui d'une coupure : le seul qui se dise sans droits, donc sans lecture du journal pour le redire après un test.</summary>
+    private bool TellsCut => _cutAlert is not null && JournalAlert == _cutAlert;
+
+    /// <summary>Ce que le journal, une fois lu, y répond : en haut de l'Historique, jusqu'aux corrections suivantes.</summary>
+    private string? _cutAnswer;
+
+    /// <summary>
+    /// Le début de ces corrections ; <c>null</c> s'il n'y en a pas, ou si le fichier, modifiable, en donne une date à venir. Tant que la note est
+    /// celle de cette fenêtre, ou pas encore effacée du disque, elle ne dit aucune coupure.
+    /// </summary>
     private DateTimeOffset? FixesCutShort()
     {
+        if (_fixStartNoted || !FixNotes.IsCompleted)
+        {
+            return null;
+        }
+
         try
         {
             return PreferencesStore.Load().FixStartedAt is { } at && Maus.Core.Platform.StoredValues.IsPastDate(at) ? at : null;
@@ -243,7 +262,7 @@ public sealed partial class MainViewModel
     {
         _untouchedReading = _journalRead;
         _journalRead = false;
-        _journalFailure = null;
+        _journalFailure = _cutAnswer = null;
         OnPropertyChanged(nameof(JournalSummary));
     }
 
@@ -336,17 +355,37 @@ public sealed partial class MainViewModel
             await RememberFixAsync(undoable, onlyIfNone: true);
         }
 
+        // La séance coupée est dans la liste, ou le journal est entier et n'en a pas : l'avis de coupure a sa réponse.
+        var cut = await Task.Run(FixesCutShort);
+        var listed = sessions.Any(s => s.CreatedAt >= cut);
+        var answered = cut is not null && (complete || listed);
+        if (answered)
+        {
+            _cutAnswer = listed
+                ? T("Corrections du {0:g}, interrompues par l'arrêt de MAUS ou du PC : celles qui ont été faites sont dans la liste.", cut!.Value.LocalDateTime)
+                : T("Corrections du {0:g}, interrompues par l'arrêt de MAUS ou du PC : le journal n'en a noté aucune.", cut!.Value.LocalDateTime);
+        }
+
         // Une séance qui n'a pas pu être lue cette fois est peut-être celle de l'avis : il reste, au lieu de passer pour réglé.
-        JournalAlert = AlertOf(sessions, _accountSid) ?? (complete ? null : JournalAlert);
+        var settled = complete || (answered && TellsCut);
+        if (settled && _cutAlert is { } told)
+        {
+            StatusText = StatusText.Replace(told, _cutAnswer, StringComparison.Ordinal);
+        }
+
+        JournalAlert = AlertOf(sessions, _accountSid) ?? (settled ? null : JournalAlert);
         if (JournalAlert is { } alert)
         {
             StatusText = alert;
         }
 
-        // Relu en entier, le journal a dit ce qui a été fait avant la coupure.
-        if (complete && !_fixStartNoted)
+        if (answered)
         {
             await NoteFixStartAsync(null);
+            if (_simpleHome is { } home)
+            {
+                home.FixesCutAt = null;
+            }
         }
 
         await LoadKeptRefreshRatesAsync();

@@ -99,7 +99,7 @@ public sealed partial class RepairTrialTests
     [InlineData("Aucune correction n'a été appliquée.", "\"Aucune correction n'a été appliquée\"")]
     [InlineData("Aucun point de restauration : il n'a pas pu être créé, et l'utilisateur a choisi de continuer.", "'a choisi de continuer'")]
     [InlineData("Des corrections sont en cours. Si vous fermez MAUS, la correction commencée ira au bout, et les suivantes ne seront peut-être pas faites. Ce qui est fait restera annulable dans l'Historique au prochain lancement, sauf mention contraire.", "'la correction commencée ira au bout, et les suivantes ne seront peut-être pas faites'")]
-    [InlineData("MAUS ou le PC s'est arrêté avant la fin des corrections du {0:d} : certaines sont peut-être faites. Dans l'Historique, « Voir mes corrections » montre lesquelles, et ce qui s'annule.", "\"s'est arrêté avant la fin des corrections\"")]
+    [InlineData("MAUS ou le PC s'est arrêté avant la fin des corrections du {0:d} : certaines sont peut-être faites. Dans l'Historique, la liste de vos corrections montre lesquelles, et ce qui s'annule.", "\"s'est arrêté avant la fin des corrections\"")]
     [InlineData("interrompue : à vérifier", "'interrompue : à vérifier$'")]
     [InlineData("interrompue : peut-être appliquée, « Annuler cette correction » vérifie", "interrompue : peut-être appliquée\"")]
     [InlineData("coupé pour : {0}", "'^coupé pour : ")]

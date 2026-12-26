@@ -300,7 +300,7 @@ internal sealed class TestBench : IDisposable
     /// <param name="preferences">Choix enregistrés ailleurs que dans <see cref="Store"/> (un magasin qui refuse, par exemple).</param>
     /// <param name="switchLanguage">Ce que fait un changement de langue ; par défaut, il est seulement noté.</param>
     /// <param name="laptopChoice">Réponse à la question du portable ; par défaut, aucune.</param>
-    public MainViewModel Reopen(MissedAlertNote? missed = null, Func<DateTimeOffset?>? sessionOpened = null, IPreferencesStore? preferences = null, Func<string, bool>? switchLanguage = null, LaptopPowerChoice? laptopChoice = null, OpenHomeRequest? openHome = null) =>
+    public MainViewModel Reopen(MissedAlertNote? missed = null, Func<DateTimeOffset?>? sessionOpened = null, IPreferencesStore? preferences = null, Func<string, bool>? switchLanguage = null, LaptopPowerChoice? laptopChoice = null, OpenHomeRequest? openHome = null, TimeSpan? fixNoteWait = null) =>
         new(_histories with { MissedAlert = missed, OpenHome = openHome }, sessionOpened)
         {
             Engine = Engine,
@@ -310,6 +310,7 @@ internal sealed class TestBench : IDisposable
             PickReportPath = _ => ReportPath,
             AskLaptopChoice = _ => laptopChoice,
             SwitchLanguage = (code, _) => (switchLanguage ?? NoteLanguage)(code),
+            FixNoteWait = fixNoteWait ?? TimeSpan.FromSeconds(2),
         };
 
     /// <summary>Jamais la vraie fenêtre de question : elle attendrait un clic.</summary>
