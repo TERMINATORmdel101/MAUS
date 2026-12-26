@@ -265,8 +265,10 @@ internal sealed class VilleAlleyBuilder
         var kind = _kit.Kind(_kit.Mesh(b => VilleAlleyMeshes.SmallWindow(b, w, h, open, true)), _kit.Mesh(b => VilleAlleyMeshes.SmallWindow(b, w, h, open, false)), -1);
         _kit.Add(kind, GroupAt(x), frame.Place(U(frame, x), y, d, Vector3.One, new Vector4(light, 0f), new Vector4(paint, age), new Vector4(x, VilleMat.Emissive, VilleAlleyGlass.Pane, frosted)));
 
-        // Appui de ciment, un peu en pente.
-        _kit.Add(_parts.Facade, GroupAt(x), frame.Box(U(frame, x) - (w / 2f) - 0.05f, U(frame, x) + (w / 2f) + 0.05f, y - (h / 2f) - 0.07f, y - (h / 2f), d - 0.05f, d + 0.19f,
+        // Appui de ciment, à partir de 5 cm derrière le verre.
+        var front = Front(frame, x);
+        var sill = _kit.Mesh(b => VilleAlleyMeshes.Sill(b, w + 0.1f, 0.07f, front - d + 0.05f));
+        _kit.Add(_kit.Kind(sill, sill, -1, casts: true), GroupAt(x), frame.Place(U(frame, x), y - (h / 2f), front, Vector3.One,
             new Vector4(1f, 1f, 1f, 18f), new Vector4(0f, 0f, 0f, 0.7f), new Vector4(x, VilleMat.Stone, 0f, 0f)));
     }
 

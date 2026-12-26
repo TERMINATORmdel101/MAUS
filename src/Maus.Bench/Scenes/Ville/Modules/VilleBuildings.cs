@@ -971,14 +971,20 @@ internal sealed class VilleBuildings : IVilleModule, IVilleOpaque, IVilleMirrore
                 }
             }
 
-            // Store, s'il ne gêne aucune enseigne.
+            // Store, s'il ne gêne aucune enseigne. Jamais à la vitrine qui touche la ruelle : la caméra le verrait par la tranche, qui passerait
+            // le coin du mur et s'arrêterait dans le vide de l'ouverture.
             var drop = 0.45f + (0.2f * r.NextSingle());
             var reach = 1.1f + (0.4f * r.NextSingle());
             var y0 = top + 0.12f;
             if (r.NextSingle() < 0.42f && !Blocked(f, shop.U0, shop.U1, y0 - (drop * 1.3f), y0 + 0.15f, 0f, reach + 0.1f))
             {
+                // La toile se tire dans tous les cas : le reste de l'immeuble ne bouge pas.
                 var fabric = Fabrics[r.Next(Fabrics.Length)];
-                kit.Add(parts.Awning, group, f.Place(center, y0, 0.04f, new Vector3(width - 0.08f, drop, reach), new Vector4(fabric, 0f), new Vector4(0.2f, 0.2f, 0.2f, dirt), new Vector4(shop.Seed, VilleMat.Awning, 0f, 0f)));
+                if (!plot.AlleyEnd || shop != plot.Shops[^1])
+                {
+                    kit.Add(parts.Awning, group, f.Place(center, y0, 0.04f, new Vector3(width - 0.08f, drop, reach),
+                        new Vector4(fabric, 0f), new Vector4(0.2f, 0.2f, 0.2f, dirt), new Vector4(shop.Seed, VilleMat.Awning, 0f, 0f)));
+                }
             }
         }
 
