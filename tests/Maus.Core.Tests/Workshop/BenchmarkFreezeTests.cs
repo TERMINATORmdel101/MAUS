@@ -47,10 +47,17 @@ public sealed class BenchmarkFreezeTests
         Assert.True(message is null, message);
     }
 
-    /// <summary>Les tests du processeur vont à la vitesse du code que .NET fabrique, et chaque version en fabrique un autre.</summary>
+    /// <summary>
+    /// Les tests du processeur vont à la vitesse du code que .NET fabrique, et chaque version en fabrique un autre. MAUS.exe est livré avec
+    /// celui que son projet demande : il pourrait changer sans celui des essais.
+    /// </summary>
     [Fact]
-    public void Dotnet_is_the_version_the_references_were_measured_with() =>
-        Assert.True(Environment.Version.Major == 10, ".NET a changé : remesurer les trois références du processeur et décider d'une nouvelle édition.");
+    public void Dotnet_is_the_version_the_references_were_measured_with()
+    {
+        var maus = File.ReadAllText(Path.Combine(PublishedList.SourceFolder(), "Maus.App", "Maus.App.csproj"));
+        Assert.True(Environment.Version.Major == 10 && maus.Contains("<TargetFramework>net10.", StringComparison.Ordinal),
+            ".NET a changé : remesurer les trois références du processeur et décider d'une nouvelle édition. Ensuite seulement, écrire ici la nouvelle version.");
+    }
 
     /// <summary>L'anneau place ses rochers avec ce tirage (RingScene). Les autres scènes se servent du même générateur, avec d'autres graines.</summary>
     [Fact]
