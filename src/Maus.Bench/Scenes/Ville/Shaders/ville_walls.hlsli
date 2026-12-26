@@ -627,7 +627,7 @@ WallTileFate WallTileOdd(float2 c, float2 size, float often, float pixel, float3
         float2 across = float2(cos(r.x * PI), sin(r.x * PI));
         float side = dot(c, across) - (k.z - 0.5) * 0.5 * min(size.x, size.y) + 0.0012 * sin(dot(c, float2(-across.y, across.x)) * 420.0);
         o.Crack = WallLine(abs(side), 0.0007, pixel);
-        o.Tilt = across * (side > 0.0 ? 0.03 : -0.03);
+        o.Tilt = across * (side > 0.0 ? 0.012 : -0.012);
         o.Tint = side > 0.0 ? 0.9 : 1.0;
     }
     else if (r.y < 0.1 * often)
@@ -645,8 +645,9 @@ WallTileFate WallTileOdd(float2 c, float2 size, float often, float pixel, float3
     }
     else if (r.z < 0.11 * often)
     {
+        // Penché à peine : trempé, il renverrait sinon toute la lampe voisine, tout blanc à côté de voisins presque noirs.
         o.Loose = 1.0;
-        o.Tilt += (k.xy - 0.5) * 0.17;
+        o.Tilt += (k.xy - 0.5) * 0.045;
     }
 
     return o;
