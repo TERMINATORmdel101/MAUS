@@ -20,6 +20,7 @@ public sealed class WindowsDirectoryProtector : IDirectoryProtector
     private static readonly SecurityIdentifier TrustedInstaller = new("S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464");
     private static readonly SecurityIdentifier CreatorOwner = new(WellKnownSidType.CreatorOwnerSid, null);
     private static readonly SecurityIdentifier OwnerRights = new("S-1-3-4");
+    private static readonly SecurityIdentifier Nobody = new(WellKnownSidType.NullSid, null);
 
     private const FileSystemRights GenericWrite = (FileSystemRights)0x40000000;
     private const FileSystemRights GenericAll = (FileSystemRights)0x10000000;
@@ -35,6 +36,12 @@ public sealed class WindowsDirectoryProtector : IDirectoryProtector
     /// </summary>
     private const FileSystemRights ControllingRights = FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.Delete
         | FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership | GenericAll;
+
+    /// <summary>
+    /// Les mêmes à la racine d'un lecteur, sauf « Supprimer » : une racine ne se déplace pas et ne se supprime pas, ce droit n'y donne
+    /// rien. Un formatage l'accorde aux utilisateurs authentifiés (« Modification »), et certains PC l'ont gardé sur <c>C:\</c>.
+    /// </summary>
+    private const FileSystemRights ControllingRootRights = ControllingRights & ~FileSystemRights.Delete;
 
     public void EnsureProtected(string directory)
     {
@@ -83,9 +90,12 @@ public sealed class WindowsDirectoryProtector : IDirectoryProtector
                     throw new JournalUnsafeException(T("Le dossier {0} est un lien : MAUS refuse de s'en servir. Supprimez-le puis relancez MAUS.", ancestor));
                 }
 
-                if (!IsSafeAncestor(info.GetAccessControl()))
+                var others = OthersInControl(info.GetAccessControl(), isVolumeRoot: Path.GetDirectoryName(ancestor) is null);
+                if (others.Count > 0)
                 {
-                    throw new JournalUnsafeException(T("D'autres comptes peuvent déplacer le dossier {0} ou en changer les droits : MAUS refuse d'y garder ses fichiers. Rendez à ce dossier les droits d'origine de Windows, puis relancez MAUS.", ancestor));
+                    throw new JournalUnsafeException(
+                        T("D'autres comptes peuvent déplacer le dossier {0} ou en changer les droits : MAUS refuse d'y garder ses fichiers. Rendez à ce dossier les droits d'origine de Windows, puis relancez MAUS.", ancestor)
+                        + " " + T("Comptes en cause : {0}.", string.Join(", ", others.Select(NameOf))));
                 }
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or PrivilegeNotHeldException or InvalidOperationException)
@@ -96,19 +106,40 @@ public sealed class WindowsDirectoryProtector : IDirectoryProtector
     }
 
     /// <summary>Propriétaire de confiance, et aucun autre compte qui puisse déplacer ce dossier, son contenu ou ses droits.</summary>
-    internal static bool IsSafeAncestor(DirectorySecurity security)
+    internal static bool IsSafeAncestor(DirectorySecurity security, bool isVolumeRoot = false) => OthersInControl(security, isVolumeRoot).Count == 0;
+
+    /// <summary>
+    /// Les comptes, hors Windows et administrateurs, qui possèdent ce dossier ou peuvent déplacer ce dossier, son contenu ou ses droits.
+    /// Un propriétaire illisible compte comme un compte inconnu.
+    /// </summary>
+    internal static IReadOnlyList<IdentityReference> OthersInControl(DirectorySecurity security, bool isVolumeRoot)
     {
         ArgumentNullException.ThrowIfNull(security);
-        var owner = security.GetOwner(typeof(SecurityIdentifier));
-        return owner is not null && IsOperatingSystem(owner)
-            && security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
-                .Cast<FileSystemAccessRule>()
-                .All(rule => rule.AccessControlType == AccessControlType.Deny
-                    || rule.PropagationFlags.HasFlag(PropagationFlags.InheritOnly)
-                    || IsOperatingSystem(rule.IdentityReference)
-                    || rule.IdentityReference.Equals(CreatorOwner)
-                    || rule.IdentityReference.Equals(OwnerRights)
-                    || (rule.FileSystemRights & ControllingRights) == 0);
+        var controlling = isVolumeRoot ? ControllingRootRights : ControllingRights;
+        var owner = security.GetOwner(typeof(SecurityIdentifier)) ?? Nobody;
+        var allowed = security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
+            .Cast<FileSystemAccessRule>()
+            .Where(rule => rule.AccessControlType != AccessControlType.Deny
+                && !rule.PropagationFlags.HasFlag(PropagationFlags.InheritOnly)
+                && !rule.IdentityReference.Equals(CreatorOwner)
+                && !rule.IdentityReference.Equals(OwnerRights)
+                && (rule.FileSystemRights & controlling) != 0)
+            .Select(rule => rule.IdentityReference);
+        return [.. allowed.Prepend(owner).Where(account => !IsOperatingSystem(account)).Distinct()];
+    }
+
+    /// <summary>Nom du compte tel que Windows le montre ; son identifiant s'il n'a pas (ou plus) de nom sur ce PC.</summary>
+    internal static string NameOf(IdentityReference account)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        try
+        {
+            return account.Translate(typeof(NTAccount)).Value;
+        }
+        catch (Exception ex) when (ex is IdentityNotMappedException or SystemException)
+        {
+            return account.Value;
+        }
     }
 
     private static bool IsOperatingSystem(IdentityReference identity) =>

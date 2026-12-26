@@ -8,11 +8,11 @@
 
 > MAUS est conçu et codé avec Claude, une IA d'Anthropic, sous la direction de son auteur, technicien de maintenance en informatique.
 
-**Gratuit · Libre (GPL-3.0) · Aucune donnée collectée · Version alpha 0.9.0**
+**Gratuit · Libre (GPL-3.0) · Aucune donnée collectée · Version alpha 0.9.1**
 
-> **Nouveau, la 0.9.0 (26 décembre 2026) :** trois nouvelles scènes à regarder en plein écran dans le benchmark, sans score : la Terre vue de l'orbite, une aube en montagne et une ville sous la pluie. Le benchmark démarre plus vite et dit pourquoi il s'est arrêté. Avec les droits administrateur, MAUS lit aussi les erreurs des disques durs et des SSD SATA (pas encore essayé sur un vrai disque de ce type).
+> **La 0.9.1 (26 décembre 2026)** corrige un blocage : sur certains PC, MAUS testait mais n'appliquait aucune correction. **Nouveau depuis la 0.9.0, le même jour :** trois nouvelles scènes à regarder en plein écran dans le benchmark, sans score : la Terre vue de l'orbite, une aube en montagne et une ville sous la pluie. Le benchmark démarre plus vite et dit pourquoi il s'est arrêté. Avec les droits administrateur, MAUS lit aussi les erreurs des disques durs et des SSD SATA (pas encore essayé sur un vrai disque de ce type).
 >
-> *New in 0.9.0 (December 26, 2026): three new scenes to watch in full screen in the benchmark, without a score: the Earth from orbit, dawn in the mountains and a city in the rain. The benchmark starts faster and says why it stopped. With administrator rights, MAUS also reads the errors of hard drives and SATA SSDs (not yet tried on a real drive of this kind).*
+> *0.9.1 (December 26, 2026) fixes a blocking problem: on some PCs, MAUS ran its test but applied no fix. New since 0.9.0, the same day: three new scenes to watch in full screen in the benchmark, without a score: the Earth from orbit, dawn in the mountains and a city in the rain. The benchmark starts faster and says why it stopped. With administrator rights, MAUS also reads the errors of hard drives and SATA SSDs (not yet tried on a real drive of this kind).*
 
 **Disponible sur le [Microsoft Store](https://apps.microsoft.com/detail/9NXNPZX2LFQF)** depuis novembre 2026. Ou avec winget :
 
@@ -139,7 +139,7 @@ Ces droits ne sont donnés qu'à un **moteur** séparé : il n'accepte qu'une li
 
 ## État du projet
 
-Version actuelle : **0.9.0** (26 décembre 2026), en **alpha** : à essayer d'abord sur un PC dont les données sont sauvegardées. Elle paraît d'abord sur GitHub, puis sur winget et le Microsoft Store, après leur validation. Elle passe plus de 7 400 tests automatiques, avec registre, WMI et matériel simulés.
+Version actuelle : **0.9.1** (26 décembre 2026), en **alpha** : à essayer d'abord sur un PC dont les données sont sauvegardées. Elle paraît d'abord sur GitHub, puis sur winget et le Microsoft Store, après leur validation. Elle passe plus de 7 400 tests automatiques, avec registre, WMI et matériel simulés.
 
 **Essayé en vrai**, sur les PC Windows de l'auteur, avec les versions 0.8.6 à 0.8.7.2, la 0.8.9 pour les deux premières lignes, et la 0.9.0 avant ses dernières retouches pour la troisième :
 
@@ -163,6 +163,7 @@ Dernières versions (toutes sont dans [CHANGELOG.md](CHANGELOG.md)) :
 
 | Version | Nouveautés |
 |---|---|
+| **0.9.1** | Petite correction : sur certains PC, MAUS n'appliquait aucune correction à cause d'un droit sans danger sur le disque `C:` ; quand il doit vraiment refuser, il nomme le compte en cause |
 | **0.9.0** | Trois nouvelles scènes à regarder dans le benchmark, sans score : la Terre vue de l'orbite, une aube en montagne, une ville sous la pluie ; benchmark plus rapide à démarrer, qui dit pourquoi il s'est arrêté ; santé des disques durs et des SSD SATA, et Resizable BAR des cartes AMD et Intel Arc, demandés autrement à Windows ; téléchargement plus gros |
 | **0.8.9** | La version corrigée, plusieurs centaines de corrections : un même problème compté une seule fois, moins de fausses alertes, conseils en français courant, tests qui disent ce qu'ils n'ont pas pu mesurer, fin de réparation détaillée avec un rapport, bouton « Voir mes corrections » dans l'Historique |
 | **0.8.8.1** | Petite correction : les constats portent un nom neutre, et l'accueil dit l'état constaté et l'état attendu, ou ce que MAUS va faire |

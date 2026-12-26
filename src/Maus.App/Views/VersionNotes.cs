@@ -47,6 +47,11 @@ public static class VersionNotes
     /// <summary>De la version la plus récente à la plus ancienne ; dans chacune, le plus important d'abord : la carte n'en montre que le début.</summary>
     public static IReadOnlyList<VersionNews> All =>
     [
+        new("0.9.1",
+        [
+            T("Petite version de correction. Sur certains PC, MAUS faisait son test mais n'appliquait aucune correction : à cause d'un droit sans danger sur le disque C:, il refusait d'y garder ses fichiers. Réparer, optimiser et annuler marchent de nouveau sur ces PC."),
+            T("Quand MAUS doit vraiment refuser, parce qu'un autre compte peut déplacer un dossier de Windows ou en changer les droits, le message nomme maintenant ce compte."),
+        ]),
         new("0.9.0",
         [
             T("Trois nouvelles scènes à regarder en plein écran dans le benchmark : la Terre vue de l'orbite, une aube en montagne et une ville sous la pluie. Page Benchmark, bouton « Voir les nouvelles scènes » : environ cinq minutes, sans score. Les tests notés et leurs scores ne changent pas."),

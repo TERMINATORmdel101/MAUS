@@ -102,9 +102,9 @@ GitHub et winget : seulement avec l'accord du porteur.
 6. Store : voir `installer/msix/README.md` ; garder `docs/store-security-design.md` exact pour la version soumise. Ne pas le déplacer, ni les modèles de `.github/ISSUE_TEMPLATE` : le Store et les MAUS installés les ouvrent à cette adresse.
 7. **Entretien** : `docs/entretien.md` (ticket du mois, listes livrées, .NET, liens). .NET et les catalogues sont livrés dans MAUS, seule une nouvelle version les met à jour.
 
-## État (0.9.0, 26/12/2026)
+## État (0.9.1, 26/12/2026)
 
-- **Version de ce code** : 0.9.0. Avant elle : 0.8.9 (23/12/2026), sur GitHub, winget et au Store.
+- **Version de ce code** : 0.9.1. Avant elle : 0.9.0 (26/12/2026), sur GitHub et au Store, envoyée à winget.
 - **Benchmark** : la Terre, la montagne et la ville sont livrées à regarder, **sans score** (bouton « Voir les nouvelles scènes »). Pour les noter : guide « benchmark », références mesurées d'abord.
 - **Prochaine version** : partir de `main` (`git fetch` d'abord). Si une branche locale non fusionnée est plus récente que `main`, hors `bench2/*`, demander au porteur avant de commencer.
 - Catalogue `m09-gpu-drivers.json` : **à revérifier chaque mois** (passé 45 jours, MAUS ne dit plus « à jour »). Marche à suivre et dates de chaque liste : `docs/entretien.md`.

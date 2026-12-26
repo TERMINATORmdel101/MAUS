@@ -1,4 +1,5 @@
 using System.Security.AccessControl;
+using System.Security.Principal;
 using Maus.Core.Diagnostics;
 using Maus.Core.Fixes;
 using Maus.Core.Platform;
@@ -148,6 +149,53 @@ public sealed class SystemPathsTests : IDisposable
     [InlineData("O:SYD:(A;OICI;FA;;;SY)(A;;0x80000;;;BU)")]
     public void An_ancestor_that_another_account_controls_is_refused(string sddl) =>
         Assert.False(WindowsDirectoryProtector.IsSafeAncestor(Folder(sddl)));
+
+    // Ce qu'un formatage laisse à la racine d'un lecteur, et que certains PC ont gardé sur C:\ : « Modification » (0x1301bf) pour les
+    // utilisateurs authentifiés. Elle contient « Supprimer », sans effet sur une racine, qui ne se déplace pas et ne se supprime pas.
+    private const string FormattedRights = "D:(A;;FA;;;BA)(A;OICIIO;GA;;;BA)(A;;FA;;;SY)(A;OICIIO;GA;;;SY)(A;;0x1301bf;;;AU)(A;OICIIO;SDGXGWGR;;;AU)(A;;0x1200a9;;;BU)(A;OICIIO;GXGR;;;BU)";
+
+    [Theory]
+    [InlineData("O:BAG:SY" + FormattedRights)]
+    [InlineData("O:SYG:SY" + FormattedRights)]
+    [InlineData("O:" + TrustedInstaller + "G:SY" + FormattedRights)]
+    [InlineData("O:BAG:SYD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;BU)")]
+    [InlineData("O:SYG:SYD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;SD;;;WD)")]
+    [InlineData("O:" + TrustedInstaller + "G:" + TrustedInstaller + RootRights)]
+    public void The_right_to_delete_a_drive_root_gives_nothing_and_does_not_block_maus(string sddl) =>
+        Assert.True(WindowsDirectoryProtector.IsSafeAncestor(Folder(sddl), isVolumeRoot: true));
+
+    [Theory]
+    [InlineData("O:BAG:SY" + FormattedRights)]
+    [InlineData("O:SYG:SYD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;SD;;;WD)")]
+    public void The_same_right_stays_refused_on_any_other_folder(string sddl) =>
+        Assert.False(WindowsDirectoryProtector.IsSafeAncestor(Folder(sddl), isVolumeRoot: false));
+
+    [Theory]
+    [InlineData("O:BUG:SYD:(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)", "S-1-5-32-545")]
+    [InlineData("O:S-1-5-21-1-2-3-1001G:SYD:(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)", "S-1-5-21-1-2-3-1001")]
+    [InlineData("O:BAG:SYD:(A;OICI;FA;;;SY)(A;OICI;FA;;;WD)", "S-1-1-0")]
+    [InlineData("O:BAG:SYD:(A;OICI;FA;;;SY)(A;;GA;;;AU)", "S-1-5-11")]
+    [InlineData("O:BAG:SYD:(A;OICI;FA;;;SY)(A;;0x1301ff;;;AU)", "S-1-5-11")]
+    [InlineData("O:BAG:SYD:(A;OICI;FA;;;SY)(A;;0x40;;;AU)", "S-1-5-11")]
+    [InlineData("O:BAG:SYD:(A;OICI;FA;;;SY)(A;;0x40000;;;AU)", "S-1-5-11")]
+    [InlineData("O:BAG:SYD:(A;OICI;FA;;;SY)(A;;0x80000;;;AU)", "S-1-5-11")]
+    public void A_drive_root_that_another_account_controls_stays_refused_and_the_account_is_named(string sddl, string account)
+    {
+        Assert.False(WindowsDirectoryProtector.IsSafeAncestor(Folder(sddl), isVolumeRoot: true));
+        Assert.Equal([account], WindowsDirectoryProtector.OthersInControl(Folder(sddl), isVolumeRoot: true).Select(other => other.Value));
+    }
+
+    [Fact]
+    public void Each_account_is_named_once_and_the_owner_first() =>
+        Assert.Equal(["S-1-5-32-545", "S-1-1-0"], WindowsDirectoryProtector
+            .OthersInControl(Folder("O:BUG:SYD:(A;OICI;FA;;;SY)(A;OICI;FA;;;WD)(A;;0x40;;;WD)(A;OICI;FA;;;BU)"), isVolumeRoot: true).Select(other => other.Value));
+
+    [Fact]
+    public void An_account_without_a_name_on_this_pc_is_shown_by_its_identifier()
+    {
+        Assert.Equal("S-1-5-21-1-2-3-1001", WindowsDirectoryProtector.NameOf(new SecurityIdentifier("S-1-5-21-1-2-3-1001")));
+        Assert.DoesNotContain("S-1-", WindowsDirectoryProtector.NameOf(new SecurityIdentifier(WellKnownSidType.WorldSid, null)), StringComparison.Ordinal);
+    }
 
     private static FileSecurity FileRights(string sddl)
     {
