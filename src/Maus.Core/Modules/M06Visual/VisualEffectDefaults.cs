@@ -161,7 +161,7 @@ internal static class VisualEffectDefaults
                 Title = T("Remettre les effets visuels aux valeurs de Windows"),
                 Description = T("Remet chaque case de « Options de performances » à la valeur que Windows déclare par défaut sur ce PC, et retire la stratégie des Widgets si elle existe. " +
                     "Le mode « Paramètres personnalisés » de la fenêtre Windows n'est pas changé."),
-                Gain = T("Aucun gain de vitesse : retour à l'apparence prévue par Windows."),
+                Gain = T("Retour à l'apparence prévue par Windows, sans gain de vitesse."),
                 Risk = T("Défait les optimisations visuelles déjà faites (animations, ombres, Widgets)."),
                 Category = T("Effets"),
                 Effect = ChangeEffect.ExplorerRestart,

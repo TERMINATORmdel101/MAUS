@@ -243,7 +243,7 @@ public sealed class VisualEffectsModule : IFixableModule
     {
         "M06.keep.drag" => T("Fenêtres plus faciles à placer, sans gain de vitesse."),
         "M06.keep.fonts" => T("Texte plus facile à lire, sans gain de vitesse."),
-        _ => T("Surtout visuel : Windows paraît plus réactif."),
+        _ => T("Windows paraît plus réactif ; c'est surtout visuel."),
     };
 
     /// <summary>

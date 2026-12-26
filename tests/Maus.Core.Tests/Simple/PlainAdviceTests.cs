@@ -75,7 +75,7 @@ public class PlainAdviceTests
 
     /// <summary>
     /// « Réparer » et « Optimiser » n'ouvrent qu'une feuille, la seule confirmation : chaque correction qui peut y être dit ce qu'elle
-    /// apporte. « Gain : » est écrit devant : le texte ne recommence pas par ce mot.
+    /// apporte. « Gain : » est écrit devant, là comme sur la page Corrections : le texte ne répète ni ce mot, ni les deux-points.
     /// </summary>
     [Theory]
     [MemberData(nameof(Scenarios))]
@@ -90,7 +90,8 @@ public class PlainAdviceTests
             var plan = module.Plan(choosing, await module.DetectAsync(choosing, CancellationToken.None));
 
             Assert.All(plan.Where(FixProfile.Recommended.Selects), c => Assert.False(string.IsNullOrWhiteSpace(c.Gain), $"{c.Id} : aucun gain écrit."));
-            Assert.All(plan, c => Assert.False(c.Gain?.StartsWith("Gain", StringComparison.OrdinalIgnoreCase) == true, $"{c.Id} : « Gain : {c.Gain} »"));
+            Assert.All(plan.Where(c => c.Gain is not null), c => Assert.False(
+                c.Gain!.StartsWith("Gain", StringComparison.OrdinalIgnoreCase) || c.Gain.Contains(" : ", StringComparison.Ordinal), $"{c.Id} se lirait « Gain : {c.Gain} »"));
         }
     }
 
