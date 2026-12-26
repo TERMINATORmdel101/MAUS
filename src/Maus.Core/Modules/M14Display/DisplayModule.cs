@@ -64,7 +64,7 @@ public sealed class DisplayModule : IAuditModule
         var screens = paths.Select((path, index) => new Screen(path, index + 1, Label(path, index + 1))).ToList();
         var findings = new List<Finding>();
         findings.AddRange(screens.Select(s => DetectAdapter(context.Hardware, s) is { } adapter ? Relaxed(adapter, context.Hardware, screens) : null).OfType<Finding>());
-        findings.AddRange(screens.Select(s => DetectRefresh(context.Hardware, s)));
+        findings.AddRange(screens.Select(s => s.Path.Dynamic is { } drr ? DetectDynamicRefresh(context.Hardware, s, drr) : DetectRefresh(context.Hardware, s)));
         findings.AddRange(screens.Where(s => s.Path.Color is not null).Select(DetectEncoding));
         findings.AddRange(screens.Where(s => s.Path.Color is { HdrActive: true }).Select(DetectBitDepth));
         findings.AddRange(screens.Select(DetectHdr));
@@ -238,6 +238,40 @@ public sealed class DisplayModule : IAuditModule
             SettingsPage = AdvancedDisplayPage,
             Fixable = true,
         };
+    }
+
+    /// <summary>
+    /// Écran réglé sur « Dynamique » : c'est la plus haute des deux fréquences qui se compare au maximum. Au maximum, ou tout près, rien n'est à
+    /// corriger ; nettement dessous, l'écart reste signalé. L'essai n'est jamais proposé : ni lui ni l'Historique ne savent remettre « Dynamique ».
+    /// </summary>
+    private static Finding DetectDynamicRefresh(HardwareProfile hardware, Screen screen, DynamicRefresh drr)
+    {
+        var highest = DetectRefresh(hardware, screen with { Path = screen.Path with { RefreshHz = drr.HighHz } });
+        if (highest.Status == FindingStatus.Unknown)
+        {
+            return highest;
+        }
+
+        var (low, high) = (Hz(drr.LowHz), Hz(drr.HighHz));
+        var finding = highest with
+        {
+            Current = T("dynamique ({0} ou {1} Hz)", low, high),
+            FormerCurrent = screen.Path.RefreshHz is { } read ? $"{Hz(read)} Hz" : null,
+            Explanation = highest.Explanation + " " + T("Windows change lui-même la fréquence de cet écran selon ce que vous faites : {0} Hz quand l'image " +
+                                                        "doit être fluide, {1} Hz le reste du temps pour économiser l'énergie.", high, low),
+            SettingsPage = AdvancedDisplayPage,
+            Fixable = false,
+        };
+        return highest.Status is FindingStatus.Ok or FindingStatus.Info
+            ? finding with
+            {
+                Status = FindingStatus.Info,
+                Severity = Severity.Info,
+                Expected = T("au choix de l'utilisateur"),
+                Advice = T("Rien à faire si cela vous convient. Si un jeu reste à {0} Hz, désactivez la fréquence dynamique dans " +
+                         "Paramètres > Système > Écran > Paramètres avancés de l'écran.", low),
+            }
+            : finding;
     }
 
     // ----- Encodage des couleurs -----

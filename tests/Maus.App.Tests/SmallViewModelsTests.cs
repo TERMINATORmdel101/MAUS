@@ -152,6 +152,36 @@ public sealed class SmallViewModelsTests
         Assert.Equal("Essayer la fréquence maximale : Titre de M06.essai", card.TryRefreshName);
     }
 
+    private sealed class Screens(params Maus.Core.Modules.M14Display.DisplayPath[] paths) : Maus.Core.Modules.M14Display.IDisplayConfigReader
+    {
+        public IReadOnlyList<Maus.Core.Modules.M14Display.DisplayPath>? ReadActivePaths() => paths;
+    }
+
+    /// <summary>
+    /// « Essayer la fréquence maximale » mettrait une fréquence fixe à la place de « Dynamique », que l'Historique ne sait pas remettre : le bouton
+    /// manque sur la carte de cet écran, à son maximum ou non, et reste sur celle d'un écran ordinaire.
+    /// </summary>
+    [Fact]
+    public async Task The_card_of_a_dynamic_screen_does_not_offer_the_trial()
+    {
+        static Maus.Core.Modules.M14Display.DisplayPath At60(Maus.Core.Modules.M14Display.DynamicRefresh? dynamic) => new()
+        {
+            MonitorName = "Écran d'essai",
+            SourceName = @"\\.\DISPLAY1",
+            Width = 2560,
+            Height = 1440,
+            RefreshHz = 60,
+            Dynamic = dynamic,
+            Modes = [new(2560, 1440, 60), new(2560, 1440, 165)],
+        };
+        var module = new Maus.Core.Modules.M14Display.DisplayModule(new Screens(At60(new(60, 165)), At60(new(60, 120)), At60(null)));
+
+        var findings = await module.DetectAsync(Maus.Core.Tests.TestContext.Create(), CancellationToken.None);
+
+        var cards = findings.Where(f => f.Id.StartsWith("M14.refresh.", StringComparison.Ordinal)).Select(f => new FindingViewModel(f, "M14", new NoFindingActions()));
+        Assert.Equal([false, false, true], cards.Select(c => c.CanTryRefresh));
+    }
+
     /// <summary>Dans l'Historique, « Annuler » se répète pour chaque correction : le nom dit laquelle, et de quelle séance.</summary>
     [Fact]
     public void The_undo_buttons_of_the_history_say_what_they_undo()

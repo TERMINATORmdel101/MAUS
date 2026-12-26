@@ -48,6 +48,21 @@ public class RefreshRateTrialTests
     public void Resolution_missing_from_the_modes_gives_no_target() =>
         Assert.Null(RefreshRateTargets.Find([Screen(60, 2560, 1080)], "M14.refresh.display-1"));
 
+    /// <summary>
+    /// L'essai mettrait une fréquence fixe à la place de « Dynamique », et l'Historique ne sait pas la remettre : cet écran n'est jamais essayé, même sous
+    /// son maximum. Un autre écran peut l'être.
+    /// </summary>
+    [Theory]
+    [InlineData(120)]
+    [InlineData(165)]
+    public void A_dynamic_screen_is_never_tried(double highest)
+    {
+        DisplayPath[] screens = [Screen(60) with { Dynamic = new(60, highest) }, Screen(60) with { SourceName = @"\\.\DISPLAY3" }];
+
+        Assert.Null(RefreshRateTargets.Find(screens, "M14.refresh.display-1"));
+        Assert.Equal(new RefreshTarget(@"\\.\DISPLAY3", "AW3423DWF", 3440, 1440, 60, 165), RefreshRateTargets.Find(screens, "M14.refresh.display-2"));
+    }
+
     [Fact]
     public void Trial_is_kept_only_on_request()
     {
@@ -108,6 +123,22 @@ public class RefreshRateTrialTests
         var absent = new FakeWriter();
         Assert.False(RefreshRateUndo.Run(kept, [], absent).Finished);
         Assert.Empty(absent.Calls);
+    }
+
+    /// <summary>« Dynamique » choisi dans Windows après « Garder » : c'est un réglage changé depuis, même si Windows donne encore la fréquence gardée.</summary>
+    [Theory]
+    [InlineData(60)]
+    [InlineData(144)]
+    public void Going_back_never_replaces_dynamic_by_a_fixed_rate(double read)
+    {
+        var kept = new Maus.Core.Preferences.KeptRefreshRate(@"\\.\DISPLAY1", "Écran", 2560, 1440, 60, 144, DateTimeOffset.UnixEpoch);
+        var screen = Screen(read, 2560, 1440) with { SourceName = kept.SourceName, Dynamic = new(60, 144), Modes = [new DisplayMode(2560, 1440, 60), new DisplayMode(2560, 1440, 144)] };
+        var writer = new FakeWriter();
+
+        var outcome = RefreshRateUndo.Run(kept, [screen], writer);
+
+        Assert.Empty(writer.Calls);
+        Assert.Equal(new RefreshRateUndo.Outcome(true, "Écran n'est plus à 144 Hz : le réglage a changé depuis, MAUS le laisse tel quel."), outcome);
     }
 
     [Theory]

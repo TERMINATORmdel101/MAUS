@@ -110,6 +110,97 @@ public class DisplayModuleTests
         }
     }
 
+    /// <summary>
+    /// « Dynamique » : Windows monte de lui-même jusqu'au maximum de l'écran. Ce n'est ni un écart ni un « Conforme », et l'essai, qui mettrait une
+    /// fréquence fixe à la place, n'est pas proposé. Même réponse quelle que soit celle des deux que Windows donne d'abord.
+    /// </summary>
+    [Theory]
+    [InlineData(60)]
+    [InlineData(165)]
+    public async Task A_dynamic_screen_that_reaches_its_maximum_is_only_an_information(double read)
+    {
+        var refresh = Get(await Detect(DesktopWithDedicatedGpu, Monitor(refresh: read) with { Dynamic = new(60, 165) }), "M14.refresh.display-1");
+
+        Assert.Equal((FindingStatus.Info, Severity.Info), (refresh.Status, refresh.Severity));
+        Assert.Equal("dynamique (60 ou 165 Hz)", refresh.Current);
+        Assert.Equal("au choix de l'utilisateur", refresh.Expected);
+        Assert.EndsWith("165 Hz quand l'image doit être fluide, 60 Hz le reste du temps pour économiser l'énergie.", refresh.Explanation, StringComparison.Ordinal);
+        Assert.StartsWith("Rien à faire si cela vous convient. Si un jeu reste à 60 Hz, désactivez la fréquence dynamique", refresh.Advice, StringComparison.Ordinal);
+        Assert.Equal("ms-settings:display-advanced", refresh.SettingsPage);
+        Assert.False(refresh.Fixable);
+    }
+
+    /// <summary>La plus haute des deux fréquences reste sous le maximum : le verdict d'une fréquence fixe, mais toujours sans essai.</summary>
+    [Theory]
+    [InlineData(120, 240, FindingStatus.Warning)]
+    [InlineData(144, 155, FindingStatus.Info)]
+    public async Task A_dynamic_screen_below_its_maximum_keeps_the_verdict_of_its_highest_rate(int highest, int maximum, FindingStatus expected)
+    {
+        var monitor = Monitor(refresh: 60) with { Modes = [new DisplayMode(3440, 1440, 60), new DisplayMode(3440, 1440, maximum)] };
+
+        var refresh = Get(await Detect(DesktopWithDedicatedGpu, monitor with { Dynamic = new(60, highest) }), "M14.refresh.display-1");
+
+        var atHighest = Get(await Detect(DesktopWithDedicatedGpu, monitor with { RefreshHz = highest }), "M14.refresh.display-1");
+        Assert.Equal((expected, atHighest.Severity), (refresh.Status, refresh.Severity));
+        Assert.Equal(expected, atHighest.Status);
+        Assert.Equal($"dynamique (60 ou {highest} Hz)", refresh.Current);
+        Assert.StartsWith(atHighest.Explanation, refresh.Explanation, StringComparison.Ordinal);
+        Assert.DoesNotContain("Essayer", refresh.Advice, StringComparison.Ordinal);
+        Assert.True(atHighest.Fixable);
+        Assert.False(refresh.Fixable);
+        if (expected == FindingStatus.Warning)
+        {
+            Assert.Equal((atHighest.Expected, atHighest.Advice), (refresh.Expected, refresh.Advice));
+        }
+        else
+        {
+            Assert.Equal("au choix de l'utilisateur", refresh.Expected);
+        }
+    }
+
+    /// <summary>Deux écrans, un seul réglé sur « Dynamique » : l'autre garde mot pour mot le constat qu'il a sans lui, essai compris.</summary>
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(2, 1)]
+    public async Task Only_the_dynamic_screen_changes_its_finding(int dynamicPlace, int ordinaryPlace)
+    {
+        var dynamic = Monitor(refresh: 60) with { Dynamic = new(60, 165) };
+        var ordinary = Monitor(refresh: 60) with { MonitorName = "ZX27", SourceName = @"\\.\DISPLAY2" };
+        DisplayPath[] Screens(DisplayPath first) => dynamicPlace == 1 ? [first, ordinary] : [ordinary, first];
+
+        var findings = await Detect(DesktopWithDedicatedGpu, Screens(dynamic));
+
+        Assert.Equal((FindingStatus.Info, false), (Get(findings, $"M14.refresh.display-{dynamicPlace}").Status, Get(findings, $"M14.refresh.display-{dynamicPlace}").Fixable));
+        var refresh = Get(findings, $"M14.refresh.display-{ordinaryPlace}");
+        Assert.Equal((FindingStatus.Warning, "60 Hz", true), (refresh.Status, refresh.Current, refresh.Fixable));
+        Assert.Equal(Get(await Detect(DesktopWithDedicatedGpu, Screens(dynamic with { Dynamic = null })), refresh.Id), refresh);
+    }
+
+    /// <summary>Une liste de modes qui ne va pas avec l'écran ne permet pas plus de conclure pour « Dynamique » que pour une fréquence fixe.</summary>
+    [Fact]
+    public async Task An_unreadable_maximum_stays_unknown_for_a_dynamic_screen()
+    {
+        var refresh = Get(await Detect(DesktopWithDedicatedGpu, Monitor(refresh: 60) with { Dynamic = new(60, 165), Modes = [new DisplayMode(1920, 1080, 60)] }), "M14.refresh.display-1");
+
+        Assert.Equal((FindingStatus.Unknown, null), (refresh.Status, refresh.Current));
+    }
+
+    /// <summary>
+    /// Une marque posée sur « 60 Hz » quand MAUS ne reconnaissait pas « Dynamique » : elle vaut encore si l'écran reste sous son maximum. S'il
+    /// l'atteint, il n'y a plus rien à marquer ; elle reste dans les préférences, et vaut de nouveau si l'écran revient à 60 Hz fixes.
+    /// </summary>
+    [Fact]
+    public async Task A_wanted_mark_put_before_dynamic_was_recognised_is_not_lost()
+    {
+        async Task<Finding> Read(DynamicRefresh? dynamic) => Get(await Detect(DesktopWithDedicatedGpu, Monitor(refresh: 60) with { Dynamic = dynamic }), "M14.refresh.display-1");
+        var marked = UserPreferences.Default.Acknowledge(await Read(null), DateTimeOffset.UnixEpoch);
+        Finding Shown(Finding finding) => Acknowledgements.Apply(new ModuleResult("M14", "Écran", [finding], TimeSpan.Zero), marked).Findings[0];
+
+        Assert.Equal(FindingStatus.Warning, Shown(await Read(new(60, 120))).AcknowledgedFrom);
+        Assert.Equal((FindingStatus.Info, null), (Shown(await Read(new(60, 165))).Status, Shown(await Read(new(60, 165))).AcknowledgedFrom));
+        Assert.Equal(FindingStatus.Warning, Shown(await Read(null)).AcknowledgedFrom);
+    }
+
     /// <summary>L'identifiant ne dit que la place de l'écran : une marque « voulu » ne vaut que pour l'écran sur lequel elle a été posée.</summary>
     [Fact]
     public async Task A_wanted_mark_is_kept_for_its_screen_and_not_for_another_one_at_the_same_place()
