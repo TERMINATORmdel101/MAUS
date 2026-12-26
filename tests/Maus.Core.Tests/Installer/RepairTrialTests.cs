@@ -179,7 +179,8 @@ public sealed partial class RepairTrialTests
     /// <summary>
     /// La vraie boucle « Annuler » de l'Historique, devant un faux MAUS et une fausse horloge. MAUS pose sa question aussitôt, ignore un clic,
     /// les ignore tous, oublie une demande faite pendant son travail, ou la garde et pose sa question de lui-même, à n'importe quel dixième de
-    /// seconde entre 2 et 30 s. Rien de vrai n'est touché : une commande de cette boucle qui n'a pas son double ici arrête l'essai.
+    /// seconde entre 2 et 30 s. S'il promet de la garder, un seul clic suffit, et une promesse non tenue arrête l'essai de GitHub. Rien de vrai
+    /// n'est touché : une commande de cette boucle qui n'a pas son double ici arrête l'essai.
     /// </summary>
     [Fact]
     public async Task The_trial_sees_the_question_whenever_it_opens_and_tells_the_lost_clicks()
@@ -207,7 +208,7 @@ public sealed partial class RepairTrialTests
                 if (-not (Find-Question)) { 'Annuler cette séance' }
             }
             function Find-Item {
-                $said = if ($script:now -lt $script:busy) { 'Annulation en cours : attendez' } else { 'Annulation :' }
+                $said = if ($script:now -ge $script:busy) { 'Annulation :' } elseif ($script:promises) { "Annulation en cours : attendez qu'elle soit finie avant d'en lancer une autre. Votre dernière demande est gardée : MAUS vous posera la question dès la fin, si vous restez sur cette page." } else { 'Annulation en cours : attendez' }
                 [pscustomobject]@{ Said = $said } | Add-Member ScriptMethod GetCurrentPattern { @{ Current = @{ Value = $this.Said } } } -PassThru
             }
             function Push-Button($Button) {
@@ -218,8 +219,8 @@ public sealed partial class RepairTrialTests
                 if ($script:clicks -le $script:deaf -or ($script:forgets -and $script:now -lt $script:busy)) { return }
                 $script:asked = [math]::Max($script:now, $script:busy) + 0.5
             }
-            function Test-Undo($Busy, $Deaf, $Forgets) {
-                $script:now = 0; $script:asked = [double]::MaxValue; $script:clicks = 0; $script:busy = $Busy; $script:deaf = $Deaf; $script:forgets = $Forgets
+            function Test-Undo($Busy, $Deaf, $Forgets, $Promises) {
+                $script:promises = $Promises; $script:now = 0; $script:asked = [double]::MaxValue; $script:clicks = 0; $script:busy = $Busy; $script:deaf = $Deaf; $script:forgets = $Forgets
                 $script:notes = [Collections.Generic.List[string]]::new()
                 try { Undo-FromHistory 'a'; "$($script:clicks) clic(s), $($script:notes.Count) note(s)" } catch { $_.Exception.Message }
             }
@@ -232,11 +233,23 @@ public sealed partial class RepairTrialTests
             Test-Undo 0 99 $false
             Test-Undo 8 0 $true
             "$(@(20..300 | ForEach-Object { Test-Undo ($_ / 10) 0 $false } | Where-Object { $_ -notlike '*, 0 note(s)' }).Count) échec(s)"
+            "$(@(20..300 | ForEach-Object { Test-Undo ($_ / 10) 0 $false $true } | Where-Object { $_ -ne '1 clic(s), 0 note(s)' }).Count) échec(s) d'une promesse tenue"
+            Test-Undo 8 0 $true $true
             """;
 
         var (_, lines) = await InstallationTrialTests.RunAsync($"$file = {InstallationTrialTests.Quoted(Script)}\n{Fakes}");
 
-        Assert.Equal(["1 clic(s), 0 note(s)", "2 clic(s), 1 note(s)", "« Annuler cette séance » : 3 clics, dont 3 perdus, et MAUS n'a jamais posé sa question", "2 clic(s), 0 note(s)", "0 échec(s)"], lines);
+        Assert.Equal(["1 clic(s), 0 note(s)", "2 clic(s), 1 note(s)", "« Annuler cette séance » : 3 clics, dont 3 perdus, et MAUS n'a jamais posé sa question", "2 clic(s), 0 note(s)", "0 échec(s)", "0 échec(s) d'une promesse tenue", "pas vu : question gardée, posée par MAUS sans autre clic"], lines);
+    }
+
+    /// <summary>La promesse attendue par l'essai est bien celle de MAUS : si la phrase changeait, l'essai recliquerait sans rien dire.</summary>
+    [Fact]
+    public void The_promise_awaited_by_the_trial_is_the_one_maus_makes()
+    {
+        var promise = AwaitedPromise().Match(File.ReadAllText(Script)).Groups[1].Value;
+
+        Assert.NotEmpty(promise);
+        Assert.Contains($"\"{promise} : MAUS vous posera la question", File.ReadAllText(Repository("src", "Maus.Core", "Localization", "i18n", "en.json")), StringComparison.Ordinal);
     }
 
     [GeneratedRegex(@"\[ValidateSet\((?:'([\w-]+)'(?:, )?)+\)\]")]
@@ -256,4 +269,7 @@ public sealed partial class RepairTrialTests
 
     [GeneratedRegex(@"-in \$written -or \$name -match '([^']+)'")]
     private static partial Regex AlwaysCounted();
+
+    [GeneratedRegex(@"\$said -match '(Votre [^']+)'")]
+    private static partial Regex AwaitedPromise();
 }

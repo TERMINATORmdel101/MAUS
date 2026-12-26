@@ -624,8 +624,8 @@ function Undo-FromHistory([string[]]$Ids) {
         }
         Save-Screen 'historique'
         # Seule la question « Annuler ? » dit que MAUS a pris la demande. Pendant qu'il vérifie le PC après l'annulation d'avant, il répond
-        # « attendez ». Selon sa version, il garde la demande et pose la question de lui-même à la fin, à tout moment, ou il l'oublie sans un
-        # mot. Une personne regarde, attend et recommence.
+        # « attendez ». Selon sa version, il garde la demande, le dit et pose la question de lui-même à la fin, ou il l'oublie sans un mot. Une
+        # personne regarde, attend et recommence ; mais elle ne reclique pas quand MAUS vient de promettre la question.
         $lost = 0
         foreach ($attempt in 1..12) {
             $button = Wait-For 'bouton « Annuler cette séance », ou question' 60 { if ($q = Find-Question) { $q } else { Find-Button '^Annuler cette séance' } }
@@ -636,6 +636,12 @@ function Undo-FromHistory([string[]]$Ids) {
             if ($asked = Find-Question) { break }
             $said = try { ((Find-Item $kinds::Edit '^Résultat de la dernière annulation$').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value -split "`n")[0].Trim() } catch { '' }
             if ($attempt -eq 1) { Save-Screen 'attendre' }
+            if ($said -match 'Votre dernière demande est gardée') {
+                # Recliquer cacherait une promesse non tenue : la question doit venir toute seule, sinon l'essai s'arrête.
+                Write-Host "MAUS a répondu : « $said »"
+                $asked = Wait-For 'question gardée, posée par MAUS sans autre clic' 420 { Find-Question }
+                break
+            }
             Start-Sleep -Seconds 10
             # La question peut venir après, sur une machine lente : cliquer encore ferait une seconde demande.
             if ($asked = Find-Question) { break }
