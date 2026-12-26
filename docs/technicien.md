@@ -6,7 +6,7 @@ MAUS est en version bêta et fourni sans garantie : assurez-vous d'abord que les
 
 ## Avant de commencer
 
-Il faut Windows 11 et un processeur x64. .NET est inclus. MAUS s'installe à partir de la 23H2, mais n'a été essayé que sur la 26H2, et jamais sur un PC à processeur ARM.
+Il faut Windows 11 et un processeur x64. .NET est inclus. MAUS s'installe à partir de la 23H2. Sur un vrai PC, il n'a été essayé qu'en 26H2, et jamais avec un processeur ARM.
 
 1. **Mettez l'installateur sur votre clé USB** : `MAUS-<version>-installation.exe`, pris sur la page des [Releases](https://github.com/TERMINATORmdel101/MAUS/releases/latest).
 2. **Vérifiez son empreinte.** Dans PowerShell, depuis le dossier du fichier : `Get-FileHash .\MAUS-<version>-installation.exe`. Elle doit être celle écrite dans `MAUS-<version>-installation.exe.sha256`, sur la même page.

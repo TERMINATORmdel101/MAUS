@@ -37,7 +37,7 @@ MAUS is a free, open-source Windows 11 utility. Click “Test my PC” ([screens
 
 Available in English, French, Spanish, German and Brazilian Portuguese; the translations are made with Claude and have not been checked by native speakers yet. Beta version, designed and coded with Claude, an AI by Anthropic, under the direction of its author, an IT maintenance technician. A problem, or a mistake in a text? Open an [issue](https://github.com/TERMINATORmdel101/MAUS/issues) (free GitHub account needed) or, without an account, write to the address given on the [MAUS help site](https://sites.google.com/view/maus-help/accueil), with your MAUS version. If MAUS stopped on an error, attach the latest `erreur-…` file from `%LocalAppData%\MAUS\logs`; read it first, issues are public.
 
-**Install.** The easiest way is the [Microsoft Store](https://apps.microsoft.com/detail/9NXNPZX2LFQF): that version is signed by Microsoft and updates itself. In a terminal, `winget install 9NXNPZX2LFQF --source msstore` installs the same one, once you accept the terms of the Store. Or run `winget install TERMINATORmdel101.MAUS`, or download `MAUS-<version>-installation.exe` from the [latest release](https://github.com/TERMINATORmdel101/MAUS/releases/latest). A new version appears there first; winget and the Microsoft Store offer it only after their own validation. In the Store, the publisher is named TERMINATEURmdel101; the GitHub account and the winget package use the name TERMINATORmdel101: it is the same author. You need an x64 processor; .NET is included. Since 0.9.0 the download is clearly larger (about 170 MB): it contains the pictures of the new benchmark scenes ([screenshot](docs/captures/nouvelles-scenes.jpg)). Tried on Windows 11 26H2. Installs from 23H2, a version Microsoft no longer maintains. On a PC with an ARM64 processor, Windows can run MAUS through emulation, but nobody has tried it yet. MAUS opens in the display language of Windows, or in English if it does not have that language. Try it first on a PC whose data is backed up.
+**Install.** The easiest way is the [Microsoft Store](https://apps.microsoft.com/detail/9NXNPZX2LFQF): that version is signed by Microsoft and updates itself. In a terminal, `winget install 9NXNPZX2LFQF --source msstore` installs the same one, once you accept the terms of the Store. Or run `winget install TERMINATORmdel101.MAUS`, or download `MAUS-<version>-installation.exe` from the [latest release](https://github.com/TERMINATORmdel101/MAUS/releases/latest). A new version appears there first; winget and the Microsoft Store offer it only after their own validation. In the Store, the publisher is named TERMINATEURmdel101; the GitHub account and the winget package use the name TERMINATORmdel101: it is the same author. You need an x64 processor; .NET is included. Since 0.9.0 the download is clearly larger (about 170 MB): it contains the pictures of the new benchmark scenes ([screenshot](docs/captures/nouvelles-scenes.jpg)). Tried on Windows 11 26H2. Installs from 23H2, a version Microsoft no longer maintains. On a PC with an ARM64 processor, Windows can run MAUS through emulation: tried only on 25H2, on virtual machines of GitHub, never on a real PC. MAUS opens in the display language of Windows, or in English if it does not have that language. Try it first on a PC whose data is backed up.
 
 **Tried on the author's Windows PCs**, with 1.0.0 before its last changes for the first line, 0.8.9 for the next two, 0.9.0 before its last changes for the fourth, and versions 0.8.6 to 0.8.7.2 for the others:
 
@@ -50,7 +50,13 @@ Available in English, French, Spanish, German and Brazilian Portuguese; the tran
 - the audit without administrator rights on an AMD Ryzen 9 9900X3D PC (DDR5, NVIDIA card, AMD integrated graphics);
 - without administrator rights: restarting a frozen taskbar, health log notes, the check after building a PC, the date of the last real restart.
 
-**Not tried on a real PC yet**, only checked by simulated tests and by reading the code:
+**Seen on new virtual machines of GitHub**, with 1.0.0. Nobody is in front of the screen: a program clicks in MAUS, then reads the settings again in Windows. These machines give administrator rights without the usual permission question from Windows, and nothing was restarted there.
+
+- “Repair” (a single fault, set on purpose: the Windows Update service turned off) and “Optimize”, then their undo, on Windows 11 25H2 (ARM processor) and Windows Server 2025;
+- the undo of fixes made by 0.8.8 and 0.9.0, on these two versions of Windows;
+- without any window or question: installing and updating from 0.9.0, on these two versions of Windows, and uninstalling, on Windows Server only.
+
+**Not tried on a real PC yet**, only checked by simulated tests, by reading the code or on these machines of GitHub:
 
 - the "Repair" button of the simple home screen, and most of what is new or corrected since 0.8.8;
 - with this version: a test with administrator rights, a fix and its undo, installing, updating and uninstalling (installer, winget, Microsoft Store), and the winget command that installs the Store version;
@@ -155,7 +161,13 @@ Version actuelle : **1.0.0**, en **bêta** : essayée en vrai sur très peu de P
 - l'audit sans droits administrateur sur un PC AMD Ryzen 9 9900X3D (mémoire DDR5, carte NVIDIA, puce graphique AMD) ;
 - sans droits administrateur : « La barre des tâches ne répond plus », les notes du carnet de santé, le bilan après montage, la date du dernier vrai redémarrage.
 
-**Pas encore essayé en vrai** (vérifié seulement par les tests simulés et la lecture du code) :
+**Vu sur des machines virtuelles neuves de GitHub**, avec la 1.0.0. Personne n'est devant l'écran : un programme clique dans MAUS, puis relit les réglages dans Windows. Ces machines donnent les droits administrateur sans montrer la demande d'autorisation de Windows, et rien n'y a été redémarré.
+
+- « Réparer » (une seule panne, posée exprès : le service Windows Update désactivé) et « Optimiser », puis leur annulation, sur Windows 11 25H2 (processeur ARM) et Windows Server 2025 ;
+- l'annulation de corrections faites par la 0.8.8 et la 0.9.0, sur ces deux Windows ;
+- sans fenêtre ni question : l'installation et la mise à jour depuis la 0.9.0, sur ces deux Windows, et la désinstallation, sur Windows Server seulement.
+
+**Pas encore essayé en vrai** (vérifié seulement par les tests simulés, la lecture du code ou ces machines de GitHub) :
 
 - le bouton « Réparer » de l'accueil simple, et la plupart des nouveautés et des corrections écrites depuis la 0.8.8 ;
 - avec cette version : un test avec les droits administrateur, une correction et son annulation, l'installation, la mise à jour et la désinstallation (installateur, winget, Microsoft Store), et la commande winget qui installe celle du Store ;
@@ -178,7 +190,7 @@ Dernières versions (toutes sont dans [CHANGELOG.md](CHANGELOG.md)) :
 
 ## Installer
 
-Configuration requise : Windows 11, processeur x64. Essayé sur Windows 11 26H2. S'installe à partir de 23H2 (build 22631), version que Microsoft n'entretient plus. Sur un PC à processeur ARM (ARM64), Windows peut lancer MAUS par émulation, mais personne ne l'a encore essayé. Depuis la 0.9.0, le téléchargement est nettement plus gros (environ 170 Mo) : il contient les images des nouvelles scènes du benchmark.
+Configuration requise : Windows 11, processeur x64. Essayé sur Windows 11 26H2. S'installe à partir de 23H2 (build 22631), version que Microsoft n'entretient plus. Sur un PC à processeur ARM (ARM64), Windows peut lancer MAUS par émulation : essayé seulement en 25H2, sur des machines virtuelles de GitHub, jamais sur un vrai PC. Depuis la 0.9.0, le téléchargement est nettement plus gros (environ 170 Mo) : il contient les images des nouvelles scènes du benchmark.
 
 **Le plus simple : le [Microsoft Store](https://apps.microsoft.com/detail/9NXNPZX2LFQF)**. Le paquet du Store est signé par Microsoft : Windows n'affiche pas l'avertissement SmartScreen, et le Store installe les mises à jour. Sur le Store, l'éditeur s'appelle TERMINATEURmdel101 ; le compte GitHub et le paquet winget portent le nom TERMINATORmdel101 : c'est le même auteur.
 
