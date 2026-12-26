@@ -1,3 +1,4 @@
+using Maus.Core.Fixes;
 using Maus.Core.Hardware;
 using Maus.Core.Localization;
 using Maus.Core.Modules.M02Repair;
@@ -69,6 +70,27 @@ public class PlainAdviceTests
             {
                 Assert.DoesNotContain(name, change.Description + " " + change.Risk, StringComparison.Ordinal);
             }
+        }
+    }
+
+    /// <summary>
+    /// « Réparer » et « Optimiser » n'ouvrent qu'une feuille, la seule confirmation : chaque correction qui peut y être dit ce qu'elle
+    /// apporte. « Gain : » est écrit devant : le texte ne recommence pas par ce mot.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Scenarios))]
+    public async Task A_fix_of_the_confirmation_sheet_says_what_it_brings(string scenario)
+    {
+        var (module, context) = FixableScenarios.All[scenario]();
+
+        // Le profil de jeu choisi par la personne amène sur la feuille des corrections qui restent sinon au choix.
+        foreach (var game in new int?[] { null, 1, 2, 3 })
+        {
+            var choosing = context.WithPreferences(context.Preferences with { GameBarProfile = game });
+            var plan = module.Plan(choosing, await module.DetectAsync(choosing, CancellationToken.None));
+
+            Assert.All(plan.Where(FixProfile.Recommended.Selects), c => Assert.False(string.IsNullOrWhiteSpace(c.Gain), $"{c.Id} : aucun gain écrit."));
+            Assert.All(plan, c => Assert.False(c.Gain?.StartsWith("Gain", StringComparison.OrdinalIgnoreCase) == true, $"{c.Id} : « Gain : {c.Gain} »"));
         }
     }
 

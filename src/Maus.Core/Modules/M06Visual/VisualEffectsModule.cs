@@ -234,8 +234,16 @@ public sealed class VisualEffectsModule : IFixableModule
         Title = title,
         Description = description,
         Category = category,
-        Gain = T("Gain surtout visuel : Windows paraît plus réactif."),
+        Gain = GainOf(id),
         Writes = [write],
+    };
+
+    /// <summary>Un effet conservé, remis, aide à voir ; les autres corrections de cette page retirent un effet.</summary>
+    private static string GainOf(string id) => id switch
+    {
+        "M06.keep.drag" => T("Fenêtres plus faciles à placer, sans gain de vitesse."),
+        "M06.keep.fonts" => T("Texte plus facile à lire, sans gain de vitesse."),
+        _ => T("Surtout visuel : Windows paraît plus réactif."),
     };
 
     /// <summary>

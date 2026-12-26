@@ -19,12 +19,15 @@ internal static class GameBarPlanner
 
         var (profile, _) = GamingPackages.Choose(context.Hardware.Cpu.IsAsymmetricDualCcdX3D, GamingPackages.TryRead(context.Packages), context.Preferences.GameBarProfile);
         var changes = new List<PlannedChange>();
-        void Add(string id, string title, string description, string category, params SettingWrite[] writes) => changes.Add(new PlannedChange
+
+        // Le gain se lit sur la feuille de l'accueil, la seule confirmation : vrai pour cette correction seule, sans promesse de vitesse.
+        void Add(string id, string title, string description, string gain, string category, params SettingWrite[] writes) => changes.Add(new PlannedChange
         {
             Id = id,
             ModuleId = moduleId,
             Title = title,
             Description = description,
+            Gain = gain,
             Category = category,
             Writes = writes,
         });
@@ -33,14 +36,15 @@ internal static class GameBarPlanner
         {
             Add("M07.background-recording", T("Couper l'enregistrement en arrière-plan"),
                 T("La partie n'est plus filmée en continu : moins de charge pour la carte graphique et le disque. Les captures manuelles restent possibles."),
+                T("Moins de charge pendant les jeux ; MAUS n'a pas mesuré de combien."),
                 Recording, Hkcu(GameDvrUser, "HistoricalCaptureEnabled", 0));
-            changes[^1] = changes[^1] with { Gain = T("Moins de charge pendant les jeux ; MAUS n'a pas mesuré de combien.") };
         }
 
         if (Deviates("M07.game-mode"))
         {
             Add("M07.game-mode", T("Réactiver le Mode Jeu"),
                 T("Le jeu en cours reçoit la priorité et Windows Update n'installe rien pendant la partie."),
+                T("Moins d'interruptions pendant les jeux ; MAUS n'a pas mesuré l'effet sur la vitesse."),
                 GameMode, Hkcu(GameBarUser, "AutoGameModeEnabled", 1));
         }
 
@@ -52,6 +56,7 @@ internal static class GameBarPlanner
             Add("M07.captures", T("Couper les captures de jeu"),
                 T("Clips et captures d'écran de la Game Bar désactivés. Win+G ouvre encore la Game Bar, qui reste installée.")
                     + (IsChoice("M07.captures") ? T(" Laissez les captures activées si vous enregistrez vos parties avec Win+G.") : withoutXbox),
+                T("Aucun enregistrement lancé par erreur, sans gain de vitesse."),
                 Recording, Hkcu(GameConfigStore, "GameDVR_Enabled", 0), Hkcu(GameDvrUser, "AppCaptureEnabled", 0));
             changes[^1] = IsChoice("M07.captures") ? changes[^1].AsChoice() : changes[^1];
         }
@@ -60,6 +65,7 @@ internal static class GameBarPlanner
         {
             Add("M07.controller-button", T("Ne plus ouvrir la Game Bar avec le bouton Xbox de la manette"),
                 T("Évite les ouvertures par erreur en pleine partie.") + (IsChoice("M07.controller-button") ? string.Empty : withoutXbox),
+                T("Moins d'ouvertures par erreur en pleine partie, sans gain de vitesse."),
                 Overlay, Hkcu(GameBarUser, "UseNexusForGameBarEnabled", 0));
             changes[^1] = IsChoice("M07.controller-button") ? changes[^1].AsChoice() : changes[^1];
         }
@@ -70,12 +76,14 @@ internal static class GameBarPlanner
                 context.Hardware.Cpu.IsAsymmetricDualCcdX3D
                     ? T("La Game Bar redevient pleinement active pour placer vos jeux sur le bon groupe de cœurs de votre processeur, celui qui a le V-Cache (plus de mémoire rapide).")
                     : T("La Game Bar redevient pleinement active, comme dans le profil de jeu que vous avez choisi."),
+                T("Les fonctions de jeu de la Game Bar redeviennent disponibles."),
                 Recording, new SettingWrite(SettingKey.Registry("HKLM", GameDvrPolicy, "AllowGameDVR"), null));
         }
         else if (Deviates("M07.gamedvr-policy") && profile != GamingProfile.NoXbox)
         {
             Add("M07.gamedvr-policy", T("Retirer la stratégie qui interdit l'enregistrement des jeux"),
                 T("Ce verrou n'est utile que si vous n'utilisez ni l'app Xbox ni le Game Pass. Le retirer rend le choix à chaque utilisateur, dans Paramètres > Jeux."),
+                T("L'enregistrement des jeux redevient possible, sans gain de vitesse."),
                 Recording, new SettingWrite(SettingKey.Registry("HKLM", GameDvrPolicy, "AllowGameDVR"), null));
         }
 
