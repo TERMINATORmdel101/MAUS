@@ -48,6 +48,27 @@ public sealed class BenchmarkFreezeTests
     }
 
     /// <summary>
+    /// Une image plus grande va moins vite. Deux références égales, ou qui remontent : une mesure écrite dans la mauvaise table, ou un nombre
+    /// d'essai resté là. Le tableau les garderait pour bonnes, et tous les points seraient faux. Une référence absente (0) est l'affaire de
+    /// BenchmarkSuiteTests.
+    /// </summary>
+    [Fact]
+    public void Each_reference_goes_down_when_the_picture_grows()
+    {
+        string[] wrong =
+        [
+            .. from item in BenchmarkSuite.Current.Scored
+               where item.Device != "cpu"
+               let measured = Resolutions.Select(resolution => BenchReference.For(item.Id, OptionsOf(resolution))).Where(reference => reference > 0).ToList()
+               where measured.Zip(measured.Skip(1)).Any(pair => pair.First <= pair.Second)
+               select item.Id + " : " + References(item.Id),
+        ];
+
+        Assert.True(wrong.Length == 0,
+            "Une image plus grande ne va jamais aussi vite. Une mesure est dans la mauvaise table de BenchReference, ou un nombre d'essai y est resté. Au moindre doute, remesurer :\n" + string.Join('\n', wrong));
+    }
+
+    /// <summary>
     /// Les tests du processeur vont à la vitesse du code que .NET fabrique, et chaque version en fabrique un autre. MAUS.exe est livré avec
     /// celui que son projet demande : il pourrait changer sans celui des essais.
     /// </summary>
@@ -144,11 +165,14 @@ public sealed class BenchmarkFreezeTests
     }
 
     /// <summary>La référence d'un test à chacune des quatre définitions, avec la taille réelle de l'image.</summary>
-    private static string References(string id) => string.Join(" ; ", Resolutions.Select(resolution =>
+    private static string References(string id) => string.Join(" ; ", Resolutions.Select(OptionsOf).Select(options =>
+        FormattableString.Invariant($"{options.RenderSize.Width}x{options.RenderSize.Height}{(options.Light ? " léger" : "")} : {BenchReference.For(id, options)}")));
+
+    private static BenchOptions OptionsOf(string resolution)
     {
         Assert.True(BenchOptions.TryParse(["--benchmark", "--resolution", resolution], elevated: false, out var options, out var error), error);
-        return FormattableString.Invariant($"{options.RenderSize.Width}x{options.RenderSize.Height}{(options.Light ? " léger" : "")} : {BenchReference.For(id, options)}");
-    }));
+        return options;
+    }
 
     /// <summary>
     /// Empreinte du code seul. Les lignes de commentaire (« // » en tête, après des espaces ou non) n'y sont pas, sauf celles qui touchent au
