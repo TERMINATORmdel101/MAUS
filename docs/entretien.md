@@ -42,13 +42,13 @@ Publier plus vite, avec l'accord de l'auteur : un défaut grave, une faille, ou 
 5. **Signalements** : les tickets ouverts par les utilisateurs, et l'onglet « Security ».
 6. Du nouveau : prépare une version, puis demande l'accord. Ferme le ticket une fois tout fait : ouvert, il empêche la liste neuve du mois suivant.
 
-## Les listes et leur dernière lecture (au 22/12/2026)
+## Les listes et leur dernière lecture (au 26/12/2026)
 
 Toutes sont dans `src/Maus.Core/Catalog`. Mets à jour ce tableau quand tu en relis une.
 
 | Fichier | Contenu | Dernière lecture |
 |---|---|---|
-| `m09-gpu-drivers.json` | Pilotes graphiques | 22/12/2026 (`checkedOn`) |
+| `m09-gpu-drivers.json` | Pilotes graphiques | 26/12/2026 (`checkedOn`) |
 | `m03-windows-lifecycle.json` | Fins de maintenance de Windows 11 | 22/12/2026 (`reviewed`) |
 | `m12-startup-catalog.json` | Programmes au démarrage | sources du 22/12/2026 |
 | `processes.json` | Processus connus | en partie, 22/12/2026 |

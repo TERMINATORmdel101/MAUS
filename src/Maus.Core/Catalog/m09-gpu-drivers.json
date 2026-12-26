@@ -1,5 +1,5 @@
 {
-  // Dernières versions officielles connues, par fabricant et par branche. Vérifié le 23/12/2026 sur les pages officielles : NVIDIA (service de
+  // Dernières versions officielles connues, par fabricant et par branche. Vérifié le 26/12/2026 sur les pages officielles (rien n'a changé depuis le 23/12) : NVIDIA (service de
   // recherche de pilotes : Game Ready 621.47 du 01/12 ; pilote de sécurité 582.78 du 30/09, toujours le dernier), AMD (pages de téléchargement
   // des RX 6800 XT et RX 9070 XT : 26.12.1 « WHQL (Recommended) », 2026-12-16 ; ses notes donnent deux versions internes sans dire laquelle va
   // avec quelle carte : seule la version commerciale est comparée), Intel (Arc 32.0.101.9261 du 11/12 ; 11e-14e 32.0.101.7095 du 04/12 ;
@@ -7,7 +7,8 @@
   // donnent la version Windows 31.0.21927.6001, plus petite que celle de la 26.5.2 (32.0.21043.10005) : les deux numéros ne se comparent pas,
   // donc seule la version commerciale est comparée là aussi.
   // RTX Spark (PC Windows sur Arm de NVIDIA, sortis le 16/10/2026) : même pilote Game Ready (notes 621.40 pour Arm64 : « NVIDIA RTX Spark N1X »),
-  // d'où « RTX\s*Spark » dans le motif Game Ready, ajouté le 24/11/2026.
+  // d'où « RTX\s*Spark » dans le motif Game Ready, ajouté le 24/11/2026. Sa rubrique dans la recherche de pilotes de NVIDIA, lue le
+  // 26/12/2026, donne le même numéro et la même date : 621.47 du 01/12.
   // « deviceIds » : identifiants PCI essayés avant le nom, car « Intel(R) Graphics » tout court désigne plusieurs familles. Lus le 22/12/2026
   // sur les fiches d'Intel : 46D3 (N250, Core 3 N350 et N355), 46D4 (N150), A7AC (Core 5 120U), A7AD (Core 3 100U). La page du pilote 11e-14e
   // cite leurs familles (Twin Lake, Raptor Lake-U Refresh), celle du pilote Arc et Core Ultra ne les cite pas.
@@ -33,7 +34,7 @@
   // Intel 7e à 10e génération : la page du pilote ne cite ni la 5e, ni la 6e génération (HD Graphics 510 à 530, 5300 à 6000, Iris Pro) ; elle
   // cite Apollo Lake, dont les puces sont les HD Graphics 500 et 505 (fiches d'Intel des Celeron N3350 et Pentium N4200).
   // Les branches sont testées dans l'ordre : la première dont le motif correspond au nom du GPU l'emporte.
-  "checkedOn": "2026-12-23",
+  "checkedOn": "2026-12-26",
   // Les trois durées qui suivent sont choisies par MAUS, sans source publiée : annoncées dans les détails du constat (ThresholdNotes, contrôlé par un test).
   "significantGapDays": 90,
   "maxDriverAgeDays": 183,
