@@ -405,6 +405,25 @@ internal static class VilleAlleyMeshes
         b.Quad(glass, glass + width, glass + width + rise, glass + rise, out2, VilleMat.Own, new(0f, split + hh), new(w, h));
     }
 
+    /// <summary>
+    /// Appui de ciment d'une petite fenêtre : large de <paramref name="w"/> au nu du mur, il y entre de <paramref name="back"/> et en sort de 5 cm.
+    /// Ses bouts sont taillés en long biais, tournés vers le mur d'en face bien plus que vers l'entrée de la ruelle : les lampes, qui
+    /// effleurent un bout droit, les éclairent. Origine : milieu du dessus, au nu du mur.
+    /// </summary>
+    public static void Sill(VilleMeshBuilder b, float w, float h, float back)
+    {
+        const float reach = 0.05f;
+        var wide = w / 2f;
+        var nose = wide - (2.5f * reach);
+        Vector2[] outline = [new(-wide, -back), new(-wide, 0f), new(-nose, reach), new(nose, reach), new(wide, 0f), new(wide, -back)];
+        Folded(b, new(0f, -h, 0f), Vector3.UnitY * h, Vector3.UnitX, Vector3.UnitZ, outline, VilleMat.Stone);
+        foreach (var (y, n) in new[] { (0f, Vector3.UnitY), (-h, -Vector3.UnitY) })
+        {
+            b.Quad(new(-wide, y, 0f), new(wide, y, 0f), new(wide, y, -back), new(-wide, y, -back), n, VilleMat.Stone, default, new(w, back));
+            b.Quad(new(-nose, y, reach), new(nose, y, reach), new(wide, y, 0f), new(-wide, y, 0f), n, VilleMat.Stone, default, new(w, reach));
+        }
+    }
+
     /// <summary>Hauteur des yeux d'un hublot de porte, et son rayon (m).</summary>
     public const float PortholeHeight = 1.52f;
 
