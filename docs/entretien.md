@@ -26,7 +26,7 @@ Trois règles :
 
 Publier plus vite, avec l'accord de l'auteur : un défaut grave, une faille, ou un correctif de .NET qui touche ce que MAUS utilise (WPF, Windows Desktop, lecture de JSON, de XML, d'images, d'archives ou des journaux). Un correctif qui ne vise qu'ASP.NET Core, Linux ou QUIC attend la version suivante. Un doute : demande à l'auteur.
 
-**Pas de ticket le 1er ?** GitHub coupe les tâches planifiées après 60 jours sans activité. Onglet « Actions » du dépôt, « Enable workflow » : à faire pour « Rappel du catalogue des pilotes » et pour CodeQL.
+**Pas de ticket le 3 ?** GitHub lance parfois ses tâches planifiées avec presque un jour de retard (en décembre 2026, le ticket est arrivé le 2). Après 60 jours sans activité, il les coupe : onglet « Actions » du dépôt, « Enable workflow », pour « Rappel du catalogue des pilotes » et pour CodeQL. Pas de bouton « Enable workflow » : « Run workflow » ouvre le ticket.
 
 ## Le mois
 
@@ -39,7 +39,7 @@ Publier plus vite, avec l'accord de l'auteur : un défaut grave, une faille, ou 
 2. **Windows** : https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information. Compare avec `m03-windows-lifecycle.json`, change `reviewed`. Les dates et la dernière build sont aussi dans `WindowsUpdateModuleTests` : change les deux ensemble.
 3. **.NET** : https://raw.githubusercontent.com/dotnet/core/main/release-notes/releases-index.json, bloc `"channel-version": "10.0"`. Lis les notes de la version, et trie comme ci-dessus. MAUS se fabrique toujours sur GitHub, qui prend le dernier .NET 10.
 4. **Fonctions retirées de Windows** : https://learn.microsoft.com/en-us/windows/whats-new/deprecated-features. MAUS en conseille-t-il encore une ?
-5. **Signalements** : les tickets ouverts par les utilisateurs, et l'onglet « Security ».
+5. **Signalements** : les tickets ouverts par les utilisateurs, et l'onglet « Security and quality » du dépôt.
 6. Du nouveau : prépare une version, puis demande l'accord. Ferme le ticket une fois tout fait : ouvert, il empêche la liste neuve du mois suivant.
 
 ## Les listes et leur dernière lecture (au 26/12/2026)
@@ -131,8 +131,8 @@ Attends la fiche du fabricant. Cinq endroits :
 ## .NET
 
 - .NET 10 est corrigé jusqu'au **14/11/2028**. .NET 11 s'arrête **le même jour** : le sauter. Passer à .NET 12 entre janvier et octobre 2028 (dates lues le 22/12/2026 dans `releases-index.json` ; à relire).
-- La version est écrite dans `global.json`, dans sept projets (`net10.0-windows…` : `src/Maus.Core`, `Maus.App`, `Maus.Bench`, `Maus.Cli` et les trois de `tests`), dans `installer/msix/msix-tools.csproj`, et dans `dotnet-version` de `build-installer.yml`, `build-msix.yml`, `codeql.yml` et `tests.yml`.
-- Après le changement : `dotnet restore Maus.slnx --force-evaluate`, contrôle complet, puis essai de l'installateur sur un PC propre.
+- La version est écrite dans `global.json`, dans huit projets (`net10.0-windows…` : `src/Maus.Core`, `Maus.App`, `Maus.Bench`, `Maus.Cli`, les trois de `tests` et `tools/ShaderPack`), dans `installer/msix/msix-tools.csproj`, dans `dotnet-version` de `build-installer.yml`, `build-msix.yml`, `codeql.yml` et `tests.yml`, et dans les commandes des `PLAN.md` de `src/Maus.Bench/Scenes`.
+- Après le changement : `dotnet restore Maus.slnx --force-evaluate`, puis `dotnet restore installer/msix/msix-tools.csproj --force-evaluate` (ce projet n'est pas dans la solution), contrôle complet, puis essai de l'installateur sur un PC propre.
 
 ## Le reste, chaque trimestre
 

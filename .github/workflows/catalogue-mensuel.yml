@@ -46,7 +46,7 @@ jobs:
           - [ ] Versions de Windows 11 (\`src/Maus.Core/Catalog/m03-windows-lifecycle.json\`) : https://learn.microsoft.com/windows/release-health/windows11-release-information
           - [ ] Correctifs de .NET 10 : https://dotnet.microsoft.com/download/dotnet/10.0
           - [ ] Outils livrés ou employés pour fabriquer MAUS : Inno Setup (https://github.com/jrsoftware/issrc/releases), PresentMon (https://github.com/GameTechDev/PresentMon/releases), modules PawnIO.Modules (https://github.com/namazso/PawnIO.Modules/releases). Pilote PawnIO, non livré, installé par winget si la personne le veut : https://github.com/namazso/PawnIO.Setup/releases. Versions employées par MAUS : \`THIRD-PARTY-NOTICES.md\` et \`.github/workflows/build-installer.yml\` (Inno Setup). Noter la dernière version, ne changer que pour un défaut qui touche MAUS ou une faille.
-          - [ ] LibreHardwareMonitorLib : rester en 0.9.6. La suite embarque un pilote : en changer est une décision de l'auteur. Dependabot ne la propose plus : regarder les alertes dans l'onglet Security.
+          - [ ] LibreHardwareMonitorLib : rester en 0.9.6. La suite embarque un pilote : en changer est une décision de l'auteur. Dependabot ne la propose plus : regarder les alertes dans l'onglet « Security and quality ».
           - [ ] S'il y a du nouveau, publier une version : les catalogues et .NET sont livrés dans MAUS, rien n'arrive aux utilisateurs autrement.
           - [ ] Fermer ce ticket une fois tout fait : tant qu'il reste ouvert, le rappel du mois suivant s'ajoute ici en commentaire, sans nouvelle liste à cocher.
 
