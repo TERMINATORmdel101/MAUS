@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Text;
 using System.Windows.Input;
+using System.Windows.Interop;
 using Maus.App.Appearance;
 using Maus.Core;
 using Maus.Core.Diagnostics;
@@ -1031,15 +1032,25 @@ public sealed partial class MainViewModel
         }
 
         // Lu maintenant : Windows Update a pu finir un téléchargement depuis le test.
-        var risk = RestartPcRisk(await Task.Run(WindowsUpdateWaitsForRestart));
+        var updatesWait = await Task.Run(WindowsUpdateWaitsForRestart);
+        if (ComponentDispatcher.IsThreadModal)
+        {
+            // Une autre question s'est ouverte pendant cette lecture (l'annulation gardée) : une seule à la fois.
+            return null;
+        }
+
+        var what = _keptRevert is null ? PcRestart.Warning
+            : PcRestart.Warning + Environment.NewLine + Environment.NewLine + T("Votre dernière demande d'annulation, gardée pour la fin, sera oubliée : elle n'annulera rien.");
 
         // Regardé de nouveau après la question : un travail a pu commencer pendant qu'elle était ouverte.
-        if (!Confirm(T("Redémarrer le PC ?"), Maus.Core.Reporting.ConfirmationText.Build(PcRestart.Warning, risk, reminder: Maus.Core.Legal.Disclaimer.OperationReminder))
+        if (!Confirm(T("Redémarrer le PC ?"), Maus.Core.Reporting.ConfirmationText.Build(what, RestartPcRisk(updatesWait), reminder: Maus.Core.Legal.Disclaimer.OperationReminder))
             || SaysBusyBeforeRestart())
         {
             return null;
         }
 
+        // Windows va fermer MAUS : l'annulation gardée ne repart plus, et la question l'a dit.
+        ForgetKeptRevert();
         var restart = NewPcRestart();
         var result = await Task.Run(() => restart.RunAsync());
         var answer = ShownText.WithSignsKept(result.Message)!;
@@ -1080,9 +1091,8 @@ public sealed partial class MainViewModel
         }
         else
         {
-            FixReport = WithBusyAnswer(busy);
+            SayRestartRefused(busy);
             AnnounceEnd(busy);
-            EndBusyAnswerWhenFreeAsync(busy).Forget("redémarrage du PC refusé : compte rendu");
         }
 
         return true;

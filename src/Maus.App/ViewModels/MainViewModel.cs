@@ -289,7 +289,7 @@ public sealed partial class MainViewModel : ObservableObject
         _auditIsReading = true;
         _auditReadsChoices = CanReadJournalSilently();
         IsRunning = true;
-        SayKeptRevertAgain();
+        SayWaitingAnswersAgain();
         Completed = 0;
         SavedReport = null;
         _findingsSeen = false;

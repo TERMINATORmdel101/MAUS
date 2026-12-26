@@ -228,19 +228,22 @@ public sealed class RestartPcTests
         await finish!();
     });
 
-    /// <summary>« Attendez… » pour annuler puis pour redémarrer : la dernière phrase seule, et le compte rendu d'avant reste dessous.</summary>
+    /// <summary>« Attendez… » pour annuler puis pour redémarrer : chacune une seule fois, et le compte rendu d'avant reste dessous.</summary>
     [Fact]
-    public void Two_waiting_sentences_do_not_pile_up() => OnPage(simple: false, async bench =>
+    public void Two_waiting_sentences_are_each_said_once() => OnPage(simple: false, async bench =>
     {
         await ClickAsync(bench, simple: false);
         var report = bench.ViewModel.FixReport;
         var finish = Start(bench, Work.Audit);
 
         await bench.ViewModel.RevertEverythingAsync();
-        Assert.StartsWith("Audit en cours", bench.ViewModel.FixReport, StringComparison.Ordinal);
+        var waiting = bench.ViewModel.FixReport;
+        Assert.StartsWith("Audit en cours", waiting, StringComparison.Ordinal);
+        Assert.EndsWith(Environment.NewLine + Environment.NewLine + report, waiting, StringComparison.Ordinal);
+        await ClickAsync(bench, simple: false);
         await ClickAsync(bench, simple: false);
 
-        Assert.Equal(Busy + Environment.NewLine + Environment.NewLine + report, bench.ViewModel.FixReport);
+        Assert.Equal(Busy + Environment.NewLine + Environment.NewLine + waiting, bench.ViewModel.FixReport);
         await finish();
         Assert.Equal(report, bench.ViewModel.FixReport);
         Assert.Single(bench.PcRestarts);

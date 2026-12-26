@@ -636,12 +636,17 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>Début d'un audit de vérification : le compte rendu vient d'être récrit, et la demande gardée doit s'y lire encore.</summary>
-    private void SayKeptRevertAgain()
+    /// <summary>Début d'un audit de vérification : le compte rendu vient d'être récrit, et ce qui attend encore doit s'y lire.</summary>
+    private void SayWaitingAnswersAgain()
     {
-        if (_keptRevert is not null && _busyAnswer is { } answer)
+        if (_keptRevert is not null && _busyAnswer is { } kept)
         {
-            FixReport = AboveFixReport(answer);
+            FixReport = AboveFixReport(kept);
+        }
+
+        if (_restartRefusal is { } refusal)
+        {
+            FixReport = AboveFixReport(refusal);
         }
     }
 
@@ -717,15 +722,30 @@ public sealed partial class MainViewModel
     /// <summary>« Attendez… », affiché au-dessus du compte rendu tant que le travail nommé n'est pas fini ; ou pourquoi la demande gardée est tombée, jusqu'à la fin du travail suivant ou à ce qui y répond (journal relu en entier, droits ouverts).</summary>
     private string? _busyAnswer;
 
-    /// <summary>Met cette phrase au-dessus du compte rendu, à la place de la précédente.</summary>
-    private void SayAboveReport(string answer) => AnswerRevert(WithBusyAnswer(answer));
+    /// <summary>
+    /// « Attendez… » pour « Redémarrer le PC », à côté de la phrase précédente et sans la remplacer : l'annulation gardée doit rester annoncée.
+    /// Part avec la dernière opération en cours, mesure et réparation de Windows comprises.
+    /// </summary>
+    private string? _restartRefusal;
 
-    /// <summary>Le compte rendu avec cette phrase au-dessus, à la place de la précédente ; elle part avec le travail qu'elle nomme.</summary>
-    private string WithBusyAnswer(string answer)
+    /// <summary>Met cette phrase au-dessus du compte rendu, à la place de la précédente.</summary>
+    private void SayAboveReport(string answer)
     {
         RemoveBusyAnswer();
         _busyAnswer = answer;
-        return AboveFixReport(answer);
+        AnswerRevert(AboveFixReport(answer));
+    }
+
+    /// <summary>Refuse « Redémarrer le PC » au-dessus du compte rendu, où la page Historique remonte : le bouton est tout en bas.</summary>
+    private void SayRestartRefused(string busy)
+    {
+        var alreadyWaiting = _restartRefusal is not null;
+        _restartRefusal = busy;
+        AnswerRevert(AboveFixReport(busy));
+        if (!alreadyWaiting)
+        {
+            Maus.Core.Diagnostics.BackgroundTasks.Forget(EndRestartRefusalWhenFreeAsync(), "redémarrage du PC refusé : compte rendu");
+        }
     }
 
     /// <summary>
@@ -738,40 +758,51 @@ public sealed partial class MainViewModel
         {
             RemoveBusyAnswer();
         }
+
+        EndRestartRefusal();
     }
 
     private void RemoveBusyAnswer()
     {
-        if (_busyAnswer is not { } answer)
+        if (_busyAnswer is { } answer)
         {
-            return;
+            _busyAnswer = null;
+            FixReport = WithoutAnswer(answer);
         }
-
-        _busyAnswer = null;
-        FixReport = FixReport == answer
-            ? string.Empty
-            : FixReport.Replace(answer + Environment.NewLine + Environment.NewLine, string.Empty, StringComparison.Ordinal);
     }
 
-    /// <summary>Une mesure ou un outil de Windows peut finir sans audit ni correction : cette phrase part alors avec lui, et jamais celle qui l'a remplacée.</summary>
-    private async Task EndBusyAnswerWhenFreeAsync(string busy)
+    private void EndRestartRefusal()
     {
-        while (_busyAnswer == busy && IsBusyForLanguageChange)
+        if (_restartRefusal is { } refusal && !IsBusyForLanguageChange)
+        {
+            _restartRefusal = null;
+            FixReport = WithoutAnswer(refusal);
+        }
+    }
+
+    /// <summary>Une mesure ou un outil de Windows peut finir sans audit ni correction : le refus du redémarrage part alors avec lui.</summary>
+    private async Task EndRestartRefusalWhenFreeAsync()
+    {
+        while (_restartRefusal is not null && IsBusyForLanguageChange)
         {
             await Task.Delay(500);
         }
 
-        if (_busyAnswer == busy)
-        {
-            EndBusyAnswer();
-        }
+        EndRestartRefusal();
     }
 
     /// <summary>Une réponse passagère, au-dessus du compte rendu affiché, qui reste ; une seule fois si elle y est déjà.</summary>
     private string AboveFixReport(string answer) =>
-        FixReport.StartsWith(answer, StringComparison.Ordinal) ? FixReport
-            : FixReport.Length == 0 ? answer
-            : answer + Environment.NewLine + Environment.NewLine + FixReport;
+        WithoutAnswer(answer) is { Length: > 0 } rest ? answer + Environment.NewLine + Environment.NewLine + rest : answer;
+
+    /// <summary>Le compte rendu sans cette réponse passagère : seule, au-dessus du reste, ou tout en bas sous une autre.</summary>
+    private string WithoutAnswer(string answer)
+    {
+        var gap = Environment.NewLine + Environment.NewLine;
+        return FixReport == answer ? string.Empty
+            : FixReport.EndsWith(gap + answer, StringComparison.Ordinal) ? FixReport[..^(gap.Length + answer.Length)]
+            : FixReport.Replace(answer + gap, string.Empty, StringComparison.Ordinal);
+    }
 
     /// <summary>
     /// Le compte rendu d'une annulation, en une phrase pour l'accueil simple : combien de réglages, puis ce qu'il faut encore savoir. Une

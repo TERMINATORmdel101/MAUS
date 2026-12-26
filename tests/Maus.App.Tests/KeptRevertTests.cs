@@ -106,11 +106,12 @@ public sealed class KeptRevertTests
     }
 
     /// <summary>Le moteur ne répond plus à cette opération, jusqu'à ce que la réponse soit appelée.</summary>
-    private static Action Hold<T>(TestBench bench, string operation)
+    /// <param name="when">Les appels qui attendent ; <c>null</c> pour tous.</param>
+    private static Action Hold<T>(TestBench bench, string operation, Func<bool>? when = null)
     {
         var answer = bench.Fake.Answers[operation];
         var gate = new TaskCompletionSource();
-        bench.Fake.Answers[operation] = WaitAsync;
+        bench.Fake.Answers[operation] = args => when is null || when() ? WaitAsync(args) : answer(args);
         return () =>
         {
             bench.Fake.Answers[operation] = answer;
@@ -418,16 +419,32 @@ public sealed class KeptRevertTests
         Assert.Equal(["avant"], _undone);
     });
 
-    /// <summary>« Redémarrer le PC », refusé pendant le même travail : sa phrase part avec ce travail, jamais celle qui l'a remplacée.</summary>
-    [Fact]
-    public void A_restart_refused_meanwhile_takes_away_its_own_answer_only() => UiThread.Run(async () =>
+    private const string Refused = "Attendez la fin de l'opération en cours pour redémarrer le PC.";
+
+    /// <summary>« Redémarrer le PC », refusé pendant le même travail : les deux phrases restent, une fois chacune, et partent avec ce travail.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_refused_restart_does_not_hide_the_kept_undo(bool restartFirst) => UiThread.Run(async () =>
     {
         using var bench = await OnHistoryAsync();
         var model = bench.ViewModel;
         var finish = await StartAsync(bench, Work.Audit);
+        if (restartFirst)
+        {
+            model.RestartPcCommand.Execute(null);
+        }
+
         Shown(bench, "hier").RevertCommand.Execute(null);
+        var answers = model.RevertAnswers;
         model.RestartPcCommand.Execute(null);
-        Assert.Equal("Attendez la fin de l'opération en cours pour redémarrer le PC.", model.FixReport);
+        model.RestartPcCommand.Execute(null);
+
+        Assert.Equal(answers + 2, model.RevertAnswers);
+        var said = model.FixReport.Split(Environment.NewLine + Environment.NewLine);
+        Assert.Equal(2, said.Length);
+        Assert.Equal(Refused, said[0]);
+        Assert.EndsWith(Kept, said[1], StringComparison.Ordinal);
 
         bench.Sessions.RemoveAll(s => s.Id == "hier");
         await finish();
@@ -435,11 +452,80 @@ public sealed class KeptRevertTests
         const string NothingLeft = "Rien de plus à annuler : ce que vous avez demandé est déjà annulé, ou n'est plus dans la liste.";
         Assert.Equal(NothingLeft, model.FixReport);
 
-        // Plus long que le temps entre deux regards de la phrase refusée.
+        // Plus long que le temps entre deux regards de la phrase refusée : elle n'emporte pas celle-ci.
         await Task.Delay(700);
         Assert.Equal(NothingLeft, model.FixReport);
         Assert.Empty(bench.Questions);
         Assert.Empty(bench.PcRestarts);
+    });
+
+    /// <summary>L'audit qui vérifie une annulation est encore ce travail : le refus se lit au-dessus du compte rendu, puis part avec lui.</summary>
+    [Fact]
+    public void A_refused_restart_still_shows_while_the_undo_is_checked() => UiThread.Run(async () =>
+    {
+        using var bench = await OnHistoryAsync();
+        var model = bench.ViewModel;
+        var finish = await StartAsync(bench, Work.Undo);
+        model.RestartPcCommand.Execute(null);
+
+        var check = Hold<AuditRun>(bench, "RunAuditAsync");
+        var ending = finish();
+        await Until(() => model.IsRunning);
+        Assert.StartsWith(Refused + Environment.NewLine + Environment.NewLine + "Annulation :", model.FixReport, StringComparison.Ordinal);
+
+        check();
+        await ending;
+        await Settled();
+        Assert.DoesNotContain(Refused, model.FixReport, StringComparison.Ordinal);
+        Assert.Contains("Annulation :", model.FixReport, StringComparison.Ordinal);
+        Assert.Empty(bench.PcRestarts);
+    });
+
+    /// <summary>
+    /// « Redémarrer le PC ? » posée juste avant que l'annulation gardée reparte : elle le dit. « Oui » l'oublie, car Windows ferme MAUS ; « Non »
+    /// la laisse repartir, avec sa question.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Restarting_the_pc_forgets_the_kept_undo_and_says_so(bool restart) => UiThread.Run(async () =>
+    {
+        using var bench = await OnHistoryAsync();
+        var model = bench.ViewModel;
+        var finish = await StartAsync(bench, Work.Undo);
+        Shown(bench, "hier").RevertCommand.Execute(null);
+
+        // La dernière lecture du journal attend, et elle seule : l'annulation est finie, celle qui est gardée n'est pas encore repartie.
+        var read = Hold<JournalListing>(bench, "BrowseJournalAsync", () => !model.IsWriting && !model.IsRunning);
+        var ending = finish();
+        await Until(() => !model.IsWriting && !model.IsRunning);
+        var before = _undone.Count;
+        Assert.Empty(bench.Questions);
+        bench.Answer = (title, _) => title != "Redémarrer le PC ?" || restart;
+        await ClickAsync(model.RestartPcCommand);
+        Assert.Contains("Votre dernière demande d'annulation, gardée pour la fin, sera oubliée", Assert.Single(bench.Questions).Message, StringComparison.Ordinal);
+
+        read();
+        await ending;
+        await Idle(bench);
+        await Settled();
+        Assert.Equal(restart ? 1 : 0, bench.PcRestarts.Count);
+        Assert.Equal(restart ? ["Redémarrer le PC ?"] : ["Redémarrer le PC ?", "Annuler ?"], bench.Questions.Select(q => q.Title));
+        Assert.Equal(restart ? before : before + 1, _undone.Count);
+    });
+
+    /// <summary>Une autre question s'est ouverte entre le clic et celle du redémarrage : jamais deux l'une sur l'autre.</summary>
+    [Fact]
+    public void The_restart_question_never_opens_over_another_one() => UiThread.Run(async () =>
+    {
+        using var bench = await OnHistoryAsync();
+        ComponentDispatcher.PushModal();
+        await ClickAsync(bench.ViewModel.RestartPcCommand);
+        ComponentDispatcher.PopModal();
+        Assert.Empty(bench.Questions);
+
+        await ClickAsync(bench.ViewModel.RestartPcCommand);
+        Assert.Single(bench.Questions);
     });
 
     /// <summary>La séance est cherchée de nouveau par son identifiant : l'objet affiché au moment du clic, lui, se croit encore annulable.</summary>
