@@ -418,7 +418,15 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(JournalSummary));
 
         // Appelé sur n'importe quel fil : les textes de l'audit sans droits se mettent à jour sur celui de la fenêtre.
-        System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => RefreshLimitedAuditTexts());
+        System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
+        {
+            RefreshLimitedAuditTexts();
+            if (CanReadJournalSilently())
+            {
+                // « Pour annuler, cliquez d'abord sur « Toutes les fonctionnalités » » : c'est fait.
+                EndBusyAnswer();
+            }
+        });
         if (!EngineHost.IsElevated)
         {
             return;

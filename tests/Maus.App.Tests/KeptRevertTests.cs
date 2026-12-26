@@ -6,6 +6,7 @@ using Maus.App.ViewModels;
 using Maus.Core;
 using Maus.Core.Engine.Broker;
 using Maus.Core.Fixes;
+using Maus.Core.Localization;
 using Maus.Core.Simple;
 
 namespace Maus.App.Tests;
@@ -462,6 +463,89 @@ public sealed class KeptRevertTests
         Assert.Equal(string.Empty, model.FixReport);
     });
 
+    /// <summary>
+    /// Journal mal relu à la fin du travail (un fichier occupé, ou aucune lecture possible) : la correction est toujours en place. MAUS dit
+    /// comment réessayer, jamais « déjà annulé » ; la phrase reste tant que la lecture échoue, et part avec la liste revenue.
+    /// </summary>
+    [Theory]
+    [InlineData("hier", false)]
+    [InlineData("hier", true)]
+    [InlineData("hier/M06.d", false)]
+    [InlineData("aujourd'hui", false)]
+    [InlineData("aujourd'hui", true)]
+    [InlineData("tout", true)]
+    public void A_journal_not_read_again_in_full_is_never_taken_for_an_undo_already_done(string asked, bool nothingRead) => UiThread.Run(async () =>
+    {
+        const string NothingUndone = "Votre dernière demande n'a rien annulé : le journal des corrections n'a pas pu être relu en entier. Cliquez sur « Actualiser », puis refaites votre demande.";
+        using var bench = await OnHistoryAsync();
+        var model = bench.ViewModel;
+        ICommand Button() => asked switch
+        {
+            "aujourd'hui" => model.RevertTodayCommand,
+            "tout" => model.RevertEverythingCommand,
+            "hier/M06.d" => Shown(bench, "hier").Changes[1].RevertCommand,
+            _ => Shown(bench, asked).RevertCommand,
+        };
+        var usual = UsualQuestion(bench, Button());
+        var finish = await StartAsync(bench, Work.Audit);
+        Button().Execute(null);
+
+        var read = bench.Fake.Answers["BrowseJournalAsync"];
+        var busy = asked == "aujourd'hui" ? "jour" : "hier";
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => nothingRead ? new EngineException("journal occupé") : new JournalListing([.. bench.Sessions.Where(s => s.Id != busy)], 1);
+        await finish();
+        await Settled();
+
+        Assert.Empty(bench.Questions);
+        Assert.Empty(_undone);
+        Assert.Equal(NothingUndone, model.FixReport);
+        await ClickAsync(model.RefreshJournalCommand);
+        Assert.Equal(NothingUndone, model.FixReport);
+
+        bench.Fake.Answers["BrowseJournalAsync"] = read;
+        await ClickAsync(model.RefreshJournalCommand);
+        Assert.Equal(string.Empty, model.FixReport);
+        Assert.Equal(usual, UsualQuestion(bench, Button()));
+    });
+
+    /// <summary>Une autre séance manque à cette lecture ; celle qui était demandée, elle, y est, et elle est déjà annulée.</summary>
+    [Fact]
+    public void A_session_read_again_as_undone_is_called_so_even_when_another_one_is_missing() => UiThread.Run(async () =>
+    {
+        using var bench = await OnHistoryAsync();
+        var finish = await StartAsync(bench, Work.Audit);
+        Shown(bench, "hier").RevertCommand.Execute(null);
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new JournalListing([Undone(bench.Sessions.Single(s => s.Id == "hier"))], 1);
+
+        await finish();
+        await Settled();
+
+        Assert.Empty(bench.Questions);
+        Assert.StartsWith("Rien de plus à annuler : ", bench.ViewModel.FixReport, StringComparison.Ordinal);
+    });
+
+    /// <summary>« Tout annuler d'aujourd'hui » cliqué avant minuit, pendant un audit qui finit après : la demande garde son jour, et la question en dit la date.</summary>
+    [Fact]
+    public void Undoing_today_keeps_the_day_of_the_click_after_midnight() => UiThread.Run(async () =>
+    {
+        using var bench = await OnHistoryAsync();
+        var model = bench.ViewModel;
+        var finish = await StartAsync(bench, Work.Audit);
+        model.RevertTodayCommand.Execute(null);
+        var day = model.Today();
+        model.Today = () => day.AddDays(1);
+        bench.Sessions.Add(Session("lendemain", -1, "M06.f"));
+
+        await finish();
+        await Settled();
+
+        var question = Assert.Single(bench.Questions);
+        Assert.Equal("Annuler ?", question.Title);
+        Assert.StartsWith("MAUS va remettre les valeurs d'origine de la séance de corrections du " + day.ToString("d", Texts.Culture) + ".", question.Message, StringComparison.Ordinal);
+        await Idle(bench);
+        Assert.Equal(["jour"], _undone);
+    });
+
     /// <summary>« Refermer les droits » pendant l'attente : la question ferait redemander l'accord de Windows, que personne ne vient de vouloir.</summary>
     [Fact]
     public void Closing_the_rights_drops_the_kept_undo_and_says_how_to_go_on() => UiThread.Run(async () =>
@@ -477,6 +561,31 @@ public sealed class KeptRevertTests
         Assert.Empty(bench.Questions);
         Assert.Empty(_undone);
         Assert.Equal("Pour annuler, cliquez d'abord sur « Toutes les fonctionnalités », en haut de la fenêtre.", bench.ViewModel.FixReport);
+    });
+
+    /// <summary>MAUS fermé, la demande gardée est oubliée : la question de fermeture le dit, sinon « rien n'est perdu » serait faux.</summary>
+    [Theory]
+    [InlineData(Work.Fixes)]
+    [InlineData(Work.FixesCheck)]
+    [InlineData(Work.Undo)]
+    [InlineData(Work.UndoCheck)]
+    public void Closing_says_that_the_kept_undo_will_be_forgotten(Work work) => UiThread.Run(async () =>
+    {
+        using var bench = await OnHistoryAsync();
+        var model = bench.ViewModel;
+        string[] Closing() => Assert.Single(model.ClosingQuestions(windowsIsEnding: false)).Split(Environment.NewLine + Environment.NewLine);
+        var finish = await StartAsync(bench, work);
+        var usual = Closing();
+        Assert.Equal("Fermer quand même ?", usual[^1]);
+        Assert.Equal(2, usual.Length);
+
+        Shown(bench, "hier").RevertCommand.Execute(null);
+        Assert.Equal([usual[0], "Votre dernière demande d'annulation, gardée pour la fin, sera oubliée : elle n'annulera rien.", usual[1]], Closing());
+
+        // Page quittée : la demande est déjà tombée, il n'y a plus rien à en dire.
+        model.SelectedTab = MainViewModel.TabFixes;
+        Assert.Equal(usual, Closing());
+        await finish();
     });
 
     /// <summary>« Fermer MAUS ? » est ouverte quand le travail finit : la question gardée attend son tour, ou tombe avec MAUS.</summary>
