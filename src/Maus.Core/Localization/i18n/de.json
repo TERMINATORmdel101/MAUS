@@ -3259,6 +3259,7 @@
   "Plateforme de machine virtuelle (WSL2)": "VM-Plattform (WSL2)",
   "Plein écran, une couleur à la fois : elle ne change que lorsque vous cliquez. Échap pour quitter.": "Vollbild, jeweils eine Farbe: Die Farbe wechselt nur, wenn Sie klicken. Esc zum Beenden.",
   "Plongée dans l'ensemble de Mandelbrot : {0} calculs à la fois par cœur": "Tauchgang in die Mandelbrot-Menge: {0} Berechnungen gleichzeitig pro Kern",
+  "Plus assez de mémoire. Que faire : fermez des programmes ou choisissez une résolution plus basse, puis réessayez.": "Nicht mehr genügend Arbeitsspeicher. Was tun: Schließen Sie einige Programme oder wählen Sie eine niedrigere Auflösung und versuchen Sie es dann erneut.",
   "Plus assez de mémoire. Que faire : fermez des programmes puis réessayez.": "Nicht mehr genügend Arbeitsspeicher. Was tun: Schließen Sie einige Programme und versuchen Sie es dann erneut.",
   "Plus d'options": "Weitere Optionen",
   "Plus d'outils": "Weitere Werkzeuge",

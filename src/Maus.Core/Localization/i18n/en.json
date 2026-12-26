@@ -3259,6 +3259,7 @@
   "Plateforme de machine virtuelle (WSL2)": "Virtual Machine Platform (WSL2)",
   "Plein écran, une couleur à la fois : elle ne change que lorsque vous cliquez. Échap pour quitter.": "Full screen, one color at a time: it only changes when you click. Esc to quit.",
   "Plongée dans l'ensemble de Mandelbrot : {0} calculs à la fois par cœur": "Dive into the Mandelbrot set: {0} calculations at once per core",
+  "Plus assez de mémoire. Que faire : fermez des programmes ou choisissez une résolution plus basse, puis réessayez.": "Not enough memory left. What to do: close some programs or choose a lower resolution, then retry.",
   "Plus assez de mémoire. Que faire : fermez des programmes puis réessayez.": "Not enough memory left. What to do: close some programs, then retry.",
   "Plus d'options": "More options",
   "Plus d'outils": "More tools",

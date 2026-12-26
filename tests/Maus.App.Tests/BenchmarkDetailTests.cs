@@ -225,7 +225,7 @@ public sealed class BenchmarkDetailTests
         Assert.Equal(WorkshopViewModel.SafetyStopText(null, startedAt), End(5));
         Assert.Equal(WorkshopViewModel.InterruptedText(null, startedAt), End(BenchmarkOutcome.Interrupted));
         Assert.Equal("Le benchmark n'a pas démarré. " + BenchmarkTexts.MissingFiles, End(BenchmarkOutcome.MissingFiles));
-        const string Sentence = "Le benchmark s'est arrêté avant la fin. Plus assez de mémoire. Que faire : fermez des programmes puis réessayez.";
+        const string Sentence = "Le benchmark s'est arrêté avant la fin. Plus assez de mémoire. Que faire : fermez des programmes ou choisissez une résolution plus basse, puis réessayez.";
         var memoryFull = new BenchmarkOutcome(BenchmarkOutcome.MemoryFull);
         Assert.Equal(Sentence, WorkshopViewModel.EndText(memoryFull, () => null, startedAt));
         Assert.Equal(Sentence, WorkshopViewModel.EndText(memoryFull, () => null, startedAt, demonstration: true));

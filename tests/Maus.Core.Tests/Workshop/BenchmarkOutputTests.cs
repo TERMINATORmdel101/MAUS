@@ -141,7 +141,7 @@ public sealed class BenchmarkOutputTests : IDisposable
     [Fact]
     public void A_full_memory_gives_a_clear_sentence_and_keeps_the_measured_results()
     {
-        const string Sentence = "Plus assez de mémoire. Que faire : fermez des programmes puis réessayez.";
+        const string Sentence = "Plus assez de mémoire. Que faire : fermez des programmes ou choisissez une résolution plus basse, puis réessayez.";
         Assert.Equal(Sentence, BenchmarkProgram.FailureText(new InsufficientMemoryException()));
         Assert.Equal(Sentence, BenchmarkProgram.FailureText(new AggregateException(new InsufficientMemoryException())));
 

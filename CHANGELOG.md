@@ -21,7 +21,7 @@ Trois nouvelles scènes entrent dans le benchmark, **à regarder seulement** : e
 - **Le benchmark démarre plus vite.** Ses programmes pour la carte graphique (shaders) sont préparés en fabriquant MAUS, au lieu d'être compilés sur votre PC ; avec « Toutes les fonctionnalités », ils l'étaient à chaque passe. Il reste la courte préparation faite par le pilote de la carte, répartie sur plusieurs cœurs avec DirectX 12. Sur un PC lent, Windows ne devrait plus afficher « Ne répond pas » pendant un chargement.
 - **Il dit pourquoi il s'est arrêté**, et garde les tests déjà finis :
   - PC mis en veille pendant une mesure ou une démonstration : MAUS le dit et propose de relancer, au lieu de parler de température. Le test interrompu n'est pas compté. Après une veille pendant le chargement ou la mise en route d'une scène, la passe reprend : MAUS attend seulement que la température soit relue ;
-  - mémoire pleine : MAUS le dit et conseille de fermer des programmes, aussi pendant une démonstration.
+  - mémoire pleine : MAUS le dit et conseille de fermer des programmes ou de choisir une résolution plus basse, aussi pendant une démonstration.
 - **Il vérifie avant de commencer**, et la page dit quoi faire :
   - aucune carte graphique utilisable (pilote manquant, par exemple) : MAUS conseille d'installer le pilote de la carte. Avant, il pouvait donner un score qui était celui du processeur ;
   - images du benchmark manquantes ou abîmées : elles sont contrôlées avant de commencer, au lieu d'arrêter une passe au milieu.
