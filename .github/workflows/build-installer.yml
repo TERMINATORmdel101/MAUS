@@ -193,6 +193,14 @@ jobs:
             dossier: formatage
             machine: windows-11-arm
             mode: disque-formate
+          - nom: fermé ou arrêté en pleine correction, Windows 11
+            dossier: accidents
+            machine: windows-11-arm
+            mode: accidents
+          - nom: pare-feu imposé et journal vidé, Windows 11
+            dossier: verdicts
+            machine: windows-11-arm
+            mode: verdicts
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 30
     # Comme pour « essai » : un échec se voit sur la page du passage, sans rien bloquer.

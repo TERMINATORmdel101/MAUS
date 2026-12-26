@@ -23,7 +23,7 @@ public sealed partial class RepairTrialTests
         var lines = File.ReadLines(Script).Select(l => l.Trim()).Where(l => l.Length > 0 && l[0] != '#').Take(3).ToList();
 
         // Mot pour mot : une valeur par défaut calculée tournerait avant la garde.
-        Assert.Equal("param([string]$Nouvelle, [string]$Ancienne, [string]$Images, [ValidateSet('avec-droits', 'comme-un-pc', 'sans-droits', 'refus', 'disque-formate')][string]$Mode = 'avec-droits')", lines[0]);
+        Assert.Equal("param([string]$Nouvelle, [string]$Ancienne, [string]$Images, [ValidateSet('avec-droits', 'comme-un-pc', 'sans-droits', 'refus', 'disque-formate', 'accidents', 'verdicts')][string]$Mode = 'avec-droits')", lines[0]);
         Assert.Equal("$ErrorActionPreference = 'Stop'", lines[1]);
         Assert.Equal("if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Cet essai change des réglages de Windows : il ne tourne que sur une machine jetable de GitHub.' }", lines[2]);
     }
@@ -66,6 +66,17 @@ public sealed partial class RepairTrialTests
     [InlineData("Résultat de la dernière annulation")]
     [InlineData("Désactiver les Widgets")]
     [InlineData("annulation sensible")]
+    [InlineData("Accueil")]
+    [InlineData("Constats")]
+    [InlineData("Corrections de cette séance")]
+    [InlineData("Annuler cette correction")]
+    [InlineData("Chercher un constat")]
+    [InlineData("Constaté :")]
+    [InlineData("Pare-feu Windows")]
+    [InlineData("activé pour tous les réseaux")]
+    [InlineData("Écrans bleus (arrêts sur erreur système)")]
+    [InlineData("Conforme")]
+    [InlineData("Info")]
     public void The_trial_looks_for_texts_that_maus_shows(string text)
     {
         Assert.Contains(text, SearchedTexts(), StringComparison.Ordinal);
@@ -85,6 +96,17 @@ public sealed partial class RepairTrialTests
     [InlineData("Annulation en cours : attendez qu'elle soit finie avant d'en lancer une autre.", "en cours : attendez")]
     [InlineData("Windows bloque cette action, à cause d'une règle de ce PC. Que faire : essayez depuis un compte administrateur, ou demandez à la personne qui gère ce PC.", "règle de ce PC")]
     [InlineData("Fermer MAUS ?", "^Fermer MAUS")]
+    [InlineData("Aucune correction n'a été appliquée.", "\"Aucune correction n'a été appliquée\"")]
+    [InlineData("Aucun point de restauration : il n'a pas pu être créé, et l'utilisateur a choisi de continuer.", "'a choisi de continuer'")]
+    [InlineData("Des corrections sont en cours. Si vous fermez MAUS, la correction commencée ira au bout, et les suivantes ne seront peut-être pas faites. Ce qui est fait restera annulable dans l'Historique au prochain lancement, sauf mention contraire.", "'la correction commencée ira au bout, et les suivantes ne seront peut-être pas faites'")]
+    [InlineData("MAUS ou le PC s'est arrêté avant la fin des corrections du {0:d} : certaines sont peut-être faites. Dans l'Historique, « Voir mes corrections » montre lesquelles, et ce qui s'annule.", "\"s'est arrêté avant la fin des corrections\"")]
+    [InlineData("interrompue : à vérifier", "'interrompue : à vérifier$'")]
+    [InlineData("interrompue : peut-être appliquée, « Annuler cette correction » vérifie", "interrompue : peut-être appliquée\"")]
+    [InlineData("coupé pour : {0}", "'^coupé pour : ")]
+    [InlineData("réseau public (café, hôtel)", " réseau public \\(café, hôtel\\)")]
+    [InlineData(" (réglage imposé à Windows)", " \\(réglage imposé à Windows\\)$'")]
+    [InlineData("aucun en {0} jours", "'^aucun en \\d+ jours$'")]
+    [InlineData("Windows n'a de traces dans son journal Système que depuis le {0} : rien ne peut en être dit pour les jours d'avant.", "\"Windows n'a de traces dans son journal Système que depuis le ")]
     [InlineData("Écrit, mais sans effet sur votre édition : Windows Famille ignore cette stratégie. Vous pouvez l'annuler depuis l'Historique.", "'^Écrit, mais'")]
     [InlineData("Écrit, mais Windows n'en tient pas compte pour l'instant (un autre réglage ou une application le remplace peut-être). Vous pouvez l'annuler depuis l'Historique.", "'^Écrit, mais'")]
     public void The_trial_follows_the_wording_of_maus(string shown, string searched)
@@ -128,6 +150,9 @@ public sealed partial class RepairTrialTests
         Assert.Contains("\n          MODE: ${{ matrix.mode }}\n", trial, StringComparison.Ordinal);
         Assert.Contains("\n          ./tools/essai-reparation.ps1 -Nouvelle artifacts/nouvelle -Ancienne $old -Images artifacts/images -Mode $env:MODE\n", trial, StringComparison.Ordinal);
         Assert.Contains("\n            machine: windows-11-arm\n            mode: disque-formate\n", trial, StringComparison.Ordinal);
+
+        // Les points de restauration n'existent que là : Windows Server n'en a pas, et la question « Protection du système coupée » n'y vient pas.
+        Assert.Contains("\n            machine: windows-11-arm\n            mode: accidents\n", trial, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -193,6 +218,7 @@ public sealed partial class RepairTrialTests
             function Save-Screen { }
             function Show-Engine { }
             function Wait-Undone { }
+            function Open-History { }
             function Write-Host { }
             function Start-Sleep($Seconds) { $script:now += $Seconds }
             function Wait-For($What, $Seconds, $Look) {
@@ -203,10 +229,7 @@ public sealed partial class RepairTrialTests
             # Un regard dure 0,4 s, et ne voit que ce qui était là à son début.
             function Test-Asked { $script:now -ge $script:asked }
             function Find-Question { $open = Test-Asked; Start-Sleep 0.4; if ($open) { 'question' } }
-            function Find-Button($Pattern) {
-                if ($Pattern -like '*Historique*') { return "Voir l'Historique" }
-                if (-not (Find-Question)) { 'Annuler cette séance' }
-            }
+            function Find-Button { if (-not (Find-Question)) { 'Annuler cette séance' } }
             function Find-Item {
                 $said = if ($script:now -ge $script:busy) { 'Annulation :' } elseif ($script:promises) { "Annulation en cours : attendez qu'elle soit finie avant d'en lancer une autre. Votre dernière demande est gardée : MAUS vous posera la question dès la fin, si vous restez sur cette page." } else { 'Annulation en cours : attendez' }
                 [pscustomobject]@{ Said = $said } | Add-Member ScriptMethod GetCurrentPattern { @{ Current = @{ Value = $this.Said } } } -PassThru

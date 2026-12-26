@@ -1155,6 +1155,131 @@ public sealed class SimpleRepairTests
         Assert.NotNull(whileWriting);
     });
 
+    private const string CutShort = "s'est arrêté avant la fin des corrections";
+
+    /// <summary>
+    /// MAUS tué, ou PC éteint, pendant que le moteur écrit : la réponse n'arrive jamais. L'ouverture suivante le dit sans droits, avec le chemin
+    /// vers l'Historique ; le journal, relu en entier, remplace cet avis par ce qu'il sait, puis plus rien n'en parle.
+    /// </summary>
+    [Fact]
+    public void Fixes_cut_by_a_crash_are_told_at_the_next_opening_until_the_journal_is_read() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Assert.Null(bench.Store.Load().FixStartedAt);
+        MainViewModel? next = null;
+        Answer(bench, id => Done(id));
+        var answer = bench.Fake.Answers["ApplyAsync"];
+        bench.Fake.Answers["ApplyAsync"] = args =>
+        {
+            next = bench.Reopen();
+            return answer(args);
+        };
+        var before = DateTimeOffset.Now;
+        await FixAsync(bench, SimpleFamily.Repair);
+
+        // La fenêtre rouverte pendant l'écriture n'a rien lu encore : elle lit la note telle qu'une coupure l'aurait laissée.
+        Assert.Null(bench.Store.Load().FixStartedAt);
+        bench.Store.Save(bench.Store.Load() with { FixStartedAt = before, LastFixAt = null });
+        var home = next!.SimpleHome;
+        Assert.Contains(CutShort, home.Notice, StringComparison.Ordinal);
+        Assert.Contains(before.LocalDateTime.ToString("d", Maus.Core.Localization.Texts.Culture), home.Notice, StringComparison.Ordinal);
+        Assert.Equal(next.JournalAlert, home.Notice);
+        Assert.Equal(next.JournalAlert, next.StatusText);
+        Assert.Equal(before, home.LastFix);
+        Assert.True(home.ShowLastFix);
+
+        // Lu en partie, ou pas du tout : l'avis et la note restent.
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new JournalListing([], 1);
+        await next.RefreshJournalAsync(withoutAsking: true);
+        Assert.Contains(CutShort, home.Notice, StringComparison.Ordinal);
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new IOException("occupé");
+        await next.RefreshJournalAsync(withoutAsking: true);
+        Assert.Contains(CutShort, home.Notice, StringComparison.Ordinal);
+        Assert.Equal(before, bench.Store.Load().FixStartedAt);
+
+        // Lu en entier : la correction coupée est nommée, et l'ouverture suivante ne parle plus que de ce qui s'annule.
+        var session = SessionWith("coupee", before, EntryState.Applied, EntryState.Pending);
+        bench.Fake.Answers["BrowseJournalAsync"] = _ => new JournalListing([session], 0);
+        await next.RefreshJournalAsync(withoutAsking: true);
+        Assert.Contains("a été interrompue : « Corriger M06.essai1 »", home.Notice, StringComparison.Ordinal);
+        Assert.DoesNotContain(CutShort, home.Notice, StringComparison.Ordinal);
+        Assert.Null(bench.Store.Load().FixStartedAt);
+        var later = bench.Reopen();
+        Assert.Null(later.SimpleHome.Notice);
+        Assert.Equal(before, later.SimpleHome.LastFix);
+    });
+
+    /// <summary>La note est sur le disque avant la première écriture, et la réponse du moteur l'efface, bonne ou mauvaise : la fenêtre la dit elle-même.</summary>
+    [Theory]
+    [InlineData("faites")]
+    [InlineData("bloquées")]
+    [InlineData("refusées")]
+    [InlineData("jamais envoyées")]
+    [InlineData("moteur arrêté")]
+    public void The_start_of_the_fixes_is_noted_before_writing_and_forgotten_with_the_answer(string end) => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        Answer(bench, id => Done(id));
+        var answer = bench.Fake.Answers["ApplyAsync"];
+        DateTimeOffset? whileWriting = null;
+        bench.Fake.Answers["ApplyAsync"] = args =>
+        {
+            whileWriting = bench.Store.Load().FixStartedAt;
+            return end switch
+            {
+                "faites" => answer(args),
+                "bloquées" => new ApplyResult(null, [], null, "Windows est en cours de mise à jour."),
+                "refusées" => new Maus.Core.Engine.Broker.EngineDeclinedException("refusé"),
+                "jamais envoyées" => new Maus.Core.Engine.Broker.EngineUnavailableException("moteur absent"),
+                _ => new IOException("moteur arrêté"),
+            };
+        };
+        var before = DateTimeOffset.Now;
+
+        await FixAsync(bench, SimpleFamily.Repair);
+
+        Assert.InRange(whileWriting!.Value, before, DateTimeOffset.Now);
+        Assert.Null(bench.Store.Load().FixStartedAt);
+        Assert.Null(bench.Reopen().SimpleHome.Notice);
+    });
+
+    /// <summary>MAUS fermé pendant les corrections (question acceptée) : la fermeture ne retire pas la note, l'ouverture suivante dit la même chose.</summary>
+    [Fact]
+    public void Closing_during_the_fixes_leaves_the_note_for_the_next_opening() => OnSimpleHome(async () =>
+    {
+        using var bench = Bench(new Rights { Open = true });
+        string? notice = null;
+        Answer(bench, id => Done(id));
+        var answer = bench.Fake.Answers["ApplyAsync"];
+        bench.Fake.Answers["ApplyAsync"] = args =>
+        {
+            bench.ViewModel.RememberView(new Maus.Core.Preferences.WindowPlacement(10, 10, 800, 600, false));
+            notice = bench.Reopen().SimpleHome.Notice;
+            return answer(args);
+        };
+
+        await FixAsync(bench, SimpleFamily.Repair);
+
+        Assert.Contains(CutShort, notice, StringComparison.Ordinal);
+    });
+
+    /// <summary>Le fichier est modifiable : une date à venir ne dit rien. Et en affichage complet, l'avis est dans la phrase d'état.</summary>
+    [Fact]
+    public void The_note_of_a_cut_is_checked_and_also_told_without_the_simple_home() => OnSimpleHome(async () =>
+    {
+        await Task.CompletedTask;
+        using var bench = Bench(new Rights { Open = true });
+        bench.Store.Save(bench.Store.Load() with { FixStartedAt = DateTimeOffset.Now.AddYears(1) });
+        Assert.Null(bench.Reopen().SimpleHome.Notice);
+        Assert.Null(bench.Reopen().SimpleHome.LastFix);
+
+        bench.Store.Save(bench.Store.Load() with { FixStartedAt = DateTimeOffset.Now.AddDays(-2) });
+        var next = bench.Reopen();
+        next.RestoreView(bench.Store.Load());
+        Assert.Contains(CutShort, next.StatusText, StringComparison.Ordinal);
+        Assert.Equal(next.JournalAlert, next.StatusText);
+    });
+
     /// <summary>Corrections faites depuis l'onglet Corrections : la date est gardée aussi, ce n'est pas propre à l'accueil simple.</summary>
     [Fact]
     public void Fixes_applied_from_the_fixes_page_note_the_date_too() => OnSimpleHome(async () =>

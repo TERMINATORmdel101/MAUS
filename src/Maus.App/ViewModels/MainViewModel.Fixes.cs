@@ -626,6 +626,7 @@ public sealed partial class MainViewModel
     private async Task<ApplyResult> ApplyViaEngineAsync(IReadOnlyList<string> ids, ApplyOptions options)
     {
         _engineAsked = true;
+        await NoteFixStartAsync(DateTimeOffset.Now);
         try
         {
             var result = await WriteAsync(() => Engine.ApplyAsync(ids, options, CancellationToken.None));
@@ -637,6 +638,33 @@ public sealed partial class MainViewModel
             // Refusée ou jamais arrivée au moteur : rien n'a été écrit.
             _engineAsked = false;
             throw;
+        }
+        finally
+        {
+            // Même en cas d'erreur : le compte rendu la dit tout de suite, l'ouverture suivante n'a plus à le faire.
+            await NoteFixStartAsync(null);
+        }
+    }
+
+    /// <summary>
+    /// Note que des corrections commencent, avant la première écriture (<c>null</c> : leur résultat est connu). Un échec est sans conséquence :
+    /// après une coupure, l'accueil n'en dirait rien, et l'Historique montre toujours ce qui a été fait.
+    /// </summary>
+    private async Task NoteFixStartAsync(DateTimeOffset? at)
+    {
+        try
+        {
+            await Task.Run(() =>
+            {
+                if (PreferencesStore.Load().FixStartedAt != at)
+                {
+                    PreferencesStore.Update(p => p with { FixStartedAt = at });
+                }
+            });
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Maus.Core.Diagnostics.Breadcrumbs.Add("début des corrections non enregistré");
         }
     }
 

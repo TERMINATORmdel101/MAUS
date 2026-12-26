@@ -197,6 +197,12 @@ public sealed record UserPreferences
     public DateTimeOffset? LastFixAt { get; init; }
 
     /// <summary>
+    /// Début des corrections que MAUS est en train de faire ; <c>null</c> dès qu'il en connaît le résultat. Encore là à l'ouverture suivante,
+    /// elle dit que MAUS ou le PC s'est arrêté avant. Sert à l'affichage seulement : le journal reste la seule source de ce qui a été fait.
+    /// </summary>
+    public DateTimeOffset? FixStartedAt { get; init; }
+
+    /// <summary>
     /// Date du dernier écran bleu ou arrêt brutal que la personne a vu et compris (<see cref="Follow.CrashNotice"/>) ; <c>null</c> avant.
     /// Sert à l'affichage seulement.
     /// </summary>

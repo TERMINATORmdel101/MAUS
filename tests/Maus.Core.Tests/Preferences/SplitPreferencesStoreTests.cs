@@ -250,7 +250,7 @@ public sealed class SplitPreferencesStoreTests : IDisposable
         nameof(UserPreferences.RestartPendingUptime), nameof(UserPreferences.AuditWhenElevated), nameof(UserPreferences.TechnicianMode),
         nameof(UserPreferences.HelpTipsOff), nameof(UserPreferences.KeptRefreshRates), nameof(UserPreferences.UiZoom), nameof(UserPreferences.MainWindow),
         nameof(UserPreferences.LastTab), nameof(UserPreferences.LastWorkshopSection), nameof(UserPreferences.LastSeenVersion),
-        nameof(UserPreferences.LastFollowVisit), nameof(UserPreferences.LastTestAt), nameof(UserPreferences.LastFixAt),
+        nameof(UserPreferences.LastFollowVisit), nameof(UserPreferences.LastTestAt), nameof(UserPreferences.LastFixAt), nameof(UserPreferences.FixStartedAt),
         nameof(UserPreferences.LastCrashUnderstood), nameof(UserPreferences.ThreeMonthsCardSeen), nameof(UserPreferences.ThreeMonthsCardClosed),
         nameof(UserPreferences.OverlayEnabled), nameof(UserPreferences.OverlayScale), nameof(UserPreferences.OverlayOpacity), nameof(UserPreferences.OverlayCorner),
     ];

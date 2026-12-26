@@ -189,7 +189,8 @@ public sealed partial class MainViewModel
         home.NeedsPermission = !ElevationState.Current.IsFull;
         home.MoreToolsShown = _moreTools;
         home.LastTest = lastTest;
-        home.LastFix = RememberedFix();
+        home.LastFix = new[] { RememberedFix(), FixesCutShort() }.Max();
+        TellFixesCutShort();
         home.RestartNote = HasRestartPending ? RestartPendingNote : null;
         ShowWeeklyProblems(home, lastTest);
         PropertyChanged += OnMainChangedForSimpleHome;

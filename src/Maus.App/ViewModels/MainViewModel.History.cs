@@ -163,6 +163,32 @@ public sealed partial class MainViewModel
     public bool HasJournalAlert => JournalAlert is not null;
 
     /// <summary>
+    /// Des corrections commencées avant cette ouverture, et dont le résultat n'est jamais revenu : MAUS a été fermé ou arrêté d'un coup, ou le
+    /// PC s'est éteint. Le journal, qui dit lesquelles sont faites, ne se lit qu'avec les droits : cet avis y mène. Relu en entier, il le remplace.
+    /// </summary>
+    private void TellFixesCutShort()
+    {
+        if (!_journalRead && !IsApplying && JournalAlert is null && FixesCutShort() is { } at)
+        {
+            JournalAlert = T("MAUS ou le PC s'est arrêté avant la fin des corrections du {0:d} : certaines sont peut-être faites. Dans l'Historique, « Voir mes corrections » montre lesquelles, et ce qui s'annule.", at.LocalDateTime);
+            StatusText = JournalAlert;
+        }
+    }
+
+    /// <summary>Le début de ces corrections ; <c>null</c> s'il n'y en a pas, ou si le fichier, modifiable, en donne une date à venir.</summary>
+    private DateTimeOffset? FixesCutShort()
+    {
+        try
+        {
+            return PreferencesStore.Load().FixStartedAt is { } at && Maus.Core.Platform.StoredValues.IsPastDate(at) ? at : null;
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException or JournalUnsafeException or Maus.Core.Engine.Broker.EngineException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Un retour arrière raté ou une écriture interrompue ne doit jamais passer inaperçu : la modification est peut-être encore en
     /// place. Dans le profil d'un autre compte, ce compte-ci n'y peut rien : l'Historique le dit, sans alerte à chaque audit.
     /// </summary>
@@ -315,6 +341,12 @@ public sealed partial class MainViewModel
         if (JournalAlert is { } alert)
         {
             StatusText = alert;
+        }
+
+        // Relu en entier, le journal a dit ce qui a été fait avant la coupure. Pendant des corrections, la note est celle de la série en cours.
+        if (complete && !IsApplying)
+        {
+            await NoteFixStartAsync(null);
         }
 
         await LoadKeptRefreshRatesAsync();

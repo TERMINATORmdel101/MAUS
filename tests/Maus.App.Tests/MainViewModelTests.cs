@@ -4276,7 +4276,7 @@ public sealed class MainViewModelTests
         var apply = bench.ViewModel.ApplyAsync();
         Assert.True(bench.ViewModel.IsApplying);
         var question = Assert.Single(bench.ViewModel.ClosingQuestions(windowsIsEnding: false));
-        Assert.Contains("les suivantes ne seront pas faites", question, StringComparison.Ordinal);
+        Assert.Contains("les suivantes ne seront peut-être pas faites", question, StringComparison.Ordinal);
         Assert.Contains("restera annulable dans l'Historique au prochain lancement, sauf mention contraire", question, StringComparison.Ordinal);
         Assert.Empty(bench.ViewModel.ClosingQuestions(windowsIsEnding: true));
 
