@@ -49,20 +49,32 @@ Exemple : une valeur absente s'écrivait « absente ». Elle s'écrit « réglag
 
 ## Ajouter une phrase à une ligne de l'écran
 
-Ce qui se voit doit aussi s'entendre avec un lecteur d'écran. Exemple : une ligne de la feuille « Réparer / Optimiser ».
+Ce qui se voit doit aussi s'entendre avec un lecteur d'écran. Exemple : le gain, sur une ligne de la feuille « Réparer / Optimiser ». Les deux boutons ouvrent la même feuille : la phrase s'affiche dans les deux.
 
-1. Les données : `SimpleRow`, dans `src/Maus.App/ViewModels/SimpleHomeViewModel.cs`. `Why`, `Risk`, `Warning` et `Effect` sont affichés l'un sous l'autre.
-2. Le remplissage : `new SimpleRow(…)`, dans `src/Maus.App/ViewModels/MainViewModel.SimpleHome.cs`.
+1. Les données : `SimpleRow`, dans `src/Maus.App/ViewModels/SimpleHomeViewModel.cs`. `Why`, `Gain`, `Risk`, `Warning` et `Effect` sont affichés l'un sous l'autre, dans cet ordre.
+2. Le remplissage : `new SimpleRow(…)`, dans `src/Maus.App/ViewModels/MainViewModel.SimpleHome.cs`. Lis ensuite, une par une, les phrases que la feuille va montrer : à cette place, l'une peut manquer, se répéter ou être fausse. Pour le gain, la garde est `A_fix_of_the_confirmation_sheet_says_what_it_brings` (`PlainAdviceTests`).
 3. L'écran : `src/Maus.App/Views/SimpleHome.xaml`, un `TextBlock` par phrase, caché quand elle est vide, avec `TextWrapping="Wrap"`.
-4. Le lecteur d'écran : la propriété `Help` de `SimpleRow`. Une phrase ajoutée à l'écran s'ajoute aussi là, au même rang.
-5. Les essais : `tests/Maus.App.Tests/SimpleHomeTests.cs` (il compare `Help` en entier) et `SimpleRepairTests.cs`.
-6. Ne raccourcis jamais un risque ni un avertissement pour faire de la place.
+4. Le lecteur d'écran : la propriété `Help` de `SimpleRow`. La phrase y prend la même place qu'à l'écran.
+5. Ne raccourcis jamais un risque ni un avertissement pour faire de la place.
+6. Deux essais à ajouter dans `tests/Maus.App.Tests`, sans changer ceux qui existent :
+   - `SimpleRepairTests.cs` : la phrase part de la correction et arrive sur la ligne (étape 2). Modèle : `Each_line_of_the_sheet_says_what_the_fix_brings`.
+   - `SimpleHomeTests.cs` : l'écran montre la phrase, et `Help` la dit au même endroit (étapes 3 et 4). Modèle : `The_sheet_line_says_what_the_fix_brings_under_its_reason_and_for_screen_readers`.
+7. Vérifie ces essais : défais l'étape 2, lance-les, un essai doit tomber ; refais-la. Même chose pour les étapes 3 et 4. Un essai qui reste vert ne protège rien. Le piège : un essai qui fabrique la ligne lui-même ne voit pas que MAUS a oublié de la remplir, ou de l'afficher.
+8. Finis par « Après un changement visible », ci-dessous.
 
 ## Ajouter un bouton ou un titre
 
 - Un bouton ou un dépliant qui se répète (une carte, une ligne, une correction de l'Historique) porte un nom pour le lecteur d'écran : son texte, puis ce dont il parle, `T("{0} : {1}", libellé, titre)`. Exemples : `FixName`, `AcknowledgeName` et `DetailsName` dans `FindingViewModel`, `RevertName` et `ChangesName` dans `SessionViewModel`, `RecheckName` dans `SimpleRow`. Un dépliant `QuietExpander` prend le texte de son en-tête si la page ne donne pas de nom. Ajoute ce nom à la liste de l'essai `The_repeated_buttons_say_what_they_are_about` (`XamlConsistencyTests`).
 - Un titre de page, de zone ou de carte prend le style `PageTitle`, `ZoneTitle` ou `CardTitle` (niveaux 1, 2 et 3). Un titre écrit à la main reçoit `AutomationProperties.HeadingLevel`.
 - Un bouton au texte long, dans `MainWindow.xaml`, prend `ContentTemplate="{StaticResource WrappedText}"` : son texte passe à la ligne quand la place manque, par exemple avec le texte de Windows agrandi à 150 %.
+
+## Après un changement visible
+
+Pour tout ce que la personne voit ou entend de nouveau :
+
+1. **Regarde l'écran** en images, à la taille normale et dans la plus petite fenêtre ([images-des-pages.md](images-des-pages.md)). Aucune fenêtre ne s'ouvre et la carte graphique ne sert pas : tu peux le faire pendant que quelqu'un se sert du PC.
+2. **Corrige les documents qui décrivent cet écran.** Cherche ses mots, en français et en anglais : `git grep -n -i -w -E "gains?|feuille|sheet" -- README.md PRIVACY docs installer/msix/README.md`. La feuille « Réparer / Optimiser » et les questions posées avant d'agir sont décrites, en anglais, au paragraphe 8 de `docs/store-security-design.md`. Microsoft le lit : il doit rester exact, avec « since » et le numéro de la prochaine version. Les images de `docs/captures` se refont à la publication.
+3. **Note-le dans `CHANGELOG.md`**, tout en haut, sous « À venir » : une ligne, avec les mots de quelqu'un qui se sert de MAUS.
 
 ## Pièges
 
