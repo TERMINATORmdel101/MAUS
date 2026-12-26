@@ -180,7 +180,7 @@ public static class FindingRecheck
 
                 // La valeur lue ne finit pas toujours par un point.
                 return restartPending && before.Id != PendingRebootId
-                    ? still.TrimEnd('.') + ". " + T("Windows attendait un redémarrage : le changement ne compte peut-être qu'après.")
+                    ? still + (still[^1] is '.' or '…' or '!' or '?' ? " " : ". ") + T("Windows attendait un redémarrage : le changement ne compte peut-être qu'après.")
                     : still;
             case RecheckKind.NoLongerSeen:
                 var value = answer.Now?.Current;

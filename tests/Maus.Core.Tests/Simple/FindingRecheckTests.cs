@@ -193,7 +193,15 @@ public class FindingRecheckTests
     {
         var still = FindingRecheck.Judge(Before, Read(Before));
         var pending = FindingRecheck.Sentence(still, Before, restartPending: true);
-        Assert.EndsWith("Windows attendait un redémarrage : le changement ne compte peut-être qu'après.", pending, StringComparison.Ordinal);
+        Assert.EndsWith(" : valeur lue. Windows attendait un redémarrage : le changement ne compte peut-être qu'après.", pending, StringComparison.Ordinal);
+
+        // Une valeur qui finit déjà par un point, ou coupée par « … », n'en reçoit pas un second.
+        foreach (var value in new[] { "35 °C.", "une longue liste…" })
+        {
+            var ended = Before with { Current = value };
+            Assert.EndsWith(value + " Windows attendait un redémarrage : le changement ne compte peut-être qu'après.",
+                FindingRecheck.Sentence(FindingRecheck.Judge(ended, Read(ended)), ended, restartPending: true), StringComparison.Ordinal);
+        }
 
         Assert.DoesNotContain("redémarrage", FindingRecheck.Sentence(still, Before, restartPending: false), StringComparison.Ordinal);
 

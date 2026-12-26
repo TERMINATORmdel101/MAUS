@@ -418,6 +418,30 @@ public sealed class KeptRevertTests
         Assert.Equal(["avant"], _undone);
     });
 
+    /// <summary>« Redémarrer le PC », refusé pendant le même travail : sa phrase part avec ce travail, jamais celle qui l'a remplacée.</summary>
+    [Fact]
+    public void A_restart_refused_meanwhile_takes_away_its_own_answer_only() => UiThread.Run(async () =>
+    {
+        using var bench = await OnHistoryAsync();
+        var model = bench.ViewModel;
+        var finish = await StartAsync(bench, Work.Audit);
+        Shown(bench, "hier").RevertCommand.Execute(null);
+        model.RestartPcCommand.Execute(null);
+        Assert.Equal("Attendez la fin de l'opération en cours pour redémarrer le PC.", model.FixReport);
+
+        bench.Sessions.RemoveAll(s => s.Id == "hier");
+        await finish();
+        await Settled();
+        const string NothingLeft = "Rien de plus à annuler : ce que vous avez demandé est déjà annulé, ou n'est plus dans la liste.";
+        Assert.Equal(NothingLeft, model.FixReport);
+
+        // Plus long que le temps entre deux regards de la phrase refusée.
+        await Task.Delay(700);
+        Assert.Equal(NothingLeft, model.FixReport);
+        Assert.Empty(bench.Questions);
+        Assert.Empty(bench.PcRestarts);
+    });
+
     /// <summary>La séance est cherchée de nouveau par son identifiant : l'objet affiché au moment du clic, lui, se croit encore annulable.</summary>
     [Theory]
     [InlineData(Gone.Session)]

@@ -753,15 +753,18 @@ public sealed partial class MainViewModel
             : FixReport.Replace(answer + Environment.NewLine + Environment.NewLine, string.Empty, StringComparison.Ordinal);
     }
 
-    /// <summary>Une mesure ou un outil de Windows peut finir sans audit ni correction : « attendez… » part alors avec lui.</summary>
-    private async Task EndBusyAnswerWhenFreeAsync()
+    /// <summary>Une mesure ou un outil de Windows peut finir sans audit ni correction : cette phrase part alors avec lui, et jamais celle qui l'a remplacée.</summary>
+    private async Task EndBusyAnswerWhenFreeAsync(string busy)
     {
-        while (_busyAnswer is not null && IsBusyForLanguageChange)
+        while (_busyAnswer == busy && IsBusyForLanguageChange)
         {
             await Task.Delay(500);
         }
 
-        EndBusyAnswer();
+        if (_busyAnswer == busy)
+        {
+            EndBusyAnswer();
+        }
     }
 
     /// <summary>Une réponse passagère, au-dessus du compte rendu affiché, qui reste ; une seule fois si elle y est déjà.</summary>

@@ -1082,7 +1082,7 @@ public sealed partial class MainViewModel
         {
             FixReport = WithBusyAnswer(busy);
             AnnounceEnd(busy);
-            EndBusyAnswerWhenFreeAsync().Forget("redémarrage du PC refusé : compte rendu");
+            EndBusyAnswerWhenFreeAsync(busy).Forget("redémarrage du PC refusé : compte rendu");
         }
 
         return true;
