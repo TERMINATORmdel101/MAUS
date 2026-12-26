@@ -136,6 +136,7 @@ public sealed class FakeRegistry : IRegistryReader, IRegistryWriter
         }
     }
 
+    /// <summary>Comme le vrai (<c>WindowsRegistryWriterTests</c>), sauf un point : une clé créée au passage, sans valeur à elle, disparaît ici avec sa dernière sous-clé.</summary>
     public void DeleteKeyIfEmpty(RegistryHive hive, string path)
     {
         var key = KeyOf(hive, path);
