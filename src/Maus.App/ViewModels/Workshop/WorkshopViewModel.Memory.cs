@@ -114,6 +114,9 @@ public sealed partial class WorkshopViewModel
 
     public ObservableCollection<MemoryModuleViewModel> MemoryModules { get; } = [];
 
+    /// <summary>Toutes les puces que MAUS connaît, pour les comparer ou en choisir : la liste ne dépend pas de la lecture.</summary>
+    public IReadOnlyList<KnownChipsViewModel> KnownChips { get; } = [new("DDR5"), new("DDR4"), new("DDR3")];
+
     public bool IsReadingMemory
     {
         get => _isReadingMemory;

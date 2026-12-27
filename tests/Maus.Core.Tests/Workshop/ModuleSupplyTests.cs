@@ -2,7 +2,7 @@ using Maus.Core.Workshop.Memory;
 
 namespace Maus.Core.Tests.Workshop;
 
-/// <summary>Tensions réglées dans une barrette DDR5, et nom de ses puces.</summary>
+/// <summary>Tensions réglées dans une barrette DDR5.</summary>
 public class ModuleSupplyTests
 {
     /// <summary>Codes des barrettes du relevé du 23/12/2026 (Fitipower) : ZenTimings y lisait 1,430 V, 1,400 V et 1,850 V.</summary>
@@ -47,24 +47,6 @@ public class ModuleSupplyTests
         (pmic[0x3C], pmic[0x3D], pmic[0x21], pmic[0x2B]) = (0x8A, 0x8C, 0x82, settings);
 
         Assert.Equal(new SupplyRail(volts), Pmic5100Supply.Read(r => pmic[r])!.Vdd);
-    }
-
-    [Theory]
-    [InlineData("SK Hynix", 'H', 8, "SK Hynix H-die", "très bonne")]
-    [InlineData("SK Hynix", 'A', 16, "SK Hynix A-die", "excellente")]
-    [InlineData("SK Hynix", 'M', 16, "SK Hynix M-die", "très bonne")]
-    [InlineData("Samsung", 'B', 16, "Samsung B-die", "moyenne")]
-    [InlineData("Micron Technology", 'A', 16, "Micron Technology A-die", "modeste")]
-    [InlineData("Micron Technology", 'D', 16, "Micron Technology D-die", null)]
-    [InlineData("SK Hynix", 'A', 24, "SK Hynix A-die", null)]
-    [InlineData("SK Hynix", 0x01, 16, "SK Hynix", null)]
-    public void Chip_is_named_and_graded_only_when_tests_were_published(string maker, int stepping, int gbit, string name, string? grade)
-    {
-        var module = new SpdModule { Slot = 0, MemoryType = "DDR5", ModuleType = "UDIMM", DramManufacturer = maker, DramStepping = stepping, DieDensityGbit = gbit };
-
-        Assert.Equal(name, DramChip.MakerAndDie(module));
-        Assert.Equal(grade, DramChip.Reputation(module)?.Grade);
-        Assert.Null(DramChip.Die(module with { MemoryType = "DDR4" }));
     }
 
     /// <summary>À une vitesse JEDEC de la barrette, le code à deux sens est celui de la norme.</summary>

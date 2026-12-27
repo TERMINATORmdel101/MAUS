@@ -207,9 +207,9 @@ public sealed class MemoryPanelViewModel
             yield return new(T("Puces"), maker, T("Fabricant des puces soudées sur la barrette : souvent différent de la marque de la barrette."));
             yield return new(T("Type de puce"), (DramChip.Die(module) is { } die ? $"{die}-die · " : string.Empty) + T("{0} Gbit", module.DieDensityGbit),
                 T("Révision et taille des puces, telles que le fabricant de la barrette les a écrites dans sa puce SPD."));
-            var reputation = DramChip.Reputation(module);
-            yield return new(T("Qualité"), reputation?.Grade ?? T("non connue"),
-                (reputation is { } known ? known.Why : T("MAUS n'a pas d'essai publié de cette puce : il ne la note pas au jugé."))
+            var known = DramChip.Known(module);
+            yield return new(T("Qualité"), DramChipCatalog.GradeName(known?.Grade ?? DramGrade.Unrated),
+                (known is { Grade: not DramGrade.Unrated } ? KnownChipRow.Origin(known) : T("MAUS n'a pas d'essai publié de cette puce : il ne la note pas au jugé."))
                     + " " + T("Deux barrettes du même modèle peuvent se comporter différemment."));
         }
 

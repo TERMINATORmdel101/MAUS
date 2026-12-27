@@ -626,6 +626,10 @@ public static class Ui
 
     public static string ReadMemoryNeedsRights => T("« Lire la mémoire » demande les droits administrateur : cliquez sur « Toutes les fonctionnalités », en haut de la fenêtre.");
 
+    public static string KnownChipsTitle => T("Toutes les puces connues");
+
+    public static string KnownChipsIntro => T("Ce que valent les puces de mémoire une fois réglées à la main, de la meilleure à la moins bonne, d'après des essais publiés. À l'usage normal, avec le profil XMP ou EXPO, une puce modeste fonctionne aussi bien qu'une excellente. Les tensions sont celles des essais, pas des réglages conseillés. Survolez une ligne pour voir la source.");
+
     public static string MemoryHonest => T("Les timings (délais de la mémoire) que donne « Lire la mémoire » sont ceux réellement appliqués et ceux annoncés par la barrette. Resserrer les timings ou monter la fréquence se fait dans le BIOS : le gain est souvent de quelques pour cent, surtout dans les jeux limités par le processeur, et une instabilité peut corrompre des fichiers. Testez toujours après un changement (Atelier, Tests : mémoire vive).");
 
     public static string SessionTitle => T("Relevé pendant une partie");
