@@ -121,6 +121,9 @@ public sealed record SpdModule
 
     public bool HasThermalSensor { get; init; }
 
+    /// <summary>Température au moment de la lecture, en °C ; <c>null</c> si elle n'a pas été lue (DDR5 seulement).</summary>
+    public double? TemperatureC { get; init; }
+
     /// <summary>Circuit d'alimentation embarqué (DDR5), par exemple « PMIC5100 ».</summary>
     public string? Pmic { get; init; }
 

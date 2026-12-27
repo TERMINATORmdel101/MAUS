@@ -69,6 +69,47 @@ public sealed class PawnIoSpdSource : ISpdSource
     internal static bool IsComplete(IReadOnlyList<SpdImage> images) =>
         images.Count > 0 && images.All(image => SpdDecoder.Decode(image) is { ChecksumOk: true });
 
+    /// <summary>
+    /// Température de chaque barrette DDR5, relue à chaque demande : elle change, au contraire du reste de la puce. Des lectures d'un octet
+    /// seulement, par le même garde-fou. À demander après <see cref="ReadAll"/>, qui charge le pilote et trouve les bus.
+    /// </summary>
+    public IReadOnlyDictionary<int, double> ReadTemperatures()
+    {
+        var temperatures = new Dictionary<int, double>();
+        using var smbus = OpenMutex(SmbusMutexName);
+        var locked = TryAcquire(smbus, BusWait);
+        if (smbus is not null && !locked)
+        {
+            return temperatures;
+        }
+
+        using var fineTimer = Platform.TimerResolution.OneMillisecond();
+        try
+        {
+            foreach (var bus in SMBusManager.RegisteredSMBuses)
+            {
+                for (var address = SPDConstants.SPD_BEGIN; address <= SPDConstants.SPD_END; address++)
+                {
+                    var chip = address;
+                    if (SpdHubTemperature.Read(register => bus.i2c_smbus_read_byte_data(chip, register)) is { } celsius)
+                    {
+                        temperatures.TryAdd(address - SPDConstants.SPD_BEGIN, celsius);
+                    }
+                }
+            }
+
+            Step($"température des barrettes : {temperatures.Count} lue(s)");
+            return temperatures;
+        }
+        finally
+        {
+            if (locked)
+            {
+                smbus!.ReleaseMutex();
+            }
+        }
+    }
+
     private static List<SpdImage> ReadLocked()
     {
         // Le verrou du bus d'abord : la bibliothèque de lecture le reprend à chaque octet et l'attendrait sans limite ;
@@ -451,6 +492,8 @@ public static class PawnIoMemoryDetails
     /// <summary>Note le début, la fin et la durée de la lecture des puces SPD.</summary>
     private sealed class LoggedSpdSource(ISpdSource inner, Action<string> log) : ISpdSource
     {
+        public IReadOnlyDictionary<int, double> ReadTemperatures() => inner.ReadTemperatures();
+
         public IReadOnlyList<SpdImage> ReadAll()
         {
             log("puces SPD : lecture");

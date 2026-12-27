@@ -58,6 +58,7 @@ public sealed class MemoryPanelViewModel
         var first = new MemoryColumnViewModel([
             new TimingBlockViewModel(T("Horloges et réglages"), Settings(report).ToList()),
             .. Voltages(report.Clocks).ToList() is { Count: > 0 } voltages ? [new TimingBlockViewModel(T("Tensions"), voltages)] : Array.Empty<TimingBlockViewModel>(),
+            .. Temperatures(report).ToList() is { Count: > 0 } temperatures ? [new TimingBlockViewModel(T("Température"), temperatures)] : Array.Empty<TimingBlockViewModel>(),
         ]);
         return new MemoryPanelViewModel(PcLine(pc), live is null ? T("Horloges du processeur") : Summary(live),
             live is null ? string.Empty : MemoryDetails.ChannelDifferences(live) ?? string.Empty,
@@ -177,6 +178,17 @@ public sealed class MemoryPanelViewModel
         }
 
         yield return new(T("Rafraîchissement"), settings.RefreshMode);
+    }
+
+    private static IEnumerable<TimingRowViewModel> Temperatures(MemoryDetailReport report)
+    {
+        foreach (var module in report.Modules)
+        {
+            if (module.TemperatureC is { } celsius)
+            {
+                yield return new(T("Barrette {0}", module.Slot + 1), celsius.ToString("0.0#", Culture) + " °C", T("Donnée par le capteur de la barrette au moment de la lecture."));
+            }
+        }
     }
 
     private static IEnumerable<TimingRowViewModel> Voltages(MemoryClocks? clocks)

@@ -9,6 +9,9 @@ namespace Maus.Core.Workshop.Memory;
 public interface ISpdSource
 {
     IReadOnlyList<SpdImage> ReadAll();
+
+    /// <summary>Température actuelle de chaque barrette qui la donne, en °C, par numéro d'emplacement. Vide quand la source ne la lit pas.</summary>
+    IReadOnlyDictionary<int, double> ReadTemperatures() => new Dictionary<int, double>();
 }
 
 /// <summary>Fiche mémoire complète : barrettes (SPD), contrôleur (timings réels) et horloges.</summary>
@@ -80,6 +83,11 @@ public static class MemoryDetails
         {
             spdFailed = true;
             notes.Add(T("Puces SPD illisibles : {0}", ex.Message));
+        }
+
+        if (modules.Any(m => m is { MemoryType: "DDR5", HasThermalSensor: true }))
+        {
+            AddTemperatures(spd, modules);
         }
 
         if (modules.Count == 0 && !spdFailed)
@@ -191,6 +199,26 @@ public static class MemoryDetails
         }
 
         return new MemoryDetailReport(modules, live, clocks, notes, intelReport);
+    }
+
+    /// <summary>Température des barrettes. Un bus occupé ou une puce muette ne coûte que cette valeur : la fiche s'affiche sans elle.</summary>
+    private static void AddTemperatures(ISpdSource spd, List<SpdModule> modules)
+    {
+        try
+        {
+            var temperatures = spd.ReadTemperatures();
+            for (var i = 0; i < modules.Count; i++)
+            {
+                if (temperatures.TryGetValue(modules[i].Slot, out var celsius))
+                {
+                    modules[i] = modules[i] with { TemperatureC = celsius };
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Diagnostics.Breadcrumbs.Add("mémoire : température des barrettes non lue, " + ex.Message);
+        }
     }
 
     /// <summary>
@@ -474,6 +502,11 @@ public static class MemoryDetails
             Line();
             Line(T("Barrette {0} : {1} {2}, {3} {4}, {5}", module.Slot + 1, module.ModuleManufacturer ?? "?", module.PartNumber,
                 module.CapacityText, module.MemoryType, module.ModuleType));
+            if (module.TemperatureC is { } celsius)
+            {
+                Line(T("Température : {0} °C", celsius.ToString("0.##", CultureInfo.InvariantCulture)));
+            }
+
             Line(T("Puces : {0} ({1}), {2}, {3} groupes de {4} banques", module.DramManufacturer ?? "?", module.Organization, module.FirstPageOnly ? "?" : module.Ecc ? "ECC" : T("sans ECC"), module.BankGroups, module.BanksPerGroup));
             foreach (var profile in module.Profiles)
             {

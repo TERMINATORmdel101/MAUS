@@ -48,7 +48,7 @@ internal static class InventedPc
 
     /// <summary>Une fiche mémoire complète : autant de lignes qu'un vrai Ryzen en DDR5.</summary>
     public static MemoryDetailReport Memory { get; } = new(
-        [Spd],
+        [Spd with { TemperatureC = 38.5 }],
         new LiveMemoryTimings(
             true,
             [0, 1],

@@ -111,6 +111,32 @@ public class RealRyzenReadingTests
             Assert.Single(notes, n => n.Contains("CL 36", StringComparison.Ordinal)));
     }
 
+    /// <summary>La température vient du capteur de la barrette ; un capteur en panne ne fait perdre que cette valeur.</summary>
+    [Fact]
+    public void Module_temperature_is_added_and_its_failure_costs_nothing_else()
+    {
+        var image = new byte[1024];
+        foreach (var (at, bytes) in Module)
+        {
+            Convert.FromHexString(bytes).CopyTo(image, at);
+        }
+
+        MemoryDetailReport Read(Func<IReadOnlyDictionary<int, double>> temperatures) => MemoryDetails.Read(new WarmSpd(image, temperatures), null, null, windowsMemoryType: null);
+        var read = Read(() => new Dictionary<int, double> { [1] = 30.5, [3] = 29.75 });
+        var failed = Read(() => throw new IOException("bus occupé"));
+
+        Assert.Equal(30.5, Assert.Single(read.Modules).TemperatureC);
+        Assert.Null(Assert.Single(failed.Modules).TemperatureC);
+        Assert.Equal(read.Notes, failed.Notes);
+    }
+
+    private sealed class WarmSpd(byte[] image, Func<IReadOnlyDictionary<int, double>> temperatures) : ISpdSource
+    {
+        public IReadOnlyList<SpdImage> ReadAll() => [new SpdImage(1, image)];
+
+        public IReadOnlyDictionary<int, double> ReadTemperatures() => temperatures();
+    }
+
     private sealed class RecordedSpd(byte[] image) : ISpdSource
     {
         public IReadOnlyList<SpdImage> ReadAll() => [new SpdImage(1, image)];
