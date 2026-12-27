@@ -1,3 +1,4 @@
+using Maus.App.Appearance;
 using Maus.Core.Workshop.Memory;
 using static Maus.Core.Localization.Texts;
 
@@ -46,7 +47,7 @@ public sealed class MemoryPanelViewModel
             return new MemoryPanelViewModel(PcLine(pc), MemoryDetails.IntelClocks(intel),
                 MemoryDetails.IntelSettings(intel)
                     + (intel.ChannelsDiffer ? Environment.NewLine + T("Attention : les canaux n'ont pas tous les mêmes timings ; ceux du premier canal sont affichés.") : string.Empty),
-                Arrange(null, group => SharedRcdRp(intel, intel.Timings.Where(t => t.Group == group))));
+                Arrange(null, group => SharedRcdRp(intel, intel.Timings.Where(t => t.Group == group)), report.Modules));
         }
 
         if (report.Live is null && report.Clocks is null)
@@ -56,19 +57,18 @@ public sealed class MemoryPanelViewModel
 
         var live = report.Live;
         var first = new MemoryColumnViewModel([
-            new TimingBlockViewModel(T("Horloges et réglages"), Settings(report).ToList()),
-            .. Voltages(report.Clocks).ToList() is { Count: > 0 } voltages ? [new TimingBlockViewModel(T("Tensions"), voltages)] : Array.Empty<TimingBlockViewModel>(),
-            .. Temperatures(report).ToList() is { Count: > 0 } temperatures ? [new TimingBlockViewModel(T("Température"), temperatures)] : Array.Empty<TimingBlockViewModel>(),
+            new TimingBlockViewModel(T("Horloges et réglages"), Settings(report).ToList()) { Tone = Tone.Blue },
+            .. Voltages(report.Clocks).ToList() is { Count: > 0 } voltages ? [new TimingBlockViewModel(T("Tensions du processeur"), voltages) { Tone = Tone.Rose }] : Array.Empty<TimingBlockViewModel>(),
         ]);
         return new MemoryPanelViewModel(PcLine(pc), live is null ? T("Horloges du processeur") : Summary(live),
             live is null ? string.Empty : MemoryDetails.ChannelDifferences(live) ?? string.Empty,
-            Arrange(first, group => live?.Timings.Where(t => t.Group == group) ?? []));
+            Arrange(first, group => live?.Timings.Where(t => t.Group == group) ?? [], report.Modules));
     }
 
-    /// <summary>Primaires et secondaires dans une colonne ; les tertiaires, bien plus nombreux, dans deux.</summary>
-    private static List<MemoryColumnViewModel> Arrange(MemoryColumnViewModel? first, Func<TimingGroup, IEnumerable<MemoryTiming>> timingsOf)
+    /// <summary>Primaires et secondaires dans une colonne ; les tertiaires, bien plus nombreux, dans deux, sous les barrettes.</summary>
+    private static List<MemoryColumnViewModel> Arrange(MemoryColumnViewModel? first, Func<TimingGroup, IEnumerable<MemoryTiming>> timingsOf, IReadOnlyList<SpdModule> modules)
     {
-        static TimingBlockViewModel Block(string title, IEnumerable<MemoryTiming> timings) => new(title, null, timings);
+        static TimingBlockViewModel Block(string title, IEnumerable<MemoryTiming> timings, Tone tone) => new(title, null, timings) { Tone = tone };
 
         var columns = new List<MemoryColumnViewModel>();
         if (first is not null)
@@ -77,7 +77,7 @@ public sealed class MemoryPanelViewModel
         }
 
         var main = new[] { TimingGroup.Primary, TimingGroup.Secondary }
-            .Select(group => Block(MemoryDetails.GroupName(group), timingsOf(group)))
+            .Select(group => Block(MemoryDetails.GroupName(group), timingsOf(group), group == TimingGroup.Primary ? Tone.Mint : Tone.Sand))
             .Where(block => block.Rows.Count > 0)
             .ToList();
         if (main.Count > 0)
@@ -87,14 +87,23 @@ public sealed class MemoryPanelViewModel
 
         var tertiary = timingsOf(TimingGroup.Tertiary).ToList();
         var half = (tertiary.Count + 1) / 2;
-        if (half > 0)
+        var sides = new[]
         {
-            columns.Add(new MemoryColumnViewModel([Block(MemoryDetails.GroupName(TimingGroup.Tertiary), tertiary.Take(half))]));
-        }
-
-        if (tertiary.Count > half)
+            (Title: MemoryDetails.GroupName(TimingGroup.Tertiary), Timings: tertiary.Take(half)),
+            (Title: T("Tertiaires (suite)"), Timings: tertiary.Skip(half)),
+        };
+        for (var side = 0; side < sides.Length; side++)
         {
-            columns.Add(new MemoryColumnViewModel([Block(T("Tertiaires (suite)"), tertiary.Skip(half))]));
+            List<TimingBlockViewModel> blocks =
+            [
+                .. modules.Where((_, i) => i % 2 == side).Select(m => new TimingBlockViewModel(T("Barrette {0}", m.Slot + 1), Module(m).ToList()) { Tone = Tone.Aqua }),
+                Block(sides[side].Title, sides[side].Timings, Tone.Lilac),
+            ];
+            blocks.RemoveAll(b => b.Rows.Count == 0);
+            if (blocks.Count > 0)
+            {
+                columns.Add(new MemoryColumnViewModel(blocks));
+            }
         }
 
         return columns;
@@ -180,16 +189,45 @@ public sealed class MemoryPanelViewModel
         yield return new(T("Rafraîchissement"), settings.RefreshMode);
     }
 
-    private static IEnumerable<TimingRowViewModel> Temperatures(MemoryDetailReport report)
+    /// <summary>Une barrette : sa marque, ses puces et ce qu'elles valent, sa température et ses tensions.</summary>
+    private static IEnumerable<TimingRowViewModel> Module(SpdModule module)
     {
-        foreach (var module in report.Modules)
+        if (module.ModuleManufacturer is { } brand)
         {
-            if (module.TemperatureC is { } celsius)
-            {
-                yield return new(T("Barrette {0}", module.Slot + 1), celsius.ToString("0.0#", Culture) + " °C", T("Donnée par le capteur de la barrette au moment de la lecture."));
-            }
+            yield return new(T("Marque"), brand, module.PartNumber.Length > 0 ? module.PartNumber : null);
+        }
+
+        if (!module.FirstPageOnly && module.CapacityBytes > 0)
+        {
+            yield return new(T("Capacité"), module.CapacityText, module.Organization);
+        }
+
+        if (module.DramManufacturer is { } maker)
+        {
+            yield return new(T("Puces"), maker, T("Fabricant des puces soudées sur la barrette : souvent différent de la marque de la barrette."));
+            yield return new(T("Type de puce"), (DramChip.Die(module) is { } die ? $"{die}-die · " : string.Empty) + T("{0} Gbit", module.DieDensityGbit),
+                T("Révision et taille des puces, telles que le fabricant de la barrette les a écrites dans sa puce SPD."));
+            var reputation = DramChip.Reputation(module);
+            yield return new(T("Qualité"), reputation?.Grade ?? T("non connue"),
+                (reputation is { } known ? known.Why : T("MAUS n'a pas d'essai publié de cette puce : il ne la note pas au jugé."))
+                    + " " + T("Deux barrettes du même modèle peuvent se comporter différemment."));
+        }
+
+        if (module.TemperatureC is { } celsius)
+        {
+            yield return new(T("Température"), celsius.ToString("0.0#", Culture) + " °C", T("Donnée par le capteur de la barrette au moment de la lecture."));
+        }
+
+        if (module.Supply is { } supply)
+        {
+            yield return Rail("VDD", supply.Vdd, T("Tension des puces de mémoire : celle qui est réglée dans la barrette. La tension mesurée peut différer un peu."));
+            yield return Rail("VDDQ", supply.Vddq, T("Tension des entrées et sorties des puces, réglée dans la barrette."));
+            yield return Rail("VPP", supply.Vpp, T("Tension qui ouvre les lignes de la mémoire, réglée dans la barrette."));
         }
     }
+
+    private static TimingRowViewModel Rail(string key, SupplyRail rail, string hint) => new(key, MemoryDetails.RailText(rail, Culture),
+        rail.OrVolts is null ? hint : hint + " " + T("Le code lu a deux sens selon la barrette, et rien ne permet à MAUS de trancher."));
 
     private static IEnumerable<TimingRowViewModel> Voltages(MemoryClocks? clocks)
     {

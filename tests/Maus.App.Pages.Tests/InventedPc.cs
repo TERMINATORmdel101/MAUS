@@ -48,7 +48,10 @@ internal static class InventedPc
 
     /// <summary>Une fiche mémoire complète : autant de lignes qu'un vrai Ryzen en DDR5.</summary>
     public static MemoryDetailReport Memory { get; } = new(
-        [Spd with { TemperatureC = 38.5 }],
+        [
+            Spd with { Slot = 1, DramManufacturer = "SK Hynix", DramStepping = 'H', DieDensityGbit = 8, TemperatureC = 30.5, Supply = new ModuleSupply(new(1.43), new(1.4), new(1.85)) },
+            Spd with { Slot = 3, DramManufacturer = "Micron", DramStepping = 'D', TemperatureC = 29.75, Supply = new ModuleSupply(new(1.1, 1.4), new(1.1, 1.4), new(1.8)) },
+        ],
         new LiveMemoryTimings(
             true,
             [0, 1],

@@ -13,13 +13,16 @@ internal static class SpdHubTemperature
     private const byte Low = 49;
     private const byte High = 50;
 
+    /// <summary>La puce se présente comme un concentrateur SPD DDR5 (registres MR0 et MR1).</summary>
+    public static bool IsHub(Func<byte, int> read) => read(TypeHigh) == 0x51 && read(TypeLow) == 0x18;
+
     /// <summary>
     /// °C, par pas de 0,25 ; <c>null</c> si la puce n'est pas un concentrateur DDR5, n'a pas de capteur, l'a arrêté, ne répond pas ou donne une
     /// valeur impossible. <paramref name="read"/> rend l'octet d'un registre, ou un nombre négatif en cas d'échec.
     /// </summary>
     public static double? Read(Func<byte, int> read)
     {
-        if (read(TypeHigh) != 0x51 || read(TypeLow) != 0x18
+        if (!IsHub(read)
             || read(Capability) is not (>= 0 and var capability) || (capability & 0x02) == 0
             || read(SensorConfiguration) is not (>= 0 and var configuration) || (configuration & 0x01) != 0)
         {

@@ -111,7 +111,7 @@ public class RealRyzenReadingTests
             Assert.Single(notes, n => n.Contains("CL 36", StringComparison.Ordinal)));
     }
 
-    /// <summary>La température vient du capteur de la barrette ; un capteur en panne ne fait perdre que cette valeur.</summary>
+    /// <summary>Température et tensions viennent de la barrette ; une panne ne fait perdre que ces valeurs.</summary>
     [Fact]
     public void Module_temperature_is_added_and_its_failure_costs_nothing_else()
     {
@@ -121,20 +121,23 @@ public class RealRyzenReadingTests
             Convert.FromHexString(bytes).CopyTo(image, at);
         }
 
-        MemoryDetailReport Read(Func<IReadOnlyDictionary<int, double>> temperatures) => MemoryDetails.Read(new WarmSpd(image, temperatures), null, null, windowsMemoryType: null);
-        var read = Read(() => new Dictionary<int, double> { [1] = 30.5, [3] = 29.75 });
+        MemoryDetailReport Read(Func<IReadOnlyDictionary<int, ModuleState>> states) => MemoryDetails.Read(new WarmSpd(image, states), null, null, windowsMemoryType: null);
+        var supply = new ModuleSupply(new(1.43), new(1.4), new(1.85));
+        var read = Read(() => new Dictionary<int, ModuleState> { [1] = new(30.5, supply), [3] = new(29.75, null) });
         var failed = Read(() => throw new IOException("bus occupé"));
 
         Assert.Equal(30.5, Assert.Single(read.Modules).TemperatureC);
+        Assert.Equal(supply, read.Modules[0].Supply);
         Assert.Null(Assert.Single(failed.Modules).TemperatureC);
+        Assert.Null(failed.Modules[0].Supply);
         Assert.Equal(read.Notes, failed.Notes);
     }
 
-    private sealed class WarmSpd(byte[] image, Func<IReadOnlyDictionary<int, double>> temperatures) : ISpdSource
+    private sealed class WarmSpd(byte[] image, Func<IReadOnlyDictionary<int, ModuleState>> states) : ISpdSource
     {
         public IReadOnlyList<SpdImage> ReadAll() => [new SpdImage(1, image)];
 
-        public IReadOnlyDictionary<int, double> ReadTemperatures() => temperatures();
+        public IReadOnlyDictionary<int, ModuleState> ReadStates(IReadOnlyList<SpdModule> modules) => states();
     }
 
     private sealed class RecordedSpd(byte[] image) : ISpdSource

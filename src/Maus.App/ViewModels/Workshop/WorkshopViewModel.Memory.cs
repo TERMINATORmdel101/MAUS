@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
+using Maus.App.Appearance;
 using Maus.Core.Platform;
 using Maus.Core.Workshop;
 using Maus.Core.Workshop.Memory;
@@ -53,6 +54,9 @@ public sealed class TimingBlockViewModel(string title, string? subtitle, IReadOn
     public string? Subtitle { get; } = subtitle;
 
     public IReadOnlyList<TimingRowViewModel> Rows { get; } = rows;
+
+    /// <summary>Couleur du titre dans le tableau de la fiche Mémoire.</summary>
+    public Tone Tone { get; init; } = Tone.Grey;
 }
 
 /// <summary>Une barrette : identité, organisation et profils SPD.</summary>
@@ -66,7 +70,7 @@ public sealed class MemoryModuleViewModel(SpdModule module)
     [
         T("{0} {1} {2}, {3}", module.CapacityText, module.MemoryType, module.ModuleType, module.Organization),
         T("Puces : {0}{1}, {2} groupes de {3} banques, {4} lignes / {5} colonnes (bits d'adresse)",
-            module.DramManufacturer ?? T("fabricant inconnu"),
+            DramChip.MakerAndDie(module) ?? T("fabricant inconnu"),
             module.DramStepping is { } stepping ? T(" (révision 0x{0:X2})", stepping) : string.Empty,
             module.BankGroups, module.BanksPerGroup, module.RowBits, module.ColumnBits),
         module.FirstPageOnly ? T("ECC et alimentation inconnus : seul le début de la puce est lisible.")

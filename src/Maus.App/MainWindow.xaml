@@ -83,6 +83,21 @@
             <TextBlock Text="{Binding Key}" Style="{StaticResource Muted}" />
             </DockPanel>
         </DataTemplate>
+        <!-- Ligne quadrillée du tableau de la fiche Mémoire : un trait entre le nom et la valeur, un autre sous la ligne -->
+        <DataTemplate x:Key="GridRow" DataType="{x:Type ws:TimingRowViewModel}">
+            <Border BorderBrush="{DynamicResource PastelGreyStroke}" BorderThickness="0,1,0,0" ToolTip="{Binding Hint}" Background="Transparent">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="Value" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding Key}" Style="{StaticResource Muted}" Margin="8,2" TextWrapping="Wrap" />
+                    <Border Grid.Column="1" MinWidth="92" BorderBrush="{DynamicResource PastelGreyStroke}" BorderThickness="1,0,0,0">
+                        <TextBlock Text="{Binding Value}" FontWeight="SemiBold" Margin="8,2" MaxWidth="130" TextAlignment="Right" TextWrapping="Wrap" />
+                    </Border>
+                </Grid>
+            </Border>
+        </DataTemplate>
         <DataTemplate x:Key="StepChip" DataType="{x:Type vm:JourneyStepRow}">
             <controls:AccessibleGroup AutomationProperties.Name="{Binding AccessibleName}">
             <Border Style="{StaticResource Chip}" Padding="8,2" Margin="0,0,6,4"
@@ -2327,16 +2342,20 @@
                                         <TextBlock Text="{x:Static app:Ui.MemoryControllerTitle}" Style="{StaticResource CardTitle}" />
                                         <TextBlock Text="{Binding Pc}" TextWrapping="Wrap" Style="{StaticResource Muted}" Margin="0,4,0,0" Visibility="{Binding HasPc, Converter={StaticResource BoolToVisibility}}" />
                                         <TextBlock Text="{Binding Headline}" TextWrapping="Wrap" FontSize="{StaticResource FontSizeLead}" FontWeight="SemiBold" Margin="0,4,0,0" />
-                                        <ItemsControl Focusable="False" ItemsSource="{Binding Columns}" ItemsPanel="{StaticResource WrapItems}" Margin="0,8,-24,0">
+                                        <ItemsControl Focusable="False" ItemsSource="{Binding Columns}" ItemsPanel="{StaticResource WrapItems}" Margin="0,10,-10,0">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate DataType="{x:Type ws:MemoryColumnViewModel}">
-                                                    <ItemsControl Focusable="False" ItemsSource="{Binding Blocks}" Width="204" Margin="0,0,24,0">
+                                                    <ItemsControl Focusable="False" ItemsSource="{Binding Blocks}" Width="216" Margin="0,0,10,0">
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate DataType="{x:Type ws:TimingBlockViewModel}">
-                                                                <StackPanel Margin="0,0,0,10">
-                                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,4" />
-                                                                    <ItemsControl Focusable="False" ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource TimingRow}" />
-                                                                </StackPanel>
+                                                                <Border Margin="0,0,0,10" BorderThickness="1" BorderBrush="{Binding Tone, Converter={StaticResource Pastel}, ConverterParameter=Stroke}">
+                                                                    <StackPanel>
+                                                                        <Border Background="{Binding Tone, Converter={StaticResource Pastel}}" Padding="8,4">
+                                                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{Binding Tone, Converter={StaticResource Pastel}, ConverterParameter=Ink}" />
+                                                                        </Border>
+                                                                        <ItemsControl Focusable="False" Grid.IsSharedSizeScope="True" ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource GridRow}" />
+                                                                    </StackPanel>
+                                                                </Border>
                                                             </DataTemplate>
                                                         </ItemsControl.ItemTemplate>
                                                     </ItemsControl>

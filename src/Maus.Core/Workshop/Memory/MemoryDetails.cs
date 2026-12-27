@@ -10,8 +10,8 @@ public interface ISpdSource
 {
     IReadOnlyList<SpdImage> ReadAll();
 
-    /// <summary>Température actuelle de chaque barrette qui la donne, en °C, par numéro d'emplacement. Vide quand la source ne la lit pas.</summary>
-    IReadOnlyDictionary<int, double> ReadTemperatures() => new Dictionary<int, double>();
+    /// <summary>Température et tensions actuelles de ces barrettes, par numéro d'emplacement. Vide quand la source ne les lit pas.</summary>
+    IReadOnlyDictionary<int, ModuleState> ReadStates(IReadOnlyList<SpdModule> modules) => new Dictionary<int, ModuleState>();
 }
 
 /// <summary>Fiche mémoire complète : barrettes (SPD), contrôleur (timings réels) et horloges.</summary>
@@ -85,9 +85,9 @@ public static class MemoryDetails
             notes.Add(T("Puces SPD illisibles : {0}", ex.Message));
         }
 
-        if (modules.Any(m => m is { MemoryType: "DDR5", HasThermalSensor: true }))
+        if (modules.Any(m => m.MemoryType == "DDR5"))
         {
-            AddTemperatures(spd, modules);
+            AddStates(spd, modules);
         }
 
         if (modules.Count == 0 && !spdFailed)
@@ -198,26 +198,43 @@ public static class MemoryDetails
             }
         }
 
+        SettleSupplies(modules, live?.SpeedMts ?? (intelReport?.DclkMhz is { } dclk ? (int)Math.Round(dclk * 2) : intel?.WindowsSpeedMts ?? windowsSpeedMts));
         return new MemoryDetailReport(modules, live, clocks, notes, intelReport);
     }
 
-    /// <summary>Température des barrettes. Un bus occupé ou une puce muette ne coûte que cette valeur : la fiche s'affiche sans elle.</summary>
-    private static void AddTemperatures(ISpdSource spd, List<SpdModule> modules)
+    /// <summary>Température et tensions des barrettes. Un bus occupé ou une puce muette ne coûte que ces valeurs : la fiche s'affiche sans elles.</summary>
+    private static void AddStates(ISpdSource spd, List<SpdModule> modules)
     {
         try
         {
-            var temperatures = spd.ReadTemperatures();
+            var states = spd.ReadStates(modules);
             for (var i = 0; i < modules.Count; i++)
             {
-                if (temperatures.TryGetValue(modules[i].Slot, out var celsius))
+                if (states.TryGetValue(modules[i].Slot, out var state))
                 {
-                    modules[i] = modules[i] with { TemperatureC = celsius };
+                    modules[i] = modules[i] with { TemperatureC = state.TemperatureC, Supply = state.Supply };
                 }
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            Diagnostics.Breadcrumbs.Add("mémoire : température des barrettes non lue, " + ex.Message);
+            Diagnostics.Breadcrumbs.Add("mémoire : température et tensions des barrettes non lues, " + ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Un code de tension à deux sens est tranché quand la mémoire ne dépasse pas la vitesse d'un profil JEDEC de la barrette : elle tourne
+    /// alors à la tension standard, et le sens JEDEC du code est le bon.
+    /// </summary>
+    private static void SettleSupplies(List<SpdModule> modules, int? speedMts)
+    {
+        for (var i = 0; speedMts is { } speed && i < modules.Count; i++)
+        {
+            var standard = modules[i].Profiles.Where(p => p.Kind == ProfileKind.Jedec).Select(p => p.SpeedMts).DefaultIfEmpty().Max();
+            if (modules[i].Supply is { } supply && speed <= standard * 1.01)
+            {
+                modules[i] = modules[i] with { Supply = supply with { Vdd = supply.Vdd with { OrVolts = null }, Vddq = supply.Vddq with { OrVolts = null } } };
+            }
         }
     }
 
@@ -507,7 +524,13 @@ public static class MemoryDetails
                 Line(T("Température : {0} °C", celsius.ToString("0.##", CultureInfo.InvariantCulture)));
             }
 
-            Line(T("Puces : {0} ({1}), {2}, {3} groupes de {4} banques", module.DramManufacturer ?? "?", module.Organization, module.FirstPageOnly ? "?" : module.Ecc ? "ECC" : T("sans ECC"), module.BankGroups, module.BanksPerGroup));
+            if (module.Supply is { } supply)
+            {
+                Line(T("Tensions réglées dans la barrette : VDD {0} · VDDQ {1} · VPP {2}",
+                    RailText(supply.Vdd, CultureInfo.InvariantCulture), RailText(supply.Vddq, CultureInfo.InvariantCulture), RailText(supply.Vpp, CultureInfo.InvariantCulture)));
+            }
+
+            Line(T("Puces : {0} ({1}), {2}, {3} groupes de {4} banques", DramChip.MakerAndDie(module) ?? "?", module.Organization, module.FirstPageOnly ? "?" : module.Ecc ? "ECC" : T("sans ECC"), module.BankGroups, module.BanksPerGroup));
             foreach (var profile in module.Profiles)
             {
                 Line(T("  {0} : {1} MT/s, {2}{3}", ProfileName(profile), profile.SpeedMts, profile.Summary, profile.Vdd is { } v ? string.Create(CultureInfo.InvariantCulture, $", {v:0.00} V") : string.Empty));
@@ -636,6 +659,13 @@ public static class MemoryDetails
     public static string OnOff(bool value) => value ? T("activé") : T("désactivé");
 
     public static string Mhz(double? value) => value is { } v ? v.ToString("0", CultureInfo.InvariantCulture) + " MHz" : "?";
+
+    /// <summary>« 1.430 V », ou « 1.100 V ou 1.400 V » quand le code lu a deux sens.</summary>
+    public static string RailText(SupplyRail rail, IFormatProvider culture)
+    {
+        ArgumentNullException.ThrowIfNull(rail);
+        return rail.OrVolts is { } other ? T("{0} ou {1}", VoltsIn(rail.Volts, culture), VoltsIn(other, culture)) : VoltsIn(rail.Volts, culture);
+    }
 
     public static string Volts(double? value) => VoltsIn(value, CultureInfo.InvariantCulture);
 

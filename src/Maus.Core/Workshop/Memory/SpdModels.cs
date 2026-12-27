@@ -61,6 +61,15 @@ public sealed record SpdProfile(
 /// </summary>
 public sealed record SpdImage(int Slot, byte[] Bytes, string? ModuleManufacturer = null, string? DramManufacturer = null, bool FirstPageOnly = false);
 
+/// <summary>Une tension réglée. <paramref name="OrVolts"/> : l'autre sens possible du code lu, quand rien ne permet de trancher.</summary>
+public sealed record SupplyRail(double Volts, double? OrVolts = null);
+
+/// <summary>Tensions que le circuit d'alimentation d'une barrette DDR5 (PMIC) a pour consigne : puces, entrées-sorties, lignes de mots.</summary>
+public sealed record ModuleSupply(SupplyRail Vdd, SupplyRail Vddq, SupplyRail Vpp);
+
+/// <summary>Ce qui change d'une lecture à l'autre dans une barrette : sa température et ses tensions.</summary>
+public sealed record ModuleState(double? TemperatureC, ModuleSupply? Supply);
+
 /// <summary>Tout ce que la puce SPD d'une barrette dit d'elle-même.</summary>
 public sealed record SpdModule
 {
@@ -123,6 +132,9 @@ public sealed record SpdModule
 
     /// <summary>Température au moment de la lecture, en °C ; <c>null</c> si elle n'a pas été lue (DDR5 seulement).</summary>
     public double? TemperatureC { get; init; }
+
+    /// <summary>Tensions réglées dans le circuit d'alimentation de la barrette ; <c>null</c> si elles n'ont pas été lues (PMIC5100 seulement).</summary>
+    public ModuleSupply? Supply { get; init; }
 
     /// <summary>Circuit d'alimentation embarqué (DDR5), par exemple « PMIC5100 ».</summary>
     public string? Pmic { get; init; }

@@ -70,36 +70,43 @@ public sealed class PawnIoSpdSource : ISpdSource
         images.Count > 0 && images.All(image => SpdDecoder.Decode(image) is { ChecksumOk: true });
 
     /// <summary>
-    /// Température de chaque barrette DDR5, relue à chaque demande : elle change, au contraire du reste de la puce. Des lectures d'un octet
-    /// seulement, par le même garde-fou. À demander après <see cref="ReadAll"/>, qui charge le pilote et trouve les bus.
+    /// Température et tensions réglées des barrettes DDR5, relues à chaque demande : elles changent, au contraire de la puce SPD. Des lectures
+    /// d'un octet seulement, par le même garde-fou. À demander après <see cref="ReadAll"/>, qui charge le pilote et trouve les bus.
     /// </summary>
-    public IReadOnlyDictionary<int, double> ReadTemperatures()
+    public IReadOnlyDictionary<int, ModuleState> ReadStates(IReadOnlyList<SpdModule> modules)
     {
-        var temperatures = new Dictionary<int, double>();
+        ArgumentNullException.ThrowIfNull(modules);
+
+        var states = new Dictionary<int, ModuleState>();
         using var smbus = OpenMutex(SmbusMutexName);
         var locked = TryAcquire(smbus, BusWait);
         if (smbus is not null && !locked)
         {
-            return temperatures;
+            return states;
         }
 
         using var fineTimer = Platform.TimerResolution.OneMillisecond();
         try
         {
-            foreach (var bus in SMBusManager.RegisteredSMBuses)
+            foreach (var module in modules.Where(m => m is { MemoryType: "DDR5", Slot: >= 0 and <= 7 }))
             {
-                for (var address = SPDConstants.SPD_BEGIN; address <= SPDConstants.SPD_END; address++)
+                // Le concentrateur SPD et le circuit d'alimentation d'une barrette ont le même numéro, à partir de 0x50 et de 0x48 (JESD300-5).
+                foreach (var bus in SMBusManager.RegisteredSMBuses)
                 {
-                    var chip = address;
-                    if (SpdHubTemperature.Read(register => bus.i2c_smbus_read_byte_data(chip, register)) is { } celsius)
+                    int Hub(byte register) => bus.i2c_smbus_read_byte_data((byte)(0x50 + module.Slot), register);
+                    int Power(byte register) => bus.i2c_smbus_read_byte_data((byte)(0x48 + module.Slot), register);
+                    if (!SpdHubTemperature.IsHub(Hub))
                     {
-                        temperatures.TryAdd(address - SPDConstants.SPD_BEGIN, celsius);
+                        continue;
                     }
+
+                    states[module.Slot] = new ModuleState(SpdHubTemperature.Read(Hub), module.Pmic == "PMIC5100" ? Pmic5100Supply.Read(Power) : null);
+                    break;
                 }
             }
 
-            Step($"température des barrettes : {temperatures.Count} lue(s)");
-            return temperatures;
+            Step($"température et tensions des barrettes : {states.Count} lue(s)");
+            return states;
         }
         finally
         {
@@ -492,7 +499,7 @@ public static class PawnIoMemoryDetails
     /// <summary>Note le début, la fin et la durée de la lecture des puces SPD.</summary>
     private sealed class LoggedSpdSource(ISpdSource inner, Action<string> log) : ISpdSource
     {
-        public IReadOnlyDictionary<int, double> ReadTemperatures() => inner.ReadTemperatures();
+        public IReadOnlyDictionary<int, ModuleState> ReadStates(IReadOnlyList<SpdModule> modules) => inner.ReadStates(modules);
 
         public IReadOnlyList<SpdImage> ReadAll()
         {
