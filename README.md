@@ -10,9 +10,9 @@
 
 **Gratuit · Libre (GPL-3.0) · Aucune donnée collectée · Version bêta 1.0.0**
 
-> **Nouveau, la 1.0.0, première version bêta de MAUS :** l'accueil dit combien de points sont à voir, combien MAUS peut en réparer et ce que chaque réparation apporte. Le bouton « Un souci précis ? » part de ce que vous constatez (un PC lent, un plantage, un disque plein) et ouvre le bon outil. Les affaires de goût, comme les animations de Windows, ne comptent plus comme des défauts : votre score peut monter sans que votre PC ait changé. Cette version a été essayée en vrai sur très peu de PC : sauvegardez d'abord vos données.
+> **Nouveau, la 1.0.0 (27 décembre 2026), première version bêta de MAUS :** l'accueil dit combien de points sont à voir, combien MAUS peut en réparer et ce que chaque réparation apporte. Le bouton « Un souci précis ? » part de ce que vous constatez (un PC lent, un plantage, un disque plein) et ouvre le bon outil. Les affaires de goût, comme les animations de Windows, ne comptent plus comme des défauts : votre score peut monter sans que votre PC ait changé. Cette version a été essayée en vrai sur très peu de PC : sauvegardez d'abord vos données.
 >
-> *New in 1.0.0, the first beta version of MAUS: the home page says how many points there are to look at, how many of them MAUS can repair and what each repair brings. The “A specific problem?” button starts from what you notice (a slow PC, a crash, a full disk) and opens the right tool. Matters of taste, such as the animations of Windows, no longer count as defects: your score may go up although your PC has not changed. This version has been tried for real on very few PCs: back up your data first.*
+> *New in 1.0.0 (December 27, 2026), the first beta version of MAUS: the home page says how many points there are to look at, how many of them MAUS can repair and what each repair brings. The “A specific problem?” button starts from what you notice (a slow PC, a crash, a full disk) and opens the right tool. Matters of taste, such as the animations of Windows, no longer count as defects: your score may go up although your PC has not changed. This version has been tried for real on very few PCs: back up your data first.*
 
 **Disponible sur le [Microsoft Store](https://apps.microsoft.com/detail/9NXNPZX2LFQF)** depuis novembre 2026. Ou avec winget :
 
@@ -58,7 +58,9 @@ Available in English, French, Spanish, German and Brazilian Portuguese; the tran
 - on Windows 11 25H2: the restore point refused, MAUS closed during the fixes, MAUS stopped dead in the middle of one of them, and its administrator engine stopped on its own. MAUS says so each time, and what was done is undone;
 - without any window or question: installing and updating from 0.9.1, on these two versions of Windows, and uninstalling, on Windows Server only.
 
-**Not tried on a real PC yet**, only checked by simulated tests, by reading the code or on these machines of GitHub:
+The author also tried 1.0.0 before its release and reported no problem, but the details were not written down.
+
+**Not tried on a real PC yet, or tried with no written result** (only checked by simulated tests, by reading the code or on these machines of GitHub):
 
 - the "Repair" button of the simple home screen, and most of what is new or corrected since 0.8.8;
 - with this version: a test with administrator rights, a fix and its undo, installing, updating and uninstalling (installer, winget, Microsoft Store), and the winget command that installs the Store version;
@@ -150,7 +152,7 @@ Ces droits ne sont donnés qu'à un **moteur** séparé : il n'accepte qu'une li
 
 ## État du projet
 
-Version actuelle : **1.0.0**, en **bêta** : essayée en vrai sur très peu de PC. Commencez par un PC dont les données sont sauvegardées. Elle paraît d'abord sur GitHub, puis sur winget et le Microsoft Store, après leur validation. Elle passe plus de 8 900 tests automatiques, avec registre, WMI et matériel simulés. Ses [défauts connus](docs/criteres-beta.md#défauts-connus) sont publiés, avec ce qu'il reste à essayer.
+Version actuelle : **1.0.0** (27 décembre 2026), en **bêta** : essayée en vrai sur très peu de PC. Commencez par un PC dont les données sont sauvegardées. Elle paraît d'abord sur GitHub, puis sur winget et le Microsoft Store, après leur validation. Elle passe plus de 8 900 tests automatiques, avec registre, WMI et matériel simulés. Ses [défauts connus](docs/criteres-beta.md#défauts-connus) sont publiés, avec ce qu'il reste à essayer.
 
 **Essayé en vrai**, sur les PC Windows de l'auteur, avec la 1.0.0 avant ses dernières retouches pour la première ligne, la 0.8.9 pour les deux suivantes, la 0.9.0 avant ses dernières retouches pour la quatrième, et les versions 0.8.6 à 0.8.7.2 pour les autres :
 
@@ -171,7 +173,9 @@ Version actuelle : **1.0.0**, en **bêta** : essayée en vrai sur très peu de P
 - sur Windows 11 25H2 : le point de restauration refusé, MAUS fermé pendant les corrections, MAUS arrêté d'un coup au milieu de l'une d'elles, et son moteur administrateur arrêté seul. MAUS le dit chaque fois, et ce qui était fait s'annule ;
 - sans fenêtre ni question : l'installation et la mise à jour depuis la 0.9.1, sur ces deux Windows, et la désinstallation, sur Windows Server seulement.
 
-**Pas encore essayé en vrai** (vérifié seulement par les tests simulés, la lecture du code ou ces machines de GitHub) :
+L'auteur a aussi essayé la 1.0.0 avant sa sortie et n'a pas signalé de problème, mais le détail n'a pas été noté.
+
+**Pas encore essayé en vrai**, ou essayé sans résultat noté (vérifié seulement par les tests simulés, la lecture du code ou ces machines de GitHub) :
 
 - le bouton « Réparer » de l'accueil simple, et la plupart des nouveautés et des corrections écrites depuis la 0.8.8 ;
 - avec cette version : un test avec les droits administrateur, une correction et son annulation, l'installation, la mise à jour et la désinstallation (installateur, winget, Microsoft Store), et la commande winget qui installe celle du Store ;
@@ -290,7 +294,7 @@ L'application graphique (`src/Maus.App`) s'ouvre sans droits administrateur et l
 | `tests` | Tests automatiques avec registre, WMI et matériel simulés |
 | `installer` | Installateur (Inno Setup), paquet du Microsoft Store (MSIX) ; les fiches winget sont dans [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs/tree/master/manifests/t/TERMINATORmdel101/MAUS) |
 | `tools` | Vérification complète avant d'enregistrer (`verifier.ps1`), contrôles d'une publication (`verifier-publication.ps1`, `fiches-winget.ps1`, `essai-installation.ps1`, `essai-reparation.ps1`), outil des traductions, images de l'application, préparation des shaders du benchmark (`ShaderPack`, lancé par la compilation : plusieurs minutes la première fois) |
-| `docs` | Document de conception de la sécurité du moteur, page pour un technicien (`docs/technicien.md`), essais à faire avant la 1.0.0 bêta et défauts connus (`docs/criteres-beta.md`), guides pour modifier MAUS (`docs/guides`), entretien (`docs/entretien.md`), captures d'écran |
+| `docs` | Document de conception de la sécurité du moteur, page pour un technicien (`docs/technicien.md`), essais de la 1.0.0 bêta, faits et à faire, et défauts connus (`docs/criteres-beta.md`), guides pour modifier MAUS (`docs/guides`), entretien (`docs/entretien.md`), captures d'écran |
 | `assets` | Logo |
 | `licenses` | Textes de la LGPL-2.1 (modules PawnIO) et de l'Apache-2.0 (HidSharp) |
 | `.github` | Fabrication de l'installateur (puis essais sur des machines neuves : installer, ouvrir, réparer, annuler, désinstaller) et du paquet du Store, tests, analyse CodeQL, rappel mensuel de l'entretien (catalogues, .NET, outils), Dependabot, modèles de tickets |

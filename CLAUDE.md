@@ -103,9 +103,9 @@ GitHub et winget : seulement avec l'accord du porteur.
 6. Store : voir `installer/msix/README.md` ; garder `docs/store-security-design.md` exact pour la version soumise. Ne pas le déplacer, ni `PRIVACY`, `SECURITY.md` et les modèles de `.github/ISSUE_TEMPLATE` : le Store et les MAUS installés les ouvrent à cette adresse (`PublicationFilesTests`).
 7. **Entretien** : `docs/entretien.md`. .NET et les catalogues sont livrés dans MAUS, seule une nouvelle version les met à jour.
 
-## État (1.0.0, 26/12/2026)
+## État (1.0.0, 27/12/2026)
 
-- **Version de ce code** : 1.0.0, date à écrire. Avant : 0.9.1 (26/12/2026).
+- **Version de ce code** : 1.0.0 (27/12/2026). Avant : 0.9.1 (26/12/2026).
 - **Prochaine version** : partir de `main` (`git fetch` d'abord). Si une branche locale non fusionnée est plus récente que `main`, hors `bench2/*`, demander au porteur avant de commencer.
 
 À valider (en plus de `README.md`, « Pas encore essayé en vrai ») :

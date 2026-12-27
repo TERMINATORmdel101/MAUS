@@ -1,12 +1,11 @@
-# Ce que la 1.0.0 bêta doit réussir avant de sortir
+# Ce que la 1.0.0 bêta doit réussir
 
-Ce fichier sert à décider quand publier cette version : douze critères, et quinze essais à faire sur un vrai Windows. Faites un essai à la fois, puis changez la dernière colonne de sa ligne, avec la date et la version de MAUS. Chaque ligne d'essai finit par « marche », « refusé avec un message clair », « défaut » ou « jamais essayé ».
+Douze critères, et quinze essais à faire sur un vrai Windows. Faites un essai à la fois, puis changez la dernière colonne de sa ligne, avec la date et la version de MAUS. Chaque ligne d'essai finit par « marche », « refusé avec un message clair », « défaut » ou « jamais essayé ».
 
 ## Les douze critères
 
-La 1.0.0 sort quand chaque ligne est tenue, ou marquée « non tenu » dans les notes de version, avec la raison.
-Les lignes 1, 2, 5 et 7 ne peuvent pas être « non tenues ».
-Au 26/12/2026, une seule ligne est tenue : la 9.
+La règle prévue : la 1.0.0 sort quand chaque ligne est tenue, ou marquée « non tenu » dans les notes de version, et les lignes 1, 2, 5 et 7 doivent être tenues.
+**L'auteur a choisi de la publier le 27/12/2026 sans attendre.** Il l'a essayée lui-même et n'a pas signalé de problème, mais le détail de ses essais n'a pas été noté. Les états ci-dessous ne changent donc pas : une seule ligne est tenue, la 9. Les autres restent à faire après la sortie, et les notes de version le disent.
 
 - **Version candidate** : celle qui sortira si rien ne la bloque.
 - **À faire** : rien ne le prouve encore, ou pas en entier.
@@ -103,7 +102,7 @@ Sauvegardez d'abord ce PC : couper la protection du système efface ses points d
 
 ## Défauts connus
 
-Voici les principaux, au 26/12/2026. Les petites limites d'une nouveauté sont dites avec elle, dans [CHANGELOG.md](../CHANGELOG.md).
+Voici les principaux, au 27/12/2026. Les petites limites d'une nouveauté sont dites avec elle, dans [CHANGELOG.md](../CHANGELOG.md).
 
 ### Ce que MAUS fait mal, ou ne sait pas
 
