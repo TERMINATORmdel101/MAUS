@@ -8,13 +8,17 @@
 
 > MAUS est conçu et codé avec Claude, une IA d'Anthropic, sous la direction de son auteur, technicien de maintenance en informatique.
 
-**Gratuit · Libre (GPL-3.0) · Aucune donnée collectée · Version bêta 1.0.1**
+**Gratuit · Libre (GPL-3.0) · Aucune donnée collectée · Version bêta 1.0.2**
 
-> **Nouveau, la 1.0.1 :** la fiche Mémoire, avec les horloges, les tensions et tous les timings dans un seul tableau, est de nouveau visible par tous : Atelier, « Mon PC », « Mémoire ». En DDR5, elle donne aussi la température et les tensions réglées de chaque barrette. Et une liste de 159 puces DDR3, DDR4 et DDR5 dit ce qu'elles valent, avec la source de chaque résultat.
+> **Nouveau, la 1.0.2 :** la fiche de la carte graphique a un guide pour la régler avec MSI Afterburner, pas à pas. MAUS explique et ne règle rien lui-même.
+>
+> **La 1.0.1 :** la fiche Mémoire, avec les horloges, les tensions et tous les timings dans un seul tableau, est de nouveau visible par tous : Atelier, « Mon PC », « Mémoire ». En DDR5, elle donne aussi la température et les tensions réglées de chaque barrette. Et une liste de 159 puces DDR3, DDR4 et DDR5 dit ce qu'elles valent, avec la source de chaque résultat.
 >
 > **La 1.0.0 (27 décembre 2026), première version bêta de MAUS :** l'accueil dit combien de points sont à voir, combien MAUS peut en réparer et ce que chaque réparation apporte. Le bouton « Un souci précis ? » part de ce que vous constatez (un PC lent, un plantage, un disque plein) et ouvre le bon outil. Les affaires de goût, comme les animations de Windows, ne comptent plus comme des défauts : votre score peut monter sans que votre PC ait changé. Cette version a été essayée en vrai sur très peu de PC : sauvegardez d'abord vos données.
 >
-> *New in 1.0.1: the memory details, with the clocks, voltages and all the timings in a single table, are visible to everyone again: Workshop, “My PC”, “Memory”. On DDR5, they also give the temperature and the set voltages of each module. And a list of 159 DDR3, DDR4 and DDR5 chips says how good they are, with the source of each result.*
+> *New in 1.0.2: the graphics card sheet has a step-by-step guide to tuning the card with MSI Afterburner. MAUS explains and tunes nothing itself.*
+>
+> *1.0.1: the memory details, with the clocks, voltages and all the timings in a single table, are visible to everyone again: Workshop, “My PC”, “Memory”. On DDR5, they also give the temperature and the set voltages of each module. And a list of 159 DDR3, DDR4 and DDR5 chips says how good they are, with the source of each result.*
 >
 > *1.0.0 (December 27, 2026), the first beta version of MAUS: the home page says how many points there are to look at, how many of them MAUS can repair and what each repair brings. The “A specific problem?” button starts from what you notice (a slow PC, a crash, a full disk) and opens the right tool. Matters of taste, such as the animations of Windows, no longer count as defects: your score may go up although your PC has not changed. This version has been tried for real on very few PCs: back up your data first.*
 
@@ -160,7 +164,7 @@ Ces droits ne sont donnés qu'à un **moteur** séparé : il n'accepte qu'une li
 
 ## État du projet
 
-Version actuelle : **1.0.1**, en **bêta** : essayée en vrai sur très peu de PC. Commencez par un PC dont les données sont sauvegardées. Elle paraît d'abord sur GitHub, puis sur winget et le Microsoft Store, après leur validation. Elle passe plus de 8 900 tests automatiques, avec registre, WMI et matériel simulés. Ses [défauts connus](docs/criteres-beta.md#défauts-connus) sont publiés, avec ce qu'il reste à essayer.
+Version actuelle : **1.0.2**, en **bêta** : essayée en vrai sur très peu de PC. Commencez par un PC dont les données sont sauvegardées. Elle paraît d'abord sur GitHub, puis sur winget et le Microsoft Store, après leur validation. Elle passe plus de 8 900 tests automatiques, avec registre, WMI et matériel simulés. Ses [défauts connus](docs/criteres-beta.md#défauts-connus) sont publiés, avec ce qu'il reste à essayer.
 
 **Essayé en vrai**, sur les PC Windows de l'auteur, avec la 1.0.0 avant ses dernières retouches pour la première ligne, la 0.8.9 pour les deux suivantes, la 0.9.0 avant ses dernières retouches pour la quatrième, et les versions 0.8.6 à 0.8.7.2 pour les autres :
 
@@ -198,6 +202,7 @@ Dernières versions (toutes sont dans [CHANGELOG.md](CHANGELOG.md)) :
 
 | Version | Nouveautés |
 |---|---|
+| **1.0.2** | Guide pour régler la carte graphique avec MSI Afterburner ; explication des dangers du BIOS de la carte et de MPT, cachée derrière un avertissement |
 | **1.0.1** | La fiche Mémoire (horloges, tensions et timings réels dans un seul tableau, puces des barrettes) de nouveau visible par tous, sans mode technicien ; température et tensions réglées de chaque barrette DDR5 ; liste de 159 puces DDR3, DDR4 et DDR5 avec leurs sources |
 | **1.0.0** | La première bêta : l'accueil dit combien de points sont à voir, combien MAUS peut en réparer et ce que chaque réparation apporte ; bouton « Un souci précis ? » ; après un écran bleu ou un arrêt brutal, la première chose à faire ; bouton « C'est fait, vérifiez » quand vous avez réglé un point vous-même ; bouton « Redémarrer le PC » quand Windows l'attend ; les affaires de goût ne comptent plus comme des défauts |
 | **0.9.1** | Petite correction : sur certains PC, MAUS n'appliquait aucune correction à cause d'un droit sans danger sur le disque `C:` ; quand il doit vraiment refuser, il nomme le compte en cause |

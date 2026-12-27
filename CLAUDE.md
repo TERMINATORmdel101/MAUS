@@ -78,7 +78,7 @@ dotnet test tests/Maus.Core.Tests --filter "FullyQualifiedName~NomDuTest"
 # « maus » (options : --help) :
 dotnet run --project src/Maus.Cli -- --module M06
 # copie d'essai, sans le lanceur natif ; son numéro marque ses audits, gardés avec les vrais
-dotnet publish src/Maus.App -c Release -o publish/MAUS -p:Version=1.0.1-essai
+dotnet publish src/Maus.App -c Release -o publish/MAUS -p:Version=1.0.2-essai
 ```
 
 - Dépôt : https://github.com/TERMINATORmdel101/MAUS. `main` = publication (un envoi qui touche les `paths` de `build-installer.yml` lance le workflow « Installateur ») ; travail sur une branche à part, fusionnée à la publication. Le porteur modifie parfois `main` sur GitHub.
@@ -103,9 +103,9 @@ GitHub et winget : seulement avec l'accord du porteur.
 6. Store : voir `installer/msix/README.md` ; garder `docs/store-security-design.md` exact pour la version soumise. Ne pas le déplacer, ni `PRIVACY`, `SECURITY.md` et les modèles de `.github/ISSUE_TEMPLATE` : le Store et les MAUS installés les ouvrent à cette adresse (`PublicationFilesTests`).
 7. **Entretien** : `docs/entretien.md`. .NET et les catalogues sont livrés dans MAUS, seule une nouvelle version les met à jour.
 
-## État (1.0.1, 27/12/2026)
+## État (1.0.2, 27/12/2026)
 
-- **Version de ce code** : 1.0.1, date à écrire. Avant : 1.0.0 (27/12/2026).
+- **Version de ce code** : 1.0.2, date à écrire. Avant : 1.0.1 (date à écrire), 1.0.0 (27/12/2026).
 - **Prochaine version** : partir de `main` (`git fetch` d'abord). Si une branche locale non fusionnée est plus récente que `main`, hors `bench2/*`, demander au porteur avant de commencer.
 
 À valider (en plus de `README.md`, « Pas encore essayé en vrai ») :

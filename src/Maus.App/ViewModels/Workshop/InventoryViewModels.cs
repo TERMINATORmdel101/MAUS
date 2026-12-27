@@ -187,6 +187,8 @@ public sealed class ComponentCardViewModel
     /// <summary>Guide de réglage (première carte graphique NVIDIA ou AMD, 1.0.2), ou <c>null</c>.</summary>
     public GpuTuningViewModel? Tuning { get; }
 
+    public bool HasTuning => Tuning is not null;
+
     /// <summary>Lettre des cartes de barrettes de mémoire.</summary>
     internal const string MemoryLetter = "R";
 

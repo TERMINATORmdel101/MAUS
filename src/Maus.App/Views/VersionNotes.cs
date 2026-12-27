@@ -47,6 +47,10 @@ public static class VersionNotes
     /// <summary>De la version la plus récente à la plus ancienne ; dans chacune, le plus important d'abord : la carte n'en montre que le début.</summary>
     public static IReadOnlyList<VersionNews> All =>
     [
+        new("1.0.2",
+        [
+            T("La fiche de la carte graphique a un guide pour la régler avec MSI Afterburner, pas à pas : Atelier, « Mon PC », « Fiche du PC ». Une partie sur le BIOS de la carte reste cachée derrière un avertissement. MAUS explique, il ne règle rien lui-même."),
+        ]),
         new("1.0.1",
         [
             T("La fiche Mémoire est de nouveau visible par tous : Atelier, « Mon PC », « Mémoire ». Un seul tableau montre les horloges, les tensions et tous les timings réels, avec le détail de chaque barrette en dessous. Pour tout lire, il faut les droits administrateur et le pilote libre PawnIO, que MAUS propose d'installer."),

@@ -447,6 +447,8 @@ public sealed class HardwareSheetTests
         var cards = Cards(Inventory(gpus: [integrated, Nvidia(), Amd()]), technician: false).Where(c => c.Letter == "G").ToList();
 
         Assert.Null(cards[0].Tuning);
+        Assert.False(cards[0].HasTuning);
+        Assert.True(cards[1].HasTuning);
         Assert.NotNull(cards[1].Tuning);
         Assert.Null(cards[2].Tuning);
         Assert.Contains("GTX 900", cards[1].Tuning!.Steps[0], StringComparison.Ordinal);
