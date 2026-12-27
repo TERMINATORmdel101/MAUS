@@ -1415,6 +1415,46 @@
                                                                 AutomationProperties.Name="{Binding ActionLabel, Mode=OneWay}"
                                                                 Visibility="{Binding HasAction, Converter={StaticResource BoolToVisibility}}" />
                                                     </WrapPanel>
+                                                    <!-- Guide de réglage (1.0.2) : du texte, un lien officiel, et une partie cachée derrière un avertissement et une case. -->
+                                                    <ContentControl DockPanel.Dock="Bottom" Content="{Binding Tuning, Mode=OneTime}" Focusable="False">
+                                                        <ContentControl.ContentTemplate>
+                                                            <DataTemplate DataType="{x:Type ws:GpuTuningViewModel}">
+                                                                <Expander Style="{StaticResource QuietExpander}" Header="{Binding Title, Mode=OneTime}" AutomationProperties.Name="{Binding Title, Mode=OneTime}" Margin="0,10,0,0">
+                                                                    <StackPanel Margin="0,6,0,0">
+                                                                        <ItemsControl Focusable="False" ItemsSource="{Binding Steps, Mode=OneTime}">
+                                                                            <ItemsControl.ItemTemplate>
+                                                                                <DataTemplate>
+                                                                                    <TextBlock Text="{Binding}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                                                                </DataTemplate>
+                                                                            </ItemsControl.ItemTemplate>
+                                                                        </ItemsControl>
+                                                                        <WrapPanel Margin="0,4,0,0">
+                                                                            <Button Style="{StaticResource SoftButton}" Padding="12,4" Margin="0,0,8,6" Content="{Binding OpenPageLabel, Mode=OneTime}" Command="{Binding OpenPageCommand}" />
+                                                                            <Button Style="{StaticResource SoftButton}" Padding="12,4" Margin="0,0,0,6" Content="{Binding AdvancedLabel}" Command="{Binding ToggleAdvancedCommand}" />
+                                                                        </WrapPanel>
+                                                                        <StackPanel Visibility="{Binding ShowsAdvanced, Converter={StaticResource BoolToVisibility}}">
+                                                                            <Border Background="{DynamicResource PastelRose}" BorderBrush="{DynamicResource PastelRoseStroke}" BorderThickness="2" CornerRadius="8" Padding="12" Margin="0,4,0,8">
+                                                                                <StackPanel>
+                                                                                    <TextBlock Text="{Binding WarningTitle, Mode=OneTime}" FontWeight="Bold" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                                                                    <TextBlock Text="{Binding Warning, Mode=OneTime}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                                                                                    <CheckBox IsChecked="{Binding Accepted}" AutomationProperties.Name="{Binding AcceptLabel, Mode=OneTime}">
+                                                                                        <TextBlock Text="{Binding AcceptLabel, Mode=OneTime}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                                                    </CheckBox>
+                                                                                </StackPanel>
+                                                                            </Border>
+                                                                            <ItemsControl Focusable="False" ItemsSource="{Binding Advanced}">
+                                                                                <ItemsControl.ItemTemplate>
+                                                                                    <DataTemplate>
+                                                                                        <TextBlock Text="{Binding}" FontSize="{StaticResource FontSizeSmall}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                                                                    </DataTemplate>
+                                                                                </ItemsControl.ItemTemplate>
+                                                                            </ItemsControl>
+                                                                        </StackPanel>
+                                                                    </StackPanel>
+                                                                </Expander>
+                                                            </DataTemplate>
+                                                        </ContentControl.ContentTemplate>
+                                                    </ContentControl>
                                                     <!-- Guide sur la limite de puissance (mode technicien, 0.8.8) : lecture seule, sans lien ni nom d'outil. -->
                                                     <Expander DockPanel.Dock="Bottom" Style="{StaticResource QuietExpander}" Header="{x:Static app:Ui.GpuGuideTitle}" Margin="0,10,0,0"
                                                               Visibility="{Binding HasGuide, Converter={StaticResource BoolToVisibility}}">

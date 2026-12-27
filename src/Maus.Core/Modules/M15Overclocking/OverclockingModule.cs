@@ -14,7 +14,8 @@ public sealed class OverclockingModule : IAuditModule
 {
     internal const string UninstallPath = InstalledPrograms.UninstallPath;
     internal const string Wow64UninstallPath = InstalledPrograms.Wow64UninstallPath;
-    internal const string AfterburnerUrl = "https://www.msi.com/Landing/afterburner/graphics-cards";
+    /// <summary>Page officielle de MSI Afterburner : la seule adresse que MAUS en donne.</summary>
+    public const string AfterburnerUrl = "https://www.msi.com/Landing/afterburner/graphics-cards";
     internal const string RyzenMasterUrl = "https://www.amd.com/en/products/software/ryzen-master.html";
     internal const string XtuUrl = "https://www.intel.com/content/www/us/en/download/17881/intel-extreme-tuning-utility-intel-xtu.html";
     internal const string NvidiaAppUrl = "https://www.nvidia.com/en-us/software/nvidia-app/";

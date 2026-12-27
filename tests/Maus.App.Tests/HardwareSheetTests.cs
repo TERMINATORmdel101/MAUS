@@ -439,6 +439,57 @@ public sealed class HardwareSheetTests
         Assert.StartsWith("non lues", technician["Limites de puissance (par défaut / appliquée / maximale)"], StringComparison.Ordinal);
     }
 
+    /// <summary>Guide de réglage (1.0.2) : pour tous, une seule fois, jamais sur une puce graphique intégrée.</summary>
+    [Fact]
+    public void The_tuning_guide_shows_once_for_everyone_and_not_on_integrated_graphics()
+    {
+        var integrated = Amd() with { Info = Amd().Info with { IsIntegrated = true } };
+        var cards = Cards(Inventory(gpus: [integrated, Nvidia(), Amd()]), technician: false).Where(c => c.Letter == "G").ToList();
+
+        Assert.Null(cards[0].Tuning);
+        Assert.NotNull(cards[1].Tuning);
+        Assert.Null(cards[2].Tuning);
+        Assert.Contains("GTX 900", cards[1].Tuning!.Steps[0], StringComparison.Ordinal);
+        Assert.Contains("AMD Software", Cards(Inventory(gpus: [Amd()]), technician: false).Single(c => c.Letter == "G").Tuning!.Steps[0], StringComparison.Ordinal);
+    }
+
+    /// <summary>La partie sur le BIOS et MPT : cachée, après un avertissement et une case, sans lien ni commande.</summary>
+    [Fact]
+    public void The_risky_part_stays_hidden_until_the_warning_is_accepted()
+    {
+        var tuning = new GpuTuningViewModel(HardwareVendor.Nvidia);
+        foreach (var step in tuning.Steps)
+        {
+            Assert.DoesNotContain("BIOS", step, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("flash", step, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Sans l'avertissement affiché, la case ne peut pas être cochée.
+        tuning.Accepted = true;
+        Assert.False(tuning.Accepted);
+        Assert.Empty(tuning.Advanced);
+
+        tuning.ToggleAdvancedCommand.Execute(null);
+        Assert.True(tuning.ShowsAdvanced);
+        Assert.Empty(tuning.Advanced);
+        Assert.Contains("incendie", tuning.Warning, StringComparison.Ordinal);
+
+        tuning.Accepted = true;
+        var text = string.Join("\n", tuning.Advanced);
+        Assert.Contains("NVFlash", text, StringComparison.Ordinal);
+        Assert.Contains("MorePowerTool", text, StringComparison.Ordinal);
+        foreach (var forbidden in new[] { "http", "www.", "--", ".exe", ".rom" })
+        {
+            Assert.DoesNotContain(forbidden, text, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Refermer la partie demande d'accepter de nouveau.
+        tuning.ToggleAdvancedCommand.Execute(null);
+        tuning.ToggleAdvancedCommand.Execute(null);
+        Assert.False(tuning.Accepted);
+        Assert.Empty(tuning.Advanced);
+    }
+
     [Fact]
     public void The_guide_shows_once_in_technician_mode_without_links_tool_names_or_unsourced_figures()
     {

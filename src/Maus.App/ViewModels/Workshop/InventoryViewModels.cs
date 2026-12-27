@@ -115,9 +115,10 @@ public sealed class ComponentCardViewModel
 {
     public override string ToString() => Title;
 
-    public ComponentCardViewModel(string letter, string title, string subtitle, IReadOnlyList<InfoLine> lines, string? searchReference, Action<string> search, GaugeInfo? gauge = null, (string Label, Func<Task> Run)? action = null, BatteryHistoryViewModel? history = null, IReadOnlyList<string>? guide = null)
+    public ComponentCardViewModel(string letter, string title, string subtitle, IReadOnlyList<InfoLine> lines, string? searchReference, Action<string> search, GaugeInfo? gauge = null, (string Label, Func<Task> Run)? action = null, BatteryHistoryViewModel? history = null, IReadOnlyList<string>? guide = null, GpuTuningViewModel? tuning = null)
     {
         Guide = guide ?? [];
+        Tuning = tuning;
         History = history;
         ActionLabel = action?.Label;
         ActionCommand = new AsyncCommand(action?.Run ?? (() => Task.CompletedTask));
@@ -183,6 +184,9 @@ public sealed class ComponentCardViewModel
 
     public bool HasGuide => Guide.Count > 0;
 
+    /// <summary>Guide de réglage (première carte graphique NVIDIA ou AMD, 1.0.2), ou <c>null</c>.</summary>
+    public GpuTuningViewModel? Tuning { get; }
+
     /// <summary>Lettre des cartes de barrettes de mémoire.</summary>
     internal const string MemoryLetter = "R";
 
@@ -222,9 +226,12 @@ public sealed class ComponentCardViewModel
             cards.Add(MemoryCard(inventory.Memory[index], chip, spd is null ? access : null, limits, search, technician));
         }
 
-        // Le guide une seule fois, sur la première carte NVIDIA ou AMD : il vaut pour toutes.
-        var guideCard = technician ? inventory.Gpus.FirstOrDefault(g => g.Info.Vendor is Maus.Core.Hardware.HardwareVendor.Nvidia or Maus.Core.Hardware.HardwareVendor.Amd) : null;
-        cards.AddRange(inventory.Gpus.Select(gpu => GpuCard(gpu, search, technician, ReferenceEquals(gpu, guideCard))));
+        // Les guides une seule fois, sur la première carte NVIDIA ou AMD : ils valent pour toutes. Celui du réglage, pour tous (1.0.2),
+        // cherche une vraie carte : une puce graphique intégrée au processeur ne se règle pas ainsi.
+        var tunable = inventory.Gpus.Where(g => g.Info.Vendor is Maus.Core.Hardware.HardwareVendor.Nvidia or Maus.Core.Hardware.HardwareVendor.Amd).ToList();
+        var guideCard = technician ? tunable.FirstOrDefault() : null;
+        var tuningCard = tunable.FirstOrDefault(g => !g.Info.IsIntegrated);
+        cards.AddRange(inventory.Gpus.Select(gpu => GpuCard(gpu, search, technician, ReferenceEquals(gpu, guideCard), ReferenceEquals(gpu, tuningCard))));
 
         foreach (var display in details?.Displays ?? [])
         {
@@ -358,7 +365,7 @@ public sealed class ComponentCardViewModel
     /// En mode technicien, à la place de cette limite : limites par défaut, appliquée et maximale, et la maximale comparée à la puissance de référence publiée
     /// par NVIDIA (catalogue <c>gpu-reference-power.json</c>). Rien n'est réglé : lecture seule.
     /// </summary>
-    private static ComponentCardViewModel GpuCard(GpuIdentity gpu, Action<string> search, bool technician, bool guide)
+    private static ComponentCardViewModel GpuCard(GpuIdentity gpu, Action<string> search, bool technician, bool guide, bool tuning)
     {
         var nvidia = gpu.Nvidia;
         var lines = new List<InfoLine>
@@ -405,7 +412,8 @@ public sealed class ComponentCardViewModel
             lines.Add(new(T("Le saviez-vous ?"), T("La Radeon VII est la carte graphique préférée du créateur de MAUS. Bon choix !")));
         }
 
-        return new ComponentCardViewModel("G", T("Carte graphique"), gpu.Info.Name, lines, gpu.Info.Name, search, gauge, guide: guide ? PowerGuide : null);
+        return new ComponentCardViewModel("G", T("Carte graphique"), gpu.Info.Name, lines, gpu.Info.Name, search, gauge, guide: guide ? PowerGuide : null,
+            tuning: tuning ? new GpuTuningViewModel(gpu.Info.Vendor) : null);
     }
 
     /// <summary>
