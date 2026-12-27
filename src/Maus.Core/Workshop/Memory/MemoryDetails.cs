@@ -326,6 +326,13 @@ public static class MemoryDetails
         "tRRD_S" => T("Délai entre deux ouvertures de lignes dans des groupes de banques différents."),
         "tRRD_L" => T("Délai entre deux ouvertures de lignes dans le même groupe de banques."),
         "tXPDLL" => T("Délai de réveil de la mémoire quand son DLL était arrêté pendant la veille."),
+        "tSTAG" => T("Délai entre les rafraîchissements de deux rangs, pour qu'ils ne tombent pas en même temps."),
+        "tMRD" => T("Délai entre deux commandes de réglage de la mémoire (MRS)."),
+        "tMODPDA" or "tMRDPDA" => T("Délais des commandes de réglage envoyées à une seule puce de la barrette (PDA)."),
+        "tPHYWRD" or "tPHYWRL" or "tPHYRDL" => T("Délais entre le contrôleur et ses circuits d'entrée et de sortie (PHY), pour les écritures (WR) et les lectures (RD)."),
+        "tRPpb" => T("Temps pour refermer une ligne quand une seule banque est concernée. 0 : non utilisé."),
+        "tRCpb" => T("Cycle complet quand une seule banque est concernée. 0 : non utilisé."),
+        "tPPD" => T("Délai entre deux fermetures de lignes."),
         "tXSR" => T("Délai de sortie de l'autorafraîchissement avant la première commande."),
         _ => Turnaround(key),
     };
@@ -403,19 +410,22 @@ public static class MemoryDetails
         if (report.Clocks is { } clocks)
         {
             Line(T("Horloges : FCLK {0} · UCLK {1} · MCLK {2} ({3})", Mhz(clocks.FclkMhz), Mhz(clocks.UclkMhz), Mhz(clocks.MclkMhz), clocks.UclkMode ?? "?"));
-            Line(T("Tensions : SoC {0} · VDDP {1} · VDDG IOD {2} · VDDG CCD {3}", Volts(clocks.SocVolts), Volts(clocks.VddpVolts), Volts(clocks.VddgIodVolts), Volts(clocks.VddgCcdVolts)));
+            Line(T("Tensions : SoC {0} · VDDP {1} · VDDG IOD {2} · VDDG CCD {3}", Volts(clocks.SocVolts), Volts(clocks.VddpVolts), Volts(clocks.VddgIodVolts), Volts(clocks.VddgCcdVolts))
+                + (clocks.VddMiscVolts is { } misc ? " · VDD MISC " + Volts(misc) : string.Empty));
         }
 
         if (report.Live is { } live)
         {
             Line();
             Line(T("Timings réels ({0}, {1} MT/s, canaux {2}) :", live.TypeName, live.SpeedMts, string.Join(", ", live.Channels.Select(c => (char)('A' + c)))));
-            Line(live.Settings is { BankGroupSwap: { } bgs, BankGroupSwapAlt: { } bgsAlt }
+            Line((live.Settings is { BankGroupSwap: { } bgs, BankGroupSwapAlt: { } bgsAlt }
                 ? T("Réglages : GDM {0} · commande {1} · Power Down {2} · BGS {3} · BGS Alt {4} · rafraîchissement {5}",
                     OnOff(live.Settings.GearDownMode), live.Settings.Command2T ? "2T" : "1T", OnOff(live.Settings.PowerDown),
                     OnOff(bgs), OnOff(bgsAlt), live.Settings.RefreshMode)
                 : T("Réglages : GDM {0} · commande {1} · Power Down {2} · rafraîchissement {3}",
-                    OnOff(live.Settings.GearDownMode), live.Settings.Command2T ? "2T" : "1T", OnOff(live.Settings.PowerDown), live.Settings.RefreshMode));
+                    OnOff(live.Settings.GearDownMode), live.Settings.Command2T ? "2T" : "1T", OnOff(live.Settings.PowerDown), live.Settings.RefreshMode))
+                + (live.BankHashing is { } hashing ? " · Bank hashing " + OnOff(hashing) : string.Empty)
+                + (live.Nitro is { } nitro ? " · Nitro " + nitro : string.Empty));
             foreach (var group in Enum.GetValues<TimingGroup>())
             {
                 Line(T("{0} : {1}", GroupName(group), Timings(live.Timings.Where(t => t.Group == group))));

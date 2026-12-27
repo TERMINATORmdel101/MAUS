@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using static Maus.Core.Localization.Texts;
 
 namespace Maus.Core.Workshop.Memory;
@@ -57,6 +58,12 @@ public sealed record LiveMemoryTimings(
 
     /// <summary>Les timings que les canaux n'ont pas tous pareil. <see cref="Timings"/> donne ceux du premier canal.</summary>
     public IReadOnlyList<ChannelDifference> Differences { get; init; } = [];
+
+    /// <summary>Mode Nitro de la DDR5, « RxData/TxData/CtrlLine » comme dans ZenTimings ; <c>null</c> en DDR4.</summary>
+    public string? Nitro { get; init; }
+
+    /// <summary>Mélange des adresses de banques de la DDR5, que ZenTimings appelle aussi « BGS » ; <c>null</c> en DDR4.</summary>
+    public bool? BankHashing { get; init; }
 }
 
 /// <summary>Ce qu'a donné la lecture des timings : des valeurs, ou la raison de leur absence.</summary>
@@ -79,6 +86,9 @@ public sealed record LiveTimingsReading(LiveTimingsOutcome Outcome, LiveMemoryTi
 /// <param name="ToCheck">Disposition propre à cette version, mais que sa source publiée dit elle-même non vérifiée.</param>
 public sealed record MemoryClocks(double? FclkMhz, double? UclkMhz, double? MclkMhz, double? SocVolts, double? VddpVolts, double? VddgIodVolts, double? VddgCcdVolts, uint TableVersion, bool GenericLayout, bool ToCheck = false)
 {
+    /// <summary>Tension VDD MISC, sur les processeurs dont la table la donne à une place connue.</summary>
+    public double? VddMiscVolts { get; init; }
+
     /// <summary>Rapport UCLK:MCLK (« 1:1 » idéal, « 1:2 » au-delà de ce que tient le contrôleur).</summary>
     public string? UclkMode => UclkMhz is { } u && MclkMhz is { } m && m > 0
         ? Math.Abs(u - m) / m < 0.05 ? "1:1" : Math.Abs((u * 2) - m) / m < 0.05 ? "1:2" : null
@@ -308,6 +318,10 @@ public static class ZenMemoryController
             ChannelsDiffer: differences.Any(d => !d.FoundAtStartup), SpeedLevel: (int)levels[0], SpeedLevelMixed: mixed)
         {
             Differences = differences,
+            // Nitro : bits 10 à 8, 6 à 4 et 2 à 0 du registre 0x50284. Mélange des banques : bit 0 d'un des cinq registres à partir de 0x50098.
+            // ZenStates-Core (Ddr5Timings.cs), relevé le 27/12/2026.
+            Nitro = ddr5 && Reg(0x50284) is var nitro ? string.Create(CultureInfo.InvariantCulture, $"{Bits(nitro, 10, 8)}/{Bits(nitro, 6, 4)}/{Bits(nitro, 2, 0)}") : null,
+            BankHashing = ddr5 ? Enumerable.Range(0, 5).Any(n => (Reg(0x50098 + (4 * (uint)n)) & 1) != 0) : null,
         };
     }
 
@@ -369,7 +383,14 @@ public static class ZenMemoryController
         return timings;
     }
 
-    internal readonly record struct PmLayout(uint Version, int Size, int Fclk, int Uclk, int Mclk, int Soc, int Vddp, int VddgIod, int VddgCcd, bool ToCheck = false);
+    internal readonly record struct PmLayout(uint Version, int Size, int Fclk, int Uclk, int Mclk, int Soc, int Vddp, int VddgIod, int VddgCcd, bool ToCheck = false)
+    {
+        /// <summary>
+        /// VDD MISC : 0x14 octets après la tension SoC, dans toutes les tables Zen 4 et Zen 5 de bureau et de Threadripper (ZenStates-Core,
+        /// PowerTable.cs, relevé le 27/12/2026). -1 : absente ou inconnue.
+        /// </summary>
+        public int VddMisc => Soc >= 0 && ((Version >> 16) is 0x54 or 0x5C or 0x62 or 0x73 || Version is 0x000400 or 0x000620) ? Soc + 0x14 : -1;
+    }
 
     // version, taille, FCLK, UCLK, MCLK, VDDCR_SOC, VDDP, VDDG IOD, VDDG CCD (-1 = absent). Source : ZenStates-Core, PowerTable.cs.
     internal static readonly PmLayout[] Layouts =
@@ -560,7 +581,10 @@ public static class ZenMemoryController
             Float(layout.VddgCcd, 0.5, 1.6),
             version,
             generic,
-            layout.ToCheck);
+            layout.ToCheck)
+        {
+            VddMiscVolts = Float(layout.VddMisc, 0.5, 1.6),
+        };
         return clocks.FclkMhz is null && clocks.MclkMhz is null
             ? new PmTableReading(PmTableOutcome.NoClock, version, null)
             : new PmTableReading(PmTableOutcome.Read, version, clocks);

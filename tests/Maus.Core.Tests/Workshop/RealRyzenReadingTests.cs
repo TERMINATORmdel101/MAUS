@@ -73,6 +73,15 @@ public class RealRyzenReadingTests
     }
 
     [Fact]
+    public void Nitro_and_bank_group_swap_are_those_zentimings_showed()
+    {
+        var live = ZenMemoryController.ReadTimings(new RecordedSmn(), ddr5: true).Live!;
+
+        Assert.Equal("2/3/1", live.Nitro);
+        Assert.True(live.BankHashing);
+    }
+
+    [Fact]
     public void Profiles_are_those_zentimings_showed_but_for_a_cas_latency_the_module_contradicts()
     {
         var image = new byte[1024];

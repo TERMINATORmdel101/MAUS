@@ -10,11 +10,11 @@
 
 **Gratuit · Libre (GPL-3.0) · Aucune donnée collectée · Version bêta 1.0.1**
 
-> **Nouveau, la 1.0.1 :** la fiche Mémoire, avec tous les timings, est de nouveau visible par tous : Atelier, « Mon PC », « Mémoire ».
+> **Nouveau, la 1.0.1 :** la fiche Mémoire, avec les horloges, les tensions et tous les timings dans un seul tableau, est de nouveau visible par tous : Atelier, « Mon PC », « Mémoire ».
 >
 > **La 1.0.0 (27 décembre 2026), première version bêta de MAUS :** l'accueil dit combien de points sont à voir, combien MAUS peut en réparer et ce que chaque réparation apporte. Le bouton « Un souci précis ? » part de ce que vous constatez (un PC lent, un plantage, un disque plein) et ouvre le bon outil. Les affaires de goût, comme les animations de Windows, ne comptent plus comme des défauts : votre score peut monter sans que votre PC ait changé. Cette version a été essayée en vrai sur très peu de PC : sauvegardez d'abord vos données.
 >
-> *New in 1.0.1: the memory details, with all the timings, are visible to everyone again: Workshop, “My PC”, “Memory”.*
+> *New in 1.0.1: the memory details, with the clocks, voltages and all the timings in a single table, are visible to everyone again: Workshop, “My PC”, “Memory”.*
 >
 > *1.0.0 (December 27, 2026), the first beta version of MAUS: the home page says how many points there are to look at, how many of them MAUS can repair and what each repair brings. The “A specific problem?” button starts from what you notice (a slow PC, a crash, a full disk) and opens the right tool. Matters of taste, such as the animations of Windows, no longer count as defects: your score may go up although your PC has not changed. This version has been tried for real on very few PCs: back up your data first.*
 
@@ -194,7 +194,7 @@ Dernières versions (toutes sont dans [CHANGELOG.md](CHANGELOG.md)) :
 
 | Version | Nouveautés |
 |---|---|
-| **1.0.1** | La fiche Mémoire (vitesse, timings réels, puces des barrettes) de nouveau visible par tous, sans mode technicien |
+| **1.0.1** | La fiche Mémoire (horloges, tensions et timings réels dans un seul tableau, puces des barrettes) de nouveau visible par tous, sans mode technicien |
 | **1.0.0** | La première bêta : l'accueil dit combien de points sont à voir, combien MAUS peut en réparer et ce que chaque réparation apporte ; bouton « Un souci précis ? » ; après un écran bleu ou un arrêt brutal, la première chose à faire ; bouton « C'est fait, vérifiez » quand vous avez réglé un point vous-même ; bouton « Redémarrer le PC » quand Windows l'attend ; les affaires de goût ne comptent plus comme des défauts |
 | **0.9.1** | Petite correction : sur certains PC, MAUS n'appliquait aucune correction à cause d'un droit sans danger sur le disque `C:` ; quand il doit vraiment refuser, il nomme le compte en cause |
 | **0.9.0** | Trois nouvelles scènes à regarder dans le benchmark, sans score : la Terre vue de l'orbite, une aube en montagne, une ville sous la pluie ; benchmark plus rapide à démarrer, qui dit pourquoi il s'est arrêté ; santé des disques durs et des SSD SATA, et Resizable BAR des cartes AMD et Intel Arc, demandés autrement à Windows ; téléchargement plus gros |

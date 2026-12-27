@@ -44,6 +44,32 @@ internal static class InventedPc
         Profiles = [new SpdProfile(ProfileKind.Xmp, 1, "3.0", null, 6000, 0.333, [new MemoryTiming("tCL", TimingGroup.Primary, 30, 10)], 1.35, 1.35, 1.8)],
     };
 
+    public static MemoryPcIdentity MemoryPc { get; } = new("Processeur d'essai", "Carte d'essai", "1.0", "ComboAm5PI 1.0.0.0");
+
+    /// <summary>Une fiche mémoire complète : autant de lignes qu'un vrai Ryzen en DDR5.</summary>
+    public static MemoryDetailReport Memory { get; } = new(
+        [Spd],
+        new LiveMemoryTimings(
+            true,
+            [0, 1],
+            3000,
+            6000,
+            [
+                .. Timings(TimingGroup.Primary, "tCL 30 tRCDRD 38 tRCDWR 38 tRP 38 tRAS 96 tRC 134"),
+                .. Timings(TimingGroup.Secondary, "tRRDS 8 tRRDL 15 tFAW 32 tWTRS 7 tWTRL 30 tWR 90 tRTP 23 tCWL 28"),
+                new MemoryTiming("tRFC", TimingGroup.Secondary, 884, 294.7),
+                new MemoryTiming("tRFC2", TimingGroup.Secondary, 480, 160),
+                new MemoryTiming("tRFCsb", TimingGroup.Secondary, 390, 130),
+                new MemoryTiming("tREFI", TimingGroup.Secondary, 11700, 3900),
+                .. Timings(TimingGroup.Tertiary, "tRDRDSCL 8 tWRWRSCL 23 tRDRDSC 1 tRDRDSD 8 tRDRDDD 8 tWRWRSC 1 tWRWRSD 8 tWRWRDD 8 tRDWR 16 tWRRD 4 tCKE 0 tXP 23 tSTAG 7 "
+                    + "tMOD 42 tMRD 42 tMODPDA 32 tMRDPDA 32 tPHYWRD 6 tPHYWRL 13 tPHYRDL 35 tRPpb 0 tRCpb 0 tPPD 2 tWRPRE 2 tRDPRE 2"),
+            ],
+            new ControllerSettings(true, false, false, null, null, "normal"),
+            false,
+            "DDR5") { Nitro = "1/2/0", BankHashing = true },
+        new MemoryClocks(2000, 3000, 3000, 1.2, 1.1, 0.95, 0.95, 0x620205, false) { VddMiscVolts = 1.1 },
+        []);
+
     public static InventoryReading Inventory { get; } = new(
         new HardwareInventory(
             new CpuIdentity("Processeur d'essai", "Marque d'essai", null, 8, 16, 3800, 8192, 32768, null, ["AVX2"], true, false, false),
@@ -65,6 +91,10 @@ internal static class InventedPc
             [new AudioDeviceIdentity("Son d'essai", "Marque d'essai")]),
         [Spd],
         SpdRead: true);
+
+    /// <summary>« tCL 30 tRP 38 » : un nom, puis ses cycles.</summary>
+    private static IEnumerable<MemoryTiming> Timings(TimingGroup group, string text) =>
+        text.Split(' ').Chunk(2).Select(t => new MemoryTiming(t[0], group, int.Parse(t[1], System.Globalization.CultureInfo.InvariantCulture)));
 
     /// <summary>Un pilote tiers de carte graphique, un écran virtuel et un pilote sans signature.</summary>
     public static DriversReading Drivers { get; } = new(

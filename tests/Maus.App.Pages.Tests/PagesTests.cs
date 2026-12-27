@@ -1984,11 +1984,11 @@ public sealed partial class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMa
                 // « Lire la mémoire » commence par lire ce PC et demande un pilote : les barrettes sont données directement à la page.
                 if (workshop.MemoryModules.Count == 0)
                 {
-                    workshop.MemoryModules.Add(new MemoryModuleViewModel(InventedPc.Spd));
-                    workshop.LiveTimingBlocks.Add(new TimingBlockViewModel("Timings", null, InventedPc.Spd.Profiles[0].Timings));
+                    workshop.Show(InventedPc.Memory, InventedPc.MemoryPc);
                 }
 
-                return [workshop.MemoryModules, workshop.LiveTimingBlocks];
+                var panel = workshop.MemoryPanel!;
+                return [workshop.MemoryModules, panel.Columns, panel.Columns[0].Blocks, panel.Columns[0].Blocks[0].Rows, panel.Columns[^1].Blocks[0].Rows];
             default:
                 return [];
         }

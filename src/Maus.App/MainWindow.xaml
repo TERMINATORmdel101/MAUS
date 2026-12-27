@@ -2320,6 +2320,32 @@
                                 <TextBlock Text="{x:Static app:Ui.ReadMemoryNeedsRights}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,4"
                                            Visibility="{Binding Source={x:Static vm:ElevationState.Current}, Path=ShowLimitedBanner, Converter={StaticResource BoolToVisibility}}" />
                                 <TextBlock Text="{Binding Workshop.MemoryStatus}" Style="{StaticResource MutedStatusLine}" Margin="0,0,0,8" />
+                                <!-- Tableau complet, en un coup d'œil (1.0.1) : le PC, l'essentiel, puis horloges, réglages, tensions et timings en colonnes -->
+                                <Border Style="{StaticResource Card}" Margin="0,0,0,12" DataContext="{Binding Workshop.MemoryPanel}"
+                                        Visibility="{Binding DataContext.Workshop.HasMemoryPanel, RelativeSource={RelativeSource AncestorType=ScrollViewer}, Converter={StaticResource BoolToVisibility}}">
+                                    <StackPanel>
+                                        <TextBlock Text="{x:Static app:Ui.MemoryControllerTitle}" Style="{StaticResource CardTitle}" />
+                                        <TextBlock Text="{Binding Pc}" TextWrapping="Wrap" Style="{StaticResource Muted}" Margin="0,4,0,0" Visibility="{Binding HasPc, Converter={StaticResource BoolToVisibility}}" />
+                                        <TextBlock Text="{Binding Headline}" TextWrapping="Wrap" FontSize="{StaticResource FontSizeLead}" FontWeight="SemiBold" Margin="0,4,0,0" />
+                                        <ItemsControl Focusable="False" ItemsSource="{Binding Columns}" ItemsPanel="{StaticResource WrapItems}" Margin="0,8,-24,0">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate DataType="{x:Type ws:MemoryColumnViewModel}">
+                                                    <ItemsControl Focusable="False" ItemsSource="{Binding Blocks}" Width="204" Margin="0,0,24,0">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate DataType="{x:Type ws:TimingBlockViewModel}">
+                                                                <StackPanel Margin="0,0,0,10">
+                                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                                                    <ItemsControl Focusable="False" ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource TimingRow}" />
+                                                                </StackPanel>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Text="{Binding Remarks}" TextWrapping="Wrap" Visibility="{Binding HasRemarks, Converter={StaticResource BoolToVisibility}}" />
+                                    </StackPanel>
+                                </Border>
                                 <Border Style="{StaticResource Card}" Margin="0,0,0,12" Visibility="{Binding Workshop.HasMemoryConfiguration, Converter={StaticResource BoolToVisibility}}">
                                     <StackPanel>
                                         <TextBlock Text="{x:Static app:Ui.MemoryAppliedTitle}" Style="{StaticResource CardTitle}" />
@@ -2336,25 +2362,6 @@
                                                    Visibility="{Binding Workshop.HasMemoryComparison, Converter={StaticResource BoolToVisibility}}" />
                                     </StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource Card}" Margin="0,0,0,12" Visibility="{Binding Workshop.HasMemoryClocks, Converter={StaticResource BoolToVisibility}}">
-                                    <StackPanel>
-                                        <TextBlock Text="{x:Static app:Ui.MemoryControllerTitle}" Style="{StaticResource CardTitle}" />
-                                        <TextBlock Text="{Binding Workshop.MemoryClocks}" TextWrapping="Wrap" FontSize="{StaticResource FontSizeLead}" FontWeight="SemiBold" Margin="0,6,0,0" />
-                                        <TextBlock Text="{Binding Workshop.MemorySettings}" TextWrapping="Wrap" Margin="0,6,0,0" />
-                                    </StackPanel>
-                                </Border>
-                                <ItemsControl Focusable="False" ItemsSource="{Binding Workshop.LiveTimingBlocks}" Margin="-6,0" ItemsPanel="{StaticResource ThreeColumns}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate DataType="{x:Type ws:TimingBlockViewModel}">
-                                            <Border Style="{StaticResource Card}" Margin="6" VerticalAlignment="Top">
-                                                <StackPanel>
-                                                    <TextBlock Text="{Binding Title}" Style="{StaticResource CardTitle}" Margin="0,0,0,6" />
-                                                    <ItemsControl Focusable="False" ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource TimingRow}" />
-                                                </StackPanel>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
                                 <ItemsControl Focusable="False" ItemsSource="{Binding Workshop.MemoryModules}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate DataType="{x:Type ws:MemoryModuleViewModel}">

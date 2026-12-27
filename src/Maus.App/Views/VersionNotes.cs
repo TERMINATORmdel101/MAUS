@@ -49,7 +49,7 @@ public static class VersionNotes
     [
         new("1.0.1",
         [
-            T("La fiche Mémoire est de nouveau visible par tous : Atelier, « Mon PC », « Mémoire ». Elle montre la vitesse appliquée, les timings réels et les puces des barrettes. Pour tout lire, il faut les droits administrateur et le pilote libre PawnIO, que MAUS propose d'installer."),
+            T("La fiche Mémoire est de nouveau visible par tous : Atelier, « Mon PC », « Mémoire ». Un seul tableau montre les horloges, les tensions et tous les timings réels, avec le détail de chaque barrette en dessous. Pour tout lire, il faut les droits administrateur et le pilote libre PawnIO, que MAUS propose d'installer."),
         ]),
         new("1.0.0",
         [

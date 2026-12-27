@@ -10,31 +10,49 @@ using static Maus.Core.Localization.Texts;
 
 namespace Maus.App.ViewModels.Workshop;
 
-/// <summary>Une ligne de timing : nom, valeur (cycles et parfois nanosecondes), explication en infobulle.</summary>
-public sealed class TimingRowViewModel(MemoryTiming timing)
+/// <summary>Une ligne de la fiche Mémoire : nom, valeur, explication en infobulle.</summary>
+public sealed class TimingRowViewModel(string key, string value, string? hint = null)
 {
+    /// <summary>Un timing : cycles, et parfois nanosecondes.</summary>
+    public TimingRowViewModel(MemoryTiming timing)
+        : this(timing.Key, ValueOf(timing), MemoryDetails.Describe(timing.Key))
+    {
+    }
+
     public override string ToString() => Key;
 
-    public string Key { get; } = timing.Key;
+    public string Key { get; } = key;
 
-    public string Value { get; } = (timing.Nanoseconds is { } ns
+    public string Value { get; } = value;
+
+    public string? Hint { get; } = hint;
+
+    private static string ValueOf(MemoryTiming timing) => (timing.Nanoseconds is { } ns
         ? T("{0} ({1:0.#} ns)", timing.Clocks, ns)
         : timing.Clocks?.ToString(CultureInfo.InvariantCulture) ?? "—")
         + (timing.Derived ? T(" (déduit)") : string.Empty);
-
-    public string? Hint { get; } = MemoryDetails.Describe(timing.Key);
 }
 
-/// <summary>Un bloc de timings (primaires, secondaires, tertiaires, ou un profil SPD).</summary>
-public sealed class TimingBlockViewModel(string title, string? subtitle, IEnumerable<MemoryTiming> timings)
+/// <summary>Un bloc de lignes (réglages, tensions, timings primaires, secondaires ou tertiaires, ou un profil SPD).</summary>
+public sealed class TimingBlockViewModel(string title, string? subtitle, IReadOnlyList<TimingRowViewModel> rows)
 {
+    public TimingBlockViewModel(string title, string? subtitle, IEnumerable<MemoryTiming> timings)
+        : this(title, subtitle, timings.Select(t => new TimingRowViewModel(t)).ToList())
+    {
+    }
+
+    public TimingBlockViewModel(string title, IReadOnlyList<TimingRowViewModel> rows)
+        : this(title, null, rows)
+    {
+    }
+
     public override string ToString() => Title;
 
     public string Title { get; } = title;
 
     public string? Subtitle { get; } = subtitle;
 
-    public IReadOnlyList<TimingRowViewModel> Rows { get; } = timings.Select(t => new TimingRowViewModel(t)).ToList();
+    public IReadOnlyList<TimingRowViewModel> Rows { get; } = rows;
 }
 
 /// <summary>Une barrette : identité, organisation et profils SPD.</summary>
@@ -81,16 +99,14 @@ public sealed partial class WorkshopViewModel
     private string _dramVoltage = string.Empty;
     private Task? _pendingMemoryRead;
     private string _memoryStatus = T("« Lire la mémoire » interroge la puce SPD de chaque barrette et le contrôleur mémoire (AMD Ryzen, Intel Core). Lecture seule, quelques secondes.");
-    private string _memoryClocks = string.Empty;
-    private string _memorySettings = string.Empty;
+    private MemoryPanelViewModel? _memoryPanel;
+    private MemoryPcIdentity? _memoryPc;
     private string _memoryNotes = string.Empty;
     private string _memoryConfiguration = string.Empty;
     private IReadOnlyList<MemorySlotConfiguration> _memorySlots = [];
     private MemoryDetailReport? _memoryReport;
     private ICommand? _readMemory;
     private ICommand? _copyMemory;
-
-    public ObservableCollection<TimingBlockViewModel> LiveTimingBlocks { get; } = [];
 
     public ObservableCollection<MemoryModuleViewModel> MemoryModules { get; } = [];
 
@@ -114,25 +130,20 @@ public sealed partial class WorkshopViewModel
         private set => SetProperty(ref _memoryStatus, value);
     }
 
-    public string MemoryClocks
+    /// <summary>Le tableau de la dernière lecture ; <c>null</c> avant la première, ou si le contrôleur mémoire n'a pas répondu.</summary>
+    public MemoryPanelViewModel? MemoryPanel
     {
-        get => _memoryClocks;
+        get => _memoryPanel;
         private set
         {
-            if (SetProperty(ref _memoryClocks, value))
+            if (SetProperty(ref _memoryPanel, value))
             {
-                OnPropertyChanged(nameof(HasMemoryClocks));
+                OnPropertyChanged(nameof(HasMemoryPanel));
             }
         }
     }
 
-    public bool HasMemoryClocks => MemoryClocks.Length > 0;
-
-    public string MemorySettings
-    {
-        get => _memorySettings;
-        private set => SetProperty(ref _memorySettings, value);
-    }
+    public bool HasMemoryPanel => MemoryPanel is not null;
 
     public string MemoryNotes
     {
@@ -215,7 +226,7 @@ public sealed partial class WorkshopViewModel
         }
 
         // Sans pilote et sans droits particuliers : vitesse appliquée et tension déclarée par le BIOS, pour tous les processeurs.
-        _memorySlots = await Task.Run(() => WindowsMemoryConfiguration.Read(new WmiCimReader()));
+        (_memorySlots, _memoryPc) = await Task.Run(() => (WindowsMemoryConfiguration.Read(new WmiCimReader()), MemoryPcIdentity.Read(new WindowsRegistryReader())));
         _dramVoltage = T("La tension donnée par Windows est celle que le BIOS déclare, souvent la tension par défaut plutôt que celle que vous avez réglée. La tension mesurée se lit avec le pilote PawnIO, si la carte mère la communique.");
         ShowMemoryConfiguration();
 
@@ -269,7 +280,7 @@ public sealed partial class WorkshopViewModel
             }
 
             var report = await reading;
-            Show(report);
+            Show(report, _memoryPc);
             await SaveSnapshotAsync(report);
             MemoryStatus = T("Lu le {0:g}. Survolez un timing pour savoir ce qu'il mesure. MAUS ne modifie aucun réglage mémoire : cela se fait dans le BIOS.", DateTime.Now);
         }
@@ -283,57 +294,14 @@ public sealed partial class WorkshopViewModel
         }
     }
 
-    private void Show(MemoryDetailReport report)
+    /// <summary>Affiche une fiche lue. Les essais de pages lui donnent celle d'un PC inventé.</summary>
+    internal void Show(MemoryDetailReport report, MemoryPcIdentity? pc)
     {
         Maus.Core.Diagnostics.Breadcrumbs.Add($"fiche mémoire : affichage ({report.Modules.Count} barrette(s), contrôleur {(report.Intel is null && report.Live is null ? "non lu" : "lu")})");
         _memoryReport = report;
         OnPropertyChanged(nameof(HasMemoryReport));
-        LiveTimingBlocks.Clear();
         MemoryModules.Clear();
-        MemoryClocks = report.Clocks is { } clocks
-            ? T("FCLK {0} · UCLK {1} · MCLK {2}{3}", Mhz(clocks.FclkMhz), Mhz(clocks.UclkMhz), Mhz(clocks.MclkMhz), clocks.UclkMode is { } mode ? T(" (UCLK:MCLK {0})", mode) : string.Empty)
-              + Environment.NewLine
-              + T("Tensions : SoC {0} · VDDP {1} · VDDG IOD {2} · VDDG CCD {3}", Volts(clocks.SocVolts), Volts(clocks.VddpVolts), Volts(clocks.VddgIodVolts), Volts(clocks.VddgCcdVolts))
-            : report.Live is { } onlyLive
-                ? T("MCLK {0:0} MHz (d'après le coefficient du contrôleur, BCLK de 100 MHz supposée)", onlyLive.MclkMhz)
-                : report.Intel is { } intelClocks
-                    ? MemoryDetails.IntelClocks(intelClocks)
-                    : string.Empty;
-
-        if (report.Intel is { } intel)
-        {
-            MemorySettings = MemoryDetails.IntelSettings(intel)
-                + (intel.ChannelsDiffer ? Environment.NewLine + T("Attention : les canaux n'ont pas tous les mêmes timings ; ceux du premier canal sont affichés.") : string.Empty);
-            foreach (var group in Enum.GetValues<TimingGroup>())
-            {
-                var timings = SharedRcdRp(intel, intel.Timings.Where(t => t.Group == group)).ToList();
-                if (timings.Count > 0)
-                {
-                    LiveTimingBlocks.Add(new TimingBlockViewModel(MemoryDetails.GroupName(group), null, timings));
-                }
-            }
-        }
-        else if (report.Live is { } live)
-        {
-            var s = live.Settings;
-            var channels = string.Join(", ", live.Channels.Select(c => (char)('A' + c)));
-            MemorySettings = (s is { BankGroupSwap: { } bgs, BankGroupSwapAlt: { } bgsAlt }
-                ? T("{0}-{1} · canaux {2} · GDM {3} · commande {4} · Power Down {5} · BGS {6} · BGS Alt {7} · rafraîchissement {8}",
-                    live.TypeName, live.SpeedMts, channels,
-                    OnOff(s.GearDownMode), s.Command2T ? "2T" : "1T", OnOff(s.PowerDown), OnOff(bgs), OnOff(bgsAlt), s.RefreshMode)
-                : T("{0}-{1} · canaux {2} · GDM {3} · commande {4} · Power Down {5} · rafraîchissement {6}",
-                    live.TypeName, live.SpeedMts, channels, OnOff(s.GearDownMode), s.Command2T ? "2T" : "1T", OnOff(s.PowerDown), s.RefreshMode))
-                + (MemoryDetails.ChannelDifferences(live) is { } differences ? Environment.NewLine + differences : string.Empty);
-            foreach (var group in Enum.GetValues<TimingGroup>())
-            {
-                LiveTimingBlocks.Add(new TimingBlockViewModel(MemoryDetails.GroupName(group), null, live.Timings.Where(t => t.Group == group)));
-            }
-        }
-        else
-        {
-            MemorySettings = string.Empty;
-        }
-
+        MemoryPanel = MemoryPanelViewModel.From(report, pc);
         foreach (var module in report.Modules)
         {
             MemoryModules.Add(new MemoryModuleViewModel(module));
@@ -363,30 +331,4 @@ public sealed partial class WorkshopViewModel
 
         MemoryConfiguration = text;
     }
-
-    /// <summary>Contrôleur qui n'a qu'une valeur pour tRCD et tRP : une seule ligne « tRCD / tRP » plutôt que deux.</summary>
-    private static IEnumerable<MemoryTiming> SharedRcdRp(IntelMemoryReport report, IEnumerable<MemoryTiming> timings)
-    {
-        foreach (var timing in timings)
-        {
-            if (!report.RcdRpShared)
-            {
-                yield return timing;
-            }
-            else if (timing.Key == "tRCD")
-            {
-                yield return timing with { Key = "tRCD / tRP" };
-            }
-            else if (timing.Key != "tRP")
-            {
-                yield return timing;
-            }
-        }
-    }
-
-    private static string OnOff(bool value) => MemoryDetails.OnOff(value);
-
-    private static string Mhz(double? value) => MemoryDetails.Mhz(value);
-
-    private static string Volts(double? value) => MemoryDetails.VoltsIn(value, Culture);
 }
