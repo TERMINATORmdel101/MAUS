@@ -52,13 +52,13 @@ public sealed partial class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMa
         HiddenMaus.UseMode(technician);
         var (window, model) = HiddenMaus.Open();
 
-        await VisitAsync(window, model, technician, "avant l'audit");
+        await VisitAsync(window, model, "avant l'audit");
 
         Prepare(model);
         await maus.Engine.EnsureElevatedAsync(CancellationToken.None);
         Assert.True(await model.RunAuditAsync(), model.StatusText);
         Assert.NotEmpty(model.Changes);
-        await VisitAsync(window, model, technician, "après l'audit");
+        await VisitAsync(window, model, "après l'audit");
 
         // La page Suivi parle des pièces inventées, pas de celles du PC qui lance ce test.
         Assert.Contains(InventedPc.Screen, model.NewPartList, StringComparison.Ordinal);
@@ -1936,7 +1936,7 @@ public sealed partial class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMa
     }
 
     /// <summary>Les sept parties de la fenêtre, puis chaque sous-partie de l'Atelier.</summary>
-    private async Task VisitAsync(MainWindow window, MainViewModel model, bool technician, string when)
+    private async Task VisitAsync(MainWindow window, MainViewModel model, string when)
     {
         maus.Bench.Fake.Calls.Clear();
         for (var tab = MainViewModel.TabHome; tab <= MainViewModel.TabFollow; tab++)
@@ -1950,7 +1950,7 @@ public sealed partial class PagesTests(HiddenMaus maus) : IClassFixture<HiddenMa
         {
             var what = $"Atelier, sous-partie {section}, {when}";
             model.GoToCommand.Execute(30 + section);
-            Assert.Equal(WorkshopViewModel.Reachable(section, technician), model.Workshop.Section);
+            Assert.Equal(section, model.Workshop.Section);
             var lists = await FillAsync(model.Workshop, what);
             await ShowAsync(window, what);
             Assert.All(lists, list => AssertRows(window, list, what));

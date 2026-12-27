@@ -271,11 +271,6 @@ public sealed partial class PagesTests
 
             for (var section = WorkshopViewModel.SectionPc; section <= WorkshopViewModel.SectionDrivers; section++)
             {
-                if (WorkshopViewModel.Reachable(section, technician) != section)
-                {
-                    continue;
-                }
-
                 model.GoToCommand.Execute(30 + section);
                 await FillAsync(model.Workshop, "Atelier, sous-partie " + section);
                 await FillWithInventedPcAsync(model.Workshop);

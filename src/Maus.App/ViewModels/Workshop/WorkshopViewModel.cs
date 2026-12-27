@@ -314,7 +314,6 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(Group));
                 OnPropertyChanged(nameof(ShowPcSections));
                 OnPropertyChanged(nameof(ShowLiveSections));
-                OnPropertyChanged(nameof(ShowMemorySection));
                 RefreshActivity();
             }
         }
@@ -331,7 +330,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
         {
             if (value is >= GroupPc and <= GroupTests && value != Group)
             {
-                Section = Reachable(_lastInGroup[value], _technicianShown);
+                Section = _lastInGroup[value];
             }
         }
     }
@@ -848,18 +847,11 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
     private bool _technicianShown = IsTechnician;
 
     /// <summary>
-    /// Mode technicien changé à chaud (0.8.8) : la fiche Mémoire, les tests et les détails des cartes de « Mon PC » suivent, sans
-    /// relire le matériel. Couper le mode pendant que la fiche Mémoire est affichée ramène sur « Mon PC ».
+    /// Mode technicien changé à chaud (0.8.8) : les tests et les détails des cartes de « Mon PC » suivent, sans relire le matériel.
     /// </summary>
     internal void ApplyTechnicianMode()
     {
         _technicianShown = IsTechnician;
-        if (Reachable(Section, _technicianShown) != Section)
-        {
-            Section = SectionPc;
-        }
-
-        _lastInGroup[GroupPc] = Reachable(_lastInGroup[GroupPc], _technicianShown);
         DriversListOpen = _technicianShown;
         if (!_technicianShown)
         {
@@ -867,7 +859,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
             RamDuration = RamDurations[0];
         }
 
-        foreach (var name in new[] { nameof(ShowMemorySection), nameof(ShowCoreTests), nameof(ShowCombinedTest), nameof(FineTuningOpen) })
+        foreach (var name in new[] { nameof(ShowCoreTests), nameof(ShowCombinedTest), nameof(FineTuningOpen) })
         {
             OnPropertyChanged(name);
         }
@@ -879,7 +871,7 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Ouvre l'atelier sur une sous-partie (depuis les actions rapides de l'accueil, ou la dernière page gardée).</summary>
-    public void Open(int section) => Section = Reachable(section, _technicianShown);
+    public void Open(int section) => Section = section;
 
     /// <summary>Actualise l'atelier sans attendre (onglet, sous-partie, fenêtre de surveillance, relevé).</summary>
     private void RefreshActivity() => RefreshActivityAsync().Forget("atelier : actualisation", ShowActivityError);
@@ -1091,15 +1083,6 @@ public sealed partial class WorkshopViewModel : ObservableObject, IDisposable
 
     /// <summary>Mode technicien choisi dans les Paramètres (lu à chaque fois : il change à chaud).</summary>
     private static bool IsTechnician => Appearance.AppearanceManager.Current.TechnicianMode;
-
-    /// <summary>
-    /// Sous-partie atteignable : la fiche Mémoire n'existe qu'en mode technicien (0.8.8, outils de passionnés rangés) ; sinon
-    /// « Mon PC » la remplace (dernière page gardée, lien, mode technicien coupé pendant qu'elle est affichée).
-    /// </summary>
-    internal static int Reachable(int section, bool technician) => section == SectionMemory && !technician ? SectionPc : section;
-
-    /// <summary>La pastille « Mémoire » de « Mon PC » : mode technicien seulement (0.8.8).</summary>
-    public bool ShowMemorySection => ShowPcSections && _technicianShown;
 
 
     private async Task SampleLiveAsync()

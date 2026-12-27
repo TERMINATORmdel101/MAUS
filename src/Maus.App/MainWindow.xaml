@@ -2301,8 +2301,8 @@
                         </DockPanel>
                     </TabItem>
 
-                    <!-- Mémoire : fiche complète (SPD, timings réels, horloges), en mode technicien seulement (0.8.8) -->
-                    <TabItem Header="{x:Static app:Ui.SectionMemory}" Style="{StaticResource SubPillTab}" Visibility="{Binding Workshop.ShowMemorySection, Converter={StaticResource BoolToVisibility}}">
+                    <!-- Mémoire : fiche complète (SPD, timings réels, horloges), pour tous : en mode technicien seulement de la 0.8.8 à la 1.0.0, elle était introuvable -->
+                    <TabItem Header="{x:Static app:Ui.SectionMemory}" Style="{StaticResource SubPillTab}" Visibility="{Binding Workshop.ShowPcSections, Converter={StaticResource BoolToVisibility}}">
                         <ScrollViewer controls:PageScroll.Enabled="True" VerticalScrollBarVisibility="Auto">
                             <StackPanel>
                                 <WrapPanel Margin="0,0,0,8">

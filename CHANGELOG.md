@@ -4,6 +4,10 @@ Les versions sont testées avec des simulations (faux registre, faux WMI, faux r
 
 Les versions 0.8.3, 0.7.1, 0.6.1, 0.6.0, 0.5.3, 0.5.1 et toutes celles d'avant n'ont pas été publiées seules : leur contenu est dans la version publiée suivante. La première version publiée sur GitHub est la 0.5.2 (02/10/2026) ; sa page et celle de la 0.6.2 ont été retirées depuis.
 
+## 1.0.1 — la fiche Mémoire de nouveau visible par tous
+
+- **La fiche Mémoire est de retour pour tout le monde** : Atelier, « Mon PC », « Mémoire ». Depuis la 0.8.8, il fallait cocher le mode technicien pour la voir. Elle montre la vitesse appliquée et la tension déclarée par le BIOS, les timings réels, les horloges de la mémoire et la puce de chaque barrette, avec la comparaison entre deux lectures. Rien ne change dans ce qu'elle lit : pour tout voir, il faut toujours « Toutes les fonctionnalités » et le pilote libre PawnIO, que MAUS propose d'installer. Les autres outils de passionnés (test cœur par cœur, Curve Optimizer, charge combinée, tous les capteurs) restent dans le mode technicien.
+
 ## 1.0.0 — 27/12/2026 — la première bêta : un accueil qui dit par quoi commencer, et une aide pour un souci précis
 
 **La première bêta de MAUS.** Le programme est écrit et relu, mais il a été essayé en vrai sur très peu de PC : sauvegardez vos données avant de corriger quoi que ce soit. Le mot « bêta » n'est pas dans le numéro, qui est 1.0.0 : il se lit dans « À propos » (« Version bêta 1.0.0 »), dans le README et sur le Microsoft Store. La version finale aura un numéro plus grand. [Ce que la bêta doit réussir](docs/criteres-beta.md) donne les essais qui restent à faire et les défauts connus. Le moteur administrateur garde ses 31 opérations.

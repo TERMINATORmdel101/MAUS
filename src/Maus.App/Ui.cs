@@ -1053,7 +1053,7 @@ public static class Ui
 
     public static string TechnicianOption => T("Afficher partout les détails techniques");
 
-    public static string TechnicianNote => T("Déplie d'office les détails techniques : identifiant du constat, valeur lue et attendue, clé écrite, message d'origine de Windows. Montre aussi l'accueil complet, les actions avancées du pilote graphique, et les outils de passionnés de l'Atelier : la fiche Mémoire (puces SPD, timings), le test de la mémoire vive de plusieurs heures, le test cœur par cœur et le programme Curve Optimizer, la charge combinée, tous les capteurs, la liste de tous les pilotes dépliée, les réglages du compteur au-dessus du jeu, et dans « Mon PC » les puces des barrettes, les profils XMP / EXPO et les limites de puissance de la carte graphique. Recommandé : désactivé, sauf pour un technicien.");
+    public static string TechnicianNote => T("Déplie d'office les détails techniques : identifiant du constat, valeur lue et attendue, clé écrite, message d'origine de Windows. Montre aussi l'accueil complet, les actions avancées du pilote graphique, et les outils de passionnés de l'Atelier : le test de la mémoire vive de plusieurs heures, le test cœur par cœur et le programme Curve Optimizer, la charge combinée, tous les capteurs, la liste de tous les pilotes dépliée, les réglages du compteur au-dessus du jeu, et dans « Mon PC » les puces des barrettes, les profils XMP / EXPO et les limites de puissance de la carte graphique. Recommandé : désactivé, sauf pour un technicien.");
 
     public static string OfferAllFeaturesNote => T("Recommandé : activé. MAUS s'ouvre toujours sans droits administrateur ; la demande d'autorisation de Windows ne vient qu'après votre clic.");
 

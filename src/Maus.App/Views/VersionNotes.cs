@@ -47,6 +47,10 @@ public static class VersionNotes
     /// <summary>De la version la plus récente à la plus ancienne ; dans chacune, le plus important d'abord : la carte n'en montre que le début.</summary>
     public static IReadOnlyList<VersionNews> All =>
     [
+        new("1.0.1",
+        [
+            T("La fiche Mémoire est de nouveau visible par tous : Atelier, « Mon PC », « Mémoire ». Elle montre la vitesse appliquée, les timings réels et les puces des barrettes. Pour tout lire, il faut les droits administrateur et le pilote libre PawnIO, que MAUS propose d'installer."),
+        ]),
         new("1.0.0",
         [
             T("La première version bêta de MAUS : le programme est écrit et relu, mais il a été essayé en vrai sur très peu de PC. Sauvegardez vos données avant de corriger quoi que ce soit."),

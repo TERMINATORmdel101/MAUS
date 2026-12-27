@@ -181,6 +181,16 @@ jobs:
             machine: windows-2025
             ancienne: 0.9.1
             mode: avec-droits
+          - nom: corrigé par la 1.0.0, Windows 11
+            dossier: 100-w11
+            machine: windows-11-arm
+            ancienne: 1.0.0
+            mode: comme-un-pc
+          - nom: corrigé par la 1.0.0, avec les droits, Windows Server
+            dossier: 100-serveur
+            machine: windows-2025
+            ancienne: 1.0.0
+            mode: avec-droits
           - nom: second compte, Windows Server
             dossier: second-compte
             machine: windows-2025
@@ -229,6 +239,7 @@ jobs:
           $hashes = @{
             '0.8.8' = 'FC095A8D55F72B18D626E562E29A7430B928187E8D9773E4B3081FBB8CD2F8A5'
             '0.9.1' = '9F93505ECEBB430F9B6C7391E0B556CA068E7A05D6BCFA3B2D2A0A7726A7EB9C'
+            '1.0.0' = '1664B2E3262CC2D297C04A1C835787245BD83D4A38763229897E5F12628A5C74'
           }
           $null = New-Item -ItemType Directory -Force artifacts/ancienne
           $file = "artifacts/ancienne/MAUS-$env:ANCIENNE-installation.exe"

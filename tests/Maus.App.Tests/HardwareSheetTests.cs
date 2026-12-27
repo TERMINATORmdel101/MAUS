@@ -472,10 +472,13 @@ public sealed class HardwareSheetTests
             using var bench = new TestBench();
             var workshop = bench.ViewModel.Workshop;
 
-            // Fiche Mémoire : un lien ou la dernière page gardée y menant ouvre « Mon PC ».
+            // Fiche Mémoire : pour tous depuis la 1.0.1 (demande du porteur), et la dernière page gardée y ramène.
             workshop.Open(WorkshopViewModel.SectionMemory);
-            Assert.Equal(WorkshopViewModel.SectionPc, workshop.Section);
-            Assert.False(workshop.ShowMemorySection);
+            Assert.Equal(WorkshopViewModel.SectionMemory, workshop.Section);
+            Assert.True(workshop.ShowPcSections);
+            workshop.Group = WorkshopViewModel.GroupTests;
+            workshop.Group = WorkshopViewModel.GroupPc;
+            Assert.Equal(WorkshopViewModel.SectionMemory, workshop.Section);
 
             workshop.ShowTestFamily(WorkshopViewModel.FamilyCpu);
             Assert.True(workshop.ShowCpuTests);
@@ -497,12 +500,11 @@ public sealed class HardwareSheetTests
             Assert.True(workshop.FineTuningOpen);
             workshop.Open(WorkshopViewModel.SectionMemory);
             Assert.Equal(WorkshopViewModel.SectionMemory, workshop.Section);
-            Assert.True(workshop.ShowMemorySection);
 
-            // Mode coupé pendant que la fiche Mémoire est affichée : retour sur « Mon PC ».
+            // Mode coupé pendant que la fiche Mémoire est affichée : elle reste à l'écran.
             AppearanceManager.Remember(saved with { TechnicianMode = false });
             workshop.ApplyTechnicianMode();
-            Assert.Equal(WorkshopViewModel.SectionPc, workshop.Section);
+            Assert.Equal(WorkshopViewModel.SectionMemory, workshop.Section);
             Assert.False(workshop.ShowCoreTests);
         }
         finally
