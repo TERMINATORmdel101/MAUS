@@ -451,8 +451,13 @@ public sealed class HardwareSheetTests
         Assert.True(cards[1].HasTuning);
         Assert.NotNull(cards[1].Tuning);
         Assert.Null(cards[2].Tuning);
+        // Sans accord, rien à lire ; avec, le guide de la bonne marque.
+        Assert.Empty(cards[1].Tuning!.Steps);
+        cards[1].Tuning!.GuideAccepted = true;
         Assert.Contains("GTX 900", cards[1].Tuning!.Steps[0], StringComparison.Ordinal);
-        Assert.Contains("AMD Software", Cards(Inventory(gpus: [Amd()]), technician: false).Single(c => c.Letter == "G").Tuning!.Steps[0], StringComparison.Ordinal);
+        var radeon = Cards(Inventory(gpus: [Amd()]), technician: false).Single(c => c.Letter == "G").Tuning!;
+        radeon.GuideAccepted = true;
+        Assert.Contains("AMD Software", radeon.Steps[0], StringComparison.Ordinal);
     }
 
     /// <summary>La partie sur le BIOS et MPT : cachée, après un avertissement et une case, sans lien ni commande.</summary>
@@ -460,6 +465,13 @@ public sealed class HardwareSheetTests
     public void The_risky_part_stays_hidden_until_the_warning_is_accepted()
     {
         var tuning = new GpuTuningViewModel(HardwareVendor.Nvidia);
+
+        // Sans l'accord du guide, la partie cachée ne s'ouvre pas.
+        tuning.ToggleAdvancedCommand.Execute(null);
+        Assert.False(tuning.ShowsAdvanced);
+
+        tuning.GuideAccepted = true;
+        Assert.NotEmpty(tuning.Steps);
         foreach (var step in tuning.Steps)
         {
             Assert.DoesNotContain("BIOS", step, StringComparison.OrdinalIgnoreCase);
@@ -489,6 +501,13 @@ public sealed class HardwareSheetTests
         tuning.ToggleAdvancedCommand.Execute(null);
         tuning.ToggleAdvancedCommand.Execute(null);
         Assert.False(tuning.Accepted);
+        Assert.Empty(tuning.Advanced);
+
+        // Retirer l'accord du guide referme tout.
+        tuning.Accepted = true;
+        tuning.GuideAccepted = false;
+        Assert.Empty(tuning.Steps);
+        Assert.False(tuning.ShowsAdvanced);
         Assert.Empty(tuning.Advanced);
     }
 

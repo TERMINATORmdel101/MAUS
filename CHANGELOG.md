@@ -6,8 +6,8 @@ Les versions 0.8.3, 0.7.1, 0.6.1, 0.6.0, 0.5.3, 0.5.1 et toutes celles d'avant n
 
 ## 1.0.2 — un guide pour régler la carte graphique
 
-- **Régler sa carte graphique avec MSI Afterburner** : Atelier, « Mon PC », « Fiche du PC », sur la fiche de la carte. Un guide en six étapes, visible par tous, pour les GeForce (GTX 900 à RTX 5000) et les Radeon : où prendre le logiciel, noter son point de départ, baisser d'abord la tension, avancer à petits pas, tester, revenir en arrière. Un bouton ouvre la page officielle de MSI. MAUS n'a aucun lien avec MSI, ne télécharge rien et ne règle rien lui-même. La fiche d'une puce graphique intégrée au processeur ne le montre pas.
-- **« Aller plus loin, à vos risques »** : une partie cachée explique ce que sont le BIOS de la carte (VBIOS, NVFlash) et MorePowerTool (MPT), pour quelles cartes, et leurs dangers. Elle ne se montre qu'après un avertissement et une case à cocher, à chaque fois. MAUS ne la conseille pas, et ne donne pour cela ni fichier, ni lien, ni mode d'emploi.
+- **Régler sa carte graphique avec MSI Afterburner** : Atelier, « Mon PC », « Fiche du PC », sur la fiche de la carte. Un guide en six étapes, proposé à tous et lisible après avoir coché une case (« j'agis à mes risques »), pour les GeForce (GTX 900 à RTX 5000) et les Radeon : où prendre le logiciel, noter son point de départ, baisser d'abord la tension, avancer à petits pas, tester, revenir en arrière. Un bouton ouvre la page officielle de MSI. MAUS n'a aucun lien avec MSI, ne télécharge rien et ne règle rien lui-même. La fiche d'une puce graphique intégrée au processeur ne le montre pas.
+- **« Aller plus loin, à vos risques »** : une partie cachée explique ce que sont le BIOS de la carte (VBIOS, NVFlash) et MorePowerTool (MPT), pour quelles cartes, et leurs dangers. Elle ne se montre qu'après un second avertissement et une seconde case à cocher, à chaque fois. MAUS ne la conseille pas, et ne donne pour cela ni fichier, ni lien, ni mode d'emploi.
 
 ## 1.0.1 — la fiche Mémoire de nouveau visible par tous
 

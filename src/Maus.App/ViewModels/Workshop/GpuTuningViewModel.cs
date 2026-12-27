@@ -8,18 +8,21 @@ namespace Maus.App.ViewModels.Workshop;
 /// <summary>
 /// Guide de réglage de la carte graphique (demande du porteur, 27/12/2026) : MSI Afterburner pour tous, puis une partie cachée sur le
 /// BIOS de la carte et MorePowerTool. Du texte seulement : MAUS ne règle rien, ne télécharge rien, et ne donne pour la partie cachée
-/// ni lien, ni fichier, ni mode d'emploi. Elle ne se montre qu'après l'avertissement et la case cochée, à chaque ouverture : rien n'est retenu.
+/// ni lien, ni fichier, ni mode d'emploi. Rien ne se lit sans accord (demande du porteur, 27/12/2026) : une case avant le guide, une autre, après un
+/// avertissement plus fort, avant la partie cachée. Rien n'est retenu : l'accord est redemandé à chaque fois.
 /// Relevé le 27/12/2026 : TechPowerUp (Afterburner 4.6.6), igor'sLAB, OSnews et Jon Peddie Research (BIOS NVIDIA, août 2023),
 /// igor'sLAB et Tom's Hardware (MorePowerTool).
 /// </summary>
 public sealed class GpuTuningViewModel : ObservableObject
 {
+    private readonly IReadOnlyList<string> _steps;
+    private bool _guideAccepted;
     private bool _showsAdvanced;
     private bool _accepted;
 
     public GpuTuningViewModel(HardwareVendor vendor)
     {
-        Steps =
+        _steps =
         [
             vendor == HardwareVendor.Amd
                 ? T("Une Radeon se règle déjà dans AMD Software, installé avec le pilote. MSI Afterburner, gratuit, la règle aussi, même si elle n'est pas de marque MSI (RX 9000 : prise en charge non officielle). N'utilisez qu'un seul des deux. MAUS n'a aucun lien avec MSI et ne règle rien lui-même.")
@@ -39,14 +42,32 @@ public sealed class GpuTuningViewModel : ObservableObject
         });
         ToggleAdvancedCommand = new AsyncCommand(() =>
         {
-            ShowsAdvanced = !ShowsAdvanced;
+            ShowsAdvanced = GuideAccepted && !ShowsAdvanced;
             return Task.CompletedTask;
         });
     }
 
     public string Title { get; } = T("Régler cette carte avec MSI Afterburner");
 
-    public IReadOnlyList<string> Steps { get; }
+    public string GuideWarning { get; } = T("À lire avant : régler une carte graphique se fait à vos risques. Un mauvais réglage peut faire planter le PC, faire perdre un travail non enregistré ou abîmer la carte. MAUS explique et ne règle rien lui-même. Dans les limites permises par la loi, MAUS et son auteur ne répondent d'aucun dégât.");
+
+    public string GuideAcceptLabel { get; } = T("J'ai lu et j'accepte : j'agis à mes risques");
+
+    /// <summary>La case avant le guide : sans elle, ni étapes ni boutons. La décocher referme aussi la partie cachée.</summary>
+    public bool GuideAccepted
+    {
+        get => _guideAccepted;
+        set
+        {
+            _guideAccepted = value;
+            OnPropertyChanged(nameof(GuideAccepted));
+            OnPropertyChanged(nameof(Steps));
+            ShowsAdvanced = false;
+        }
+    }
+
+    /// <summary>Vide tant que l'accord n'est pas donné.</summary>
+    public IReadOnlyList<string> Steps => GuideAccepted ? _steps : [];
 
     public string OpenPageLabel { get; } = T("Ouvrir la page officielle de MSI Afterburner");
 
