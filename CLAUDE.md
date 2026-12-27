@@ -113,7 +113,7 @@ GitHub et winget : seulement avec l'accord du porteur.
 - Fiche mémoire sur d'autres Ryzen (ZenTimings ; Ryzen 9000 en DDR5 : fait) et d'autres Intel, DDR5 comprise (CPU-Z, puis `verifiedOnHardware` à `true`) ; Resizable BAR (AMD, Arc) ; Wi-Fi, Recall.
 - À l'écran : boutons regrisés après 15 minutes sans usage des droits, « Ouvrir MAUS » de l'alerte de la semaine.
 
-Non codé : nommer le pilote en cause d'un écran bleu (minidumps, dbgeng ; point dur : les symboles, sur le réseau) ; tensions VDD / VDDQ de la DDR5 (PMIC par le SMBus, **en lecture seule** ; ce ne sont que des consignes).
+Non codé : nommer le pilote en cause d'un écran bleu (minidumps, dbgeng ; point dur : les symboles, sur le réseau) ; tensions **mesurées** par le PMIC des barrettes DDR5 (il faudrait y écrire : `ReadOnlySpdModule` le refuse, ne pas l'assouplir ; les tensions réglées sont lues depuis la 1.0.1).
 
 ## Pièges encore utiles
 

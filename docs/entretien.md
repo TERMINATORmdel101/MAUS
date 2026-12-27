@@ -58,6 +58,7 @@ Toutes sont dans `src/Maus.Core/Catalog`. Mets à jour ce tableau quand tu en re
 | `hw-safety-limits.json` | Limites de température et de tension | 25/09/2026 ; Ryzen relus le 31/10 et le 22/12/2026 |
 | `gpu-reference-power.json` | Puissance des cartes graphiques | 25/11/2026 (`checkedOn`) |
 | `intel-memory-controller.json` | Lecture de la mémoire, Intel | date non notée partout ; source écrite pour chaque champ |
+| `Workshop/Memory/DramChipCatalog.cs` (hors du dossier `Catalog`) | Puces de mémoire DDR3, DDR4 et DDR5 | 27/12/2026 |
 | `m01-audit-rules.json`, `m04-privacy-rules.json`, `m06-visual-rules.json`, `m08-bios-vendors.json` | Règles de registre, sites des fabricants | date non notée |
 
 ## Vérifier les liens (chaque trimestre)
@@ -100,6 +101,14 @@ Rien ne presse : un processeur absent des listes s'affiche « inconnu », et MAU
 3. La source dit « à vérifier », « candidat » ou « copié » : marque la ligne `ToCheck`.
 4. Pas de position publiée : pas de ligne.
 5. Essais : `MemoryDetailsTests`.
+
+**Puces de mémoire** : `src/Maus.Core/Workshop/Memory/DramChipCatalog.cs`
+
+1. Une ligne par puce : type, fabricant, capacité en gigabits, révision, note, résultat, source. La liste va de la meilleure à la moins bonne.
+2. Une puce n'entre que si une source publiée dit qu'elle existe. « Présumée » ou « supposée » : pas de ligne.
+3. La note suit les règles écrites en tête du fichier. Pas d'essai publié : `Unrated` (« non connue »). Jamais de note au jugé ni de chiffre sans source.
+4. Mets à jour les nombres écrits dans `CHANGELOG.md` et `README.md`.
+5. Essais : `DramChipTests`.
 
 **Températures** : `src/Maus.Core/Catalog/hw-safety-limits.json`
 

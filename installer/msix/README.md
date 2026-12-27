@@ -27,7 +27,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File installer\msix\build-msix.ps
 
 Résultat : `artifacts\msix\MAUS-<version>.msix`, non signé (le Store le signe après la certification), son empreinte (`MAUS-<version>.msix.sha256`) et celle du programme (`MAUS-<version>-programme.sha256` : l'empreinte de `MAUS.dll`, celle qu'affiche « Vérifier mon installation »).
 Numéro du paquet : le Store veut x.y.z.0. Depuis la 0.8.7.2, la 3e partie vaut z × 100 + w pour une version x.y.z.w
-(0.8.7.2 → 0.8.702.0, 0.8.9 → 0.8.900.0, 0.9.1 → 0.9.100.0, 1.0.0 → 1.0.0.0) ; MAUS affiche toujours son propre numéro (« 0.8.7.2 »).
+(0.8.7.2 → 0.8.702.0, 0.8.9 → 0.8.900.0, 0.9.1 → 0.9.100.0, 1.0.0 → 1.0.0.0, 1.0.1 → 1.0.100.0) ; MAUS affiche toujours son propre numéro (« 0.8.7.2 »).
 Les outils `makeappx` et `makepri` viennent du paquet NuGet officiel `Microsoft.Windows.SDK.BuildTools`
 (`msix-tools.csproj`) ; ils ne sont pas livrés avec MAUS. Il faut aussi le SDK .NET 10 et Visual C++ (voir « Compiler » dans le `README.md` du dépôt) : sans Visual C++, la fabrication échoue.
 
@@ -55,33 +55,33 @@ Différences avec l'installateur classique :
 
 ## Textes à coller dans la soumission (en anglais)
 
-Ces textes sont écrits pour la 1.0.0, envoyée quand le Store a la 0.9.1 (en ligne depuis le 26/12/2026) : vérifier d'abord, sur la fiche du Store, que c'est bien elle qui s'y trouve. Avant de coller : remplacer `COMMIT` par le commit soumis, ou par un commit suivant qui n'a corrigé que des documents, pour que le lien du document de sécurité ne bouge plus, et ouvrir ce lien.
+Ces textes sont écrits pour la 1.0.1, à envoyer quand le Store a la 1.0.0 : vérifier d'abord, sur la fiche du Store, que c'est bien elle qui s'y trouve. Avant de coller : remplacer `COMMIT` par le commit soumis, ou par un commit suivant qui n'a corrigé que des documents, pour que le lien du document de sécurité ne bouge plus, et ouvrir ce lien.
 
 ### Restricted capabilities notes (« Notes sur les fonctionnalités restreintes »)
 
 Le texte long d'`allowElevation` ci-dessous sert de référence : son champ, dans le Partner Center, coupe vers 500 caractères (constaté en octobre 2026). Si ce champ est redemandé (en général, il ne l'est pas pour une mise à jour sans nouvelle capacité), y coller ce résumé :
 
 ```text
-UPDATE TO MAUS 1.0.0. Detailed report answering your ten points one by one: https://github.com/TERMINATORmdel101/MAUS/blob/COMMIT/docs/store-security-design.md Why: MAUS opens without admin rights. A separate engine (closed list of 31 operations) is elevated only after a user click and accepted UAC, to read admin-only data and run the fixes, repairs and driver actions the user confirms.
+UPDATE TO MAUS 1.0.1. Detailed report answering your ten points one by one: https://github.com/TERMINATORmdel101/MAUS/blob/COMMIT/docs/store-security-design.md Why: MAUS opens without admin rights. A separate engine (closed list of 31 operations) is elevated only after a user click and accepted UAC, to read admin-only data and run the fixes, repairs and driver actions the user confirms.
 ```
 
 > **runFullTrust** — MAUS is a WPF desktop application (.NET 10) that runs as a full-trust packaged desktop app.
 >
-> **allowElevation** — Since version 0.8.1, MAUS opens without administrator rights and without any UAC prompt. In this limited mode, the read-only audit stays available without rights (with a partial score), and the options that need administrator rights are greyed out (applying or undoing a fix, the history of fixes, Windows repair with DISM/SFC, graphics driver actions and driver backups, restore points (list and creation), the protected choices (for example marking a finding as wanted or choosing the audited modules), memory module details (Workshop > My PC > Memory, shown in technician mode since 0.8.8), driver latency measurement, the frame counter, the optional weekly audit task; reading sensors through the optional PawnIO driver also needs the rights, installing it from MAUS does not), except the few made to ask for them when clicked, listed next. Only when the user clicks "All features" (the banner at the top of the window, a card of the Follow-up page or, in technician mode, the window shown at opening), "Repair" or "Optimize" on the simple home screen (since 0.8.8), "Check these points too" on the same screen (since 0.8.9; it only runs the audit again), "See my fixes" on the History page (since 0.8.9; it only reads the list of fixes), "Enable advanced sensors", "Repair Windows files" on the home page (since 1.0.0, after MAUS's own question; on the card shown after some blue screens and on the line that says the files of Windows are damaged and can be repaired), or "Put back in place" on the notice of the home page (shown only for a weekly task left by an earlier version, after MAUS's own question) does MAUS start a separate "engine" process: the same MAUS.exe with the `--engine` argument, through ShellExecute "runas", which shows the standard UAC prompt (if the engine has stopped while one of its actions was open, that action starts it again, with the same prompt: §7 of the report). If the user declines, only that action is cancelled and MAUS stays usable without rights. Only the engine runs elevated, together with the programs it starts itself, all fixed in code (Windows tools such as DISM and SFC, and MAUS's own benchmark when it is started while the engine runs; §6 of the report): the engine accepts a closed list of operations from the window that started it, over a private named pipe restricted to the current user (closed to the network; Windows checks the process on each side; since 0.8.4 every request is signed with a per-launch secret key and can be used only once; since 0.8.4 the engine itself shows its own confirmation, which a non-elevated program cannot answer, before the most sensitive actions: terminating a process, graphics driver actions, marking a finding as wanted ("It's intentional" in the English interface) and, since 0.8.6, unticking an audit module, choosing to be told nothing after the weekly audit, undoing a fix when that would put a value back in a setting that starts a program or carries a security policy, and a fix that stops a security program from starting with Windows; §8 of the report), and it exits when the window closes (a fix being written, an undo, a restore point or the removal and new detection of a graphics card already started gets up to 90 seconds to finish; the fixes not yet started when it sees the window has closed are not made), when the user clicks "Close administrator rights" or after 15 minutes without a request (the options are then greyed out again). Elevation is needed because MAUS audits and repairs Windows: the audit reads data that is only available to administrators (component store health through `dism.exe /CheckHealth`, the Windows startup performance log, some WMI classes, hardware sensors), and the fixes, which are only applied after the user confirms them (a Yes/No dialog on the Fixes page; on the simple home screen, a checked list where each fix can be unticked), create a system restore point (recommended; the Fixes page lets the user untick it) and write machine-wide settings (HKLM, including Group Policy values: most are written on Pro, Enterprise and Education editions only, a few on every edition, such as the diagnostic data level; §3.1 of the report). The engine also creates the optional weekly read-only audit task, when the user chooses it.
+> **allowElevation** — Since version 0.8.1, MAUS opens without administrator rights and without any UAC prompt. In this limited mode, the read-only audit stays available without rights (with a partial score), and the options that need administrator rights are greyed out (applying or undoing a fix, the history of fixes, Windows repair with DISM/SFC, graphics driver actions and driver backups, restore points (list and creation), the protected choices (for example marking a finding as wanted or choosing the audited modules), memory module details (Workshop > My PC > Memory, shown in technician mode only from 0.8.8 to 1.0.0), driver latency measurement, the frame counter, the optional weekly audit task; reading sensors through the optional PawnIO driver also needs the rights, installing it from MAUS does not), except the few made to ask for them when clicked, listed next. Only when the user clicks "All features" (the banner at the top of the window, a card of the Follow-up page or, in technician mode, the window shown at opening), "Repair" or "Optimize" on the simple home screen (since 0.8.8), "Check these points too" on the same screen (since 0.8.9; it only runs the audit again), "See my fixes" on the History page (since 0.8.9; it only reads the list of fixes), "Enable advanced sensors", "Repair Windows files" on the home page (since 1.0.0, after MAUS's own question; on the card shown after some blue screens and on the line that says the files of Windows are damaged and can be repaired), or "Put back in place" on the notice of the home page (shown only for a weekly task left by an earlier version, after MAUS's own question) does MAUS start a separate "engine" process: the same MAUS.exe with the `--engine` argument, through ShellExecute "runas", which shows the standard UAC prompt (if the engine has stopped while one of its actions was open, that action starts it again, with the same prompt: §7 of the report). If the user declines, only that action is cancelled and MAUS stays usable without rights. Only the engine runs elevated, together with the programs it starts itself, all fixed in code (Windows tools such as DISM and SFC, and MAUS's own benchmark when it is started while the engine runs; §6 of the report): the engine accepts a closed list of operations from the window that started it, over a private named pipe restricted to the current user (closed to the network; Windows checks the process on each side; since 0.8.4 every request is signed with a per-launch secret key and can be used only once; since 0.8.4 the engine itself shows its own confirmation, which a non-elevated program cannot answer, before the most sensitive actions: terminating a process, graphics driver actions, marking a finding as wanted ("It's intentional" in the English interface) and, since 0.8.6, unticking an audit module, choosing to be told nothing after the weekly audit, undoing a fix when that would put a value back in a setting that starts a program or carries a security policy, and a fix that stops a security program from starting with Windows; §8 of the report), and it exits when the window closes (a fix being written, an undo, a restore point or the removal and new detection of a graphics card already started gets up to 90 seconds to finish; the fixes not yet started when it sees the window has closed are not made), when the user clicks "Close administrator rights" or after 15 minutes without a request (the options are then greyed out again). Elevation is needed because MAUS audits and repairs Windows: the audit reads data that is only available to administrators (component store health through `dism.exe /CheckHealth`, the Windows startup performance log, some WMI classes, hardware sensors), and the fixes, which are only applied after the user confirms them (a Yes/No dialog on the Fixes page; on the simple home screen, a checked list where each fix can be unticked), create a system restore point (recommended; the Fixes page lets the user untick it) and write machine-wide settings (HKLM, including Group Policy values: most are written on Pro, Enterprise and Education editions only, a few on every edition, such as the diagnostic data level; §3.1 of the report). The engine also creates the optional weekly read-only audit task, when the user chooses it.
 >
-> **New in this submission (1.0.0).** The version now in the Store is 0.9.1. This is the first beta version: a clearer home page, a new button, "A specific problem?", that leads to the right tool, and a card on the home page about the last crash that Windows noted. The 31 engine operations, their commands and the capabilities are the same, and nothing was added to the registry allowlist. The interface gains one command, without administrator rights: `shutdown.exe /r /t 0` restarts the PC, on a click and after MAUS's own question (§2.3, §8). What changes around the engine: one more button can start it, "Repair Windows files", on that card (shown only when the stop code points to the files of Windows) and on the line of the home page that says these files are damaged and can be repaired, after MAUS's own question and the usual UAC prompt (§1, §7); the engine asks one question at a time and, after three "No" answers within 10 minutes, asks nothing more for 10 minutes, and what these questions protect stays refused (§8); `module` reads the hardware, the Windows version and the time again before it runs (§2.5); fixes that answer a matter of taste are no longer ticked in advance (§3.1, §8); the weekly audit can no longer be scheduled when MAUS was started from a removable drive (§7). The new readings are read-only and listed in §2.6, and MAUS writes two more small files in the user profile (§3.2). The complete design is in `docs/store-security-design.md`: https://github.com/TERMINATORmdel101/MAUS/blob/COMMIT/docs/store-security-design.md. It gives, in this order: the exact allowlist of the 31 engine operations (§1); the commands, APIs, executables, arguments and targets of each (§2); the complete registry, file, folder, service, task, driver and configuration scope (§3); per-operation inputs, permitted values and validation (§4); pipe authentication, authorization, process verification and anti-replay (§5); why arbitrary commands, scripts, paths, arguments and executable launches are impossible (§6); elevation timing and engine termination per workflow (§7); pre-change confirmation and the declined-UAC behaviour (§8); restore-point failure, partial failure, cancellation, logging and undo (§9); the separation of read-only audit from privileged modification (§10).
+> **New in this submission (1.0.1).** The version now in the Store is 1.0.0. This is a small update of one screen, the memory details of the Workshop: visible to everyone again instead of technician mode only, in a single table, and still only read by the engine, after the usual UAC prompt. The 31 engine operations, their commands, the capabilities and the registry allowlist are the same, and what MAUS can write is the same. On AMD, the existing `memory` operation reads a few more registers of the memory controller; on DDR5, it also reads the temperature of each module and the voltages set in its power-management IC (one-byte reads; the software guard still refuses any write to that IC, §3.3). The interface reads, without administrator rights, the processor name, the motherboard model, the BIOS version and the AGESA version in the registry. A list of known memory chips is fixed text compiled into MAUS. The complete design is in `docs/store-security-design.md`: https://github.com/TERMINATORmdel101/MAUS/blob/COMMIT/docs/store-security-design.md. It gives, in this order: the exact allowlist of the 31 engine operations (§1); the commands, APIs, executables, arguments and targets of each (§2); the complete registry, file, folder, service, task, driver and configuration scope (§3); per-operation inputs, permitted values and validation (§4); pipe authentication, authorization, process verification and anti-replay (§5); why arbitrary commands, scripts, paths, arguments and executable launches are impossible (§6); elevation timing and engine termination per workflow (§7); pre-change confirmation and the declined-UAC behaviour (§8); restore-point failure, partial failure, cancellation, logging and undo (§9); the separation of read-only audit from privileged modification (§10).
 >
 > **unvirtualizedResources** (RegistryWriteVirtualization and FileSystemWriteVirtualization disabled) — many fixes are user settings stored under HKEY_CURRENT_USER (visual effects, privacy options, Game Bar, startup apps). With write virtualization, these changes would only go to a private copy and would not change Windows' actual settings, so the fixes would silently have no effect. Changes are logged with their original values and can be undone from the app.
 
 ### Notes for certification (« Notes pour la certification »)
 
-Microsoft demande des notes courtes. **Texte court à coller** (1930 caractères). D'après l'aide de Microsoft lue le 22/12/2026, cette case est maintenant sur la page du produit (« additional testing info »), et non plus dans les options de la soumission :
+Microsoft demande des notes courtes. **Texte court à coller** (1885 caractères). D'après l'aide de Microsoft lue le 22/12/2026, cette case est maintenant sur la page du produit (« additional testing info »), et non plus dans les options de la soumission :
 
 ```text
 DETAILED REPORT for allowElevation (public, no sign-in): https://github.com/TERMINATORmdel101/MAUS/blob/COMMIT/docs/store-security-design.md
 Source code (GPL-3.0): https://github.com/TERMINATORmdel101/MAUS
 
-UPDATE from 0.9.1 to 1.0.0 (package 1.0.0.0), the first beta version: a clearer home page, a new button "A specific problem?", a card about the last crash, and new read-only readings (section 2.6). Same 31 engine operations, same engine commands, nothing added to the registry allowlist. The interface gains one command, without admin rights: shutdown.exe /r /t 0 restarts the PC, after a question. One more button can start the engine: "Repair Windows files", on the home page card shown after some blue screens and on the line that says these files are damaged (MAUS's question, then UAC).
+UPDATE from 1.0.0 to 1.0.1 (package 1.0.100.0): one screen changes, the memory details (Workshop > My PC > Memory). Visible to everyone again instead of technician mode only, in a single table, still read by the engine after UAC, and only with the optional PawnIO driver for the timings. On DDR5 it also reads the temperature and the set voltages of each module: read-only, section 3.3 of the report. A list of known memory chips is fixed text. Same 31 engine operations, same commands, same capabilities, nothing added to the registry allowlist.
 
 Optional third-party driver: MAUS does not include or require any driver. In the Workshop, the user can choose to install PawnIO, an open-source signed sensor driver, through winget, in a visible console; the same screen removes it. All main features work without it. See section 2.2 of the report.
 
@@ -108,93 +108,63 @@ Texte de référence, plus complet (environ 4 700 caractères) :
 >
 > The optional visual benchmark (Benchmark page) runs in full screen for about twelve minutes and can be stopped at any time with Esc. On the same page, "Watch the new scenes" (since 0.9.0) shows three scenes in full screen for about five minutes, without a score; Esc stops it too.
 >
-> Security design of the elevated engine (answers to the ten points of the 10.6.3 review, for this version, 1.0.0): https://github.com/TERMINATORmdel101/MAUS/blob/COMMIT/docs/store-security-design.md
+> Security design of the elevated engine (answers to the ten points of the 10.6.3 review, for this version, 1.0.1): https://github.com/TERMINATORmdel101/MAUS/blob/COMMIT/docs/store-security-design.md
 >
 > Source code (GPL-3.0): https://github.com/TERMINATORmdel101/MAUS
 
-### Nouveautés de la version (« Nouveautés de cette version », 1.0.0)
+### Nouveautés de la version (« Nouveautés de cette version », 1.0.1)
 
-Le Store passe de la 0.9.1 à la 1.0.0. 1 500 caractères au plus par langue, sans le nom de la langue.
+Le Store passe de la 1.0.0 à la 1.0.1. 1 500 caractères au plus par langue, sans le nom de la langue.
 
-> **Français** — La première version bêta de MAUS : le programme est écrit et relu, mais il a été essayé en vrai sur très peu de PC. Sauvegardez vos données avant de corriger quoi que ce soit.
+> **Français** — La fiche Mémoire est de nouveau visible par tous : Atelier, « Mon PC », « Mémoire ».
 >
-> Accueil : il dit combien de points sont à voir, combien MAUS peut en réparer et ce que chaque réparation apporte. Les affaires de goût, comme les animations de Windows, ne comptent plus comme des défauts : votre score peut monter sans que votre PC ait changé.
+> Un seul tableau : les horloges, les tensions et tous les timings, avec une explication quand vous survolez une ligne. Pour tout lire, il faut « Toutes les fonctionnalités » et le pilote facultatif PawnIO.
 >
-> « Un souci précis ? » : ce nouveau bouton part de ce que vous constatez (PC lent ou qui chauffe, plantage, mise à jour qui ne s'installe pas, disque plein…) et ouvre le bon outil. Après un écran bleu ou un arrêt brutal, MAUS vous le dit quand vous le rouvrez, avec la première chose à faire.
+> Chaque barrette DDR5 a sa colonne : le type de ses puces, ce qu'elles valent d'après des essais publiés, sa température et ses tensions réglées, quand la barrette les donne.
 >
-> « C'est fait, vérifiez » : quand vous avez réglé un point vous-même, MAUS le relit et vous répond.
+> « Toutes les puces connues » : une liste de 159 puces DDR3, DDR4 et DDR5, de la meilleure à la moins bonne, avec la source de chaque résultat.
 >
-> « Redémarrer le PC » : ce bouton apparaît quand un redémarrage est nécessaire. MAUS vous pose d'abord la question.
+> MAUS lit la mémoire et n'y change aucun réglage. Version bêta : sauvegardez vos données avant d'appliquer des corrections.
 >
-> Des réponses plus exactes : quand Windows ne répond pas à une question, MAUS dit « Indéterminé », et n'annonce plus que tout a été vérifié.
+> **English** — The memory details are visible to everyone again: Workshop, "My PC", "Memory".
 >
-> Rapport : il garde les corrections du jour, même après un redémarrage.
+> A single table: the clocks, the voltages and all the timings, with an explanation when you hover over a line. To read everything, you need "All features" and the optional PawnIO driver.
 >
-> Les corrections sont annulables, sauf mention contraire. Le moteur administrateur garde ses 31 opérations.
+> Each DDR5 module has its own column: the type of its chips, how good they are according to published tests, its temperature and its set voltages, when the module gives them.
 >
-> **English** — The first beta version of MAUS: the program is written and reviewed, but it has been tried for real on very few PCs. Back up your data before fixing anything.
+> "All known chips": a list of 159 DDR3, DDR4 and DDR5 chips, from the best to the weakest, with the source of each result.
 >
-> Home page: it says how many points there are to look at, how many of them MAUS can repair and what each repair brings. Matters of taste, such as the animations of Windows, no longer count as defects: your score may go up although your PC has not changed.
+> MAUS reads the memory and changes none of its settings. Beta version: back up your data before applying fixes.
 >
-> "A specific problem?": this new button starts from what you notice (a slow or hot PC, a crash, an update that won't install, no disk space left…) and opens the right tool. After a blue screen or an abrupt shutdown, MAUS tells you about it the next time you open it, and says what to do first.
+> **Español** — La ficha Memoria vuelve a ser visible para todos: Taller, «Mi PC», «Memoria».
 >
-> "Done, check it": when you have dealt with a point yourself, MAUS reads it again and answers.
+> Una sola tabla: las frecuencias, los voltajes y todos los tiempos, con una explicación al pasar el ratón por una línea. Para leerlo todo hacen falta «Todas las funciones» y el controlador opcional PawnIO.
 >
-> "Restart the PC": this button appears when a restart is needed. MAUS asks you first.
+> Cada módulo DDR5 tiene su columna: el tipo de sus chips, lo que valen según pruebas publicadas, su temperatura y sus voltajes ajustados, cuando el módulo los da.
 >
-> More accurate answers: when Windows does not answer a question, MAUS says "Undetermined", and no longer says that everything has been checked.
+> «Todos los chips conocidos»: una lista de 159 chips DDR3, DDR4 y DDR5, del mejor al menos bueno, con la fuente de cada resultado.
 >
-> Report: it keeps the fixes made that day, even after a restart.
+> MAUS lee la memoria y no cambia ninguno de sus ajustes. Versión beta: haga una copia de seguridad de sus datos antes de aplicar correcciones.
 >
-> Fixes can be undone, unless stated otherwise. The administrator engine keeps its 31 operations.
+> **Deutsch** — Die Seite Arbeitsspeicher ist wieder für alle sichtbar: Werkstatt, „Mein PC“, „Arbeitsspeicher“.
 >
-> **Español** — La primera versión beta de MAUS: el programa está escrito y revisado, pero se ha probado de verdad en muy pocos PC. Haga una copia de seguridad de sus datos antes de corregir nada.
+> Eine einzige Tabelle: Taktraten, Spannungen und alle Timings, mit einer Erklärung, wenn Sie mit der Maus auf eine Zeile zeigen. Um alles zu lesen, brauchen Sie „Alle Funktionen“ und den optionalen Treiber PawnIO.
 >
-> Página Inicio: dice cuántos puntos hay que revisar, cuántos puede reparar MAUS y qué aporta cada reparación. Las cuestiones de gusto, como las animaciones de Windows, ya no cuentan como defectos: su puntuación puede subir sin que su PC haya cambiado.
+> Jedes DDR5-Modul hat seine eigene Spalte: den Typ seiner Chips, wie gut sie laut veröffentlichten Tests sind, seine Temperatur und seine eingestellten Spannungen, wenn das Modul sie angibt.
 >
-> «¿Un problema concreto?»: este nuevo botón parte de lo que usted nota (un PC lento o que se calienta, un bloqueo, una actualización que no se instala, falta de espacio en el disco…) y abre la herramienta adecuada. Después de una pantalla azul o de un apagado brusco, MAUS le avisa cuando vuelve a abrirlo y le dice qué hacer primero.
+> „Alle bekannten Chips“: eine Liste von 159 DDR3-, DDR4- und DDR5-Chips, vom besten bis zum schwächsten, mit der Quelle jedes Ergebnisses.
 >
-> «Hecho, compruébelo»: cuando usted mismo ha resuelto un punto, MAUS lo vuelve a leer y le responde.
+> MAUS liest den Arbeitsspeicher und ändert keine seiner Einstellungen. Beta-Version: Sichern Sie Ihre Daten, bevor Sie Korrekturen anwenden.
 >
-> «Reiniciar el PC»: este botón aparece cuando hace falta reiniciar. MAUS le pregunta antes.
+> **Português (Brasil)** — A ficha Memória voltou a ser visível para todos: Oficina, “Meu PC”, “Memória”.
 >
-> Respuestas más exactas: cuando Windows no responde a una pregunta, MAUS dice «Indeterminado» y ya no anuncia que todo se ha comprobado.
+> Uma única tabela: as frequências, as tensões e todos os timings, com uma explicação ao passar o mouse sobre uma linha. Para ler tudo, são necessários “Todos os recursos” e o driver opcional PawnIO.
 >
-> Informe: conserva las correcciones del día, incluso después de reiniciar.
+> Cada módulo DDR5 tem a sua coluna: o tipo dos seus chips, o quanto eles são bons segundo testes publicados, a sua temperatura e as suas tensões ajustadas, quando o módulo as informa.
 >
-> Las correcciones se pueden deshacer, salvo que se indique lo contrario. El motor de administrador conserva sus 31 operaciones.
+> “Todos os chips conhecidos”: uma lista de 159 chips DDR3, DDR4 e DDR5, do melhor ao mais fraco, com a fonte de cada resultado.
 >
-> **Deutsch** — Die erste Beta-Version von MAUS: Das Programm ist geschrieben und durchgesehen, wurde aber erst auf sehr wenigen PCs wirklich ausprobiert. Sichern Sie Ihre Daten, bevor Sie etwas korrigieren.
->
-> Startseite: Sie sagt, wie viele Punkte anzusehen sind, wie viele davon MAUS reparieren kann und was jede Reparatur bringt. Geschmackssachen wie die Animationen von Windows zählen nicht mehr als Mängel: Ihre Punktzahl kann steigen, ohne dass sich Ihr PC verändert hat.
->
-> „Ein bestimmtes Problem?“: Diese neue Schaltfläche geht von dem aus, was Sie bemerken (ein langsamer oder heißer PC, ein Absturz, ein Update, das sich nicht installieren lässt, kein Speicherplatz mehr…), und öffnet das richtige Werkzeug. Nach einem Bluescreen oder einer plötzlichen Abschaltung weist MAUS Sie beim nächsten Öffnen darauf hin und sagt Ihnen, was zuerst zu tun ist.
->
-> „Erledigt, bitte prüfen“: Wenn Sie einen Punkt selbst erledigt haben, liest MAUS ihn erneut und antwortet Ihnen.
->
-> „PC neu starten“: Diese Schaltfläche erscheint, wenn ein Neustart nötig ist. MAUS fragt Sie vorher.
->
-> Genauere Antworten: Wenn Windows auf eine Frage nicht antwortet, sagt MAUS „Unbestimmt“ und meldet nicht mehr, dass alles geprüft wurde.
->
-> Bericht: Er behält die Korrekturen des Tages, auch nach einem Neustart.
->
-> Korrekturen lassen sich rückgängig machen, sofern nicht anders angegeben. Die Administrator-Engine behält ihre 31 Vorgänge.
->
-> **Português (Brasil)** — A primeira versão beta do MAUS: o programa está escrito e revisado, mas foi testado de verdade em pouquíssimos PCs. Faça backup dos seus dados antes de corrigir qualquer coisa.
->
-> Página Início: ela diz quantos pontos há para ver, quantos deles o MAUS pode reparar e o que cada reparo traz. Questões de gosto, como as animações do Windows, não contam mais como defeitos: a sua pontuação pode subir sem que o seu PC tenha mudado.
->
-> “Um problema específico?”: este novo botão parte do que você percebe (um PC lento ou que esquenta, um travamento, uma atualização que não é instalada, falta de espaço no disco…) e abre a ferramenta certa. Depois de uma tela azul ou de um desligamento abrupto, o MAUS avisa quando você o abre de novo e diz o que fazer primeiro.
->
-> “Feito, verifique”: quando você mesmo resolveu um ponto, o MAUS o lê de novo e responde.
->
-> “Reiniciar o PC”: este botão aparece quando é preciso reiniciar. O MAUS pergunta antes.
->
-> Respostas mais exatas: quando o Windows não responde a uma pergunta, o MAUS diz “Indeterminado” e não anuncia mais que tudo foi verificado.
->
-> Relatório: ele guarda as correções do dia, mesmo depois de reiniciar o PC.
->
-> As correções podem ser desfeitas, salvo indicação em contrário. O mecanismo de administrador mantém as suas 31 operações.
+> O MAUS lê a memória e não altera nenhuma das suas configurações. Versão beta: faça backup dos seus dados antes de aplicar correções.
 
 Nouveautés des versions précédentes : `CHANGELOG.md`.
 

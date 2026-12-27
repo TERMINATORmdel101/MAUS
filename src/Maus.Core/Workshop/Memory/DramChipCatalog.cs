@@ -37,7 +37,8 @@ public sealed record DramChipEntry(string MemoryType, string Maker, int Gbit, st
 /// </list>
 /// Relevé le 27/12/2026 : Igor's Lab (essais DDR5), TechPowerUp et Tom's Hardware (Hynix 24 Gbit), MemTestHelper « DDR4 OC Guide », wiki
 /// « ram » de r/overclocking (pages ddr3 et ddr4) « DDR3 IC thread » de TaPaKaH sur XtremeSystems,
-/// « Ultimate DDR3 Guide » 4.0.0 d'Eden, catalogue « KITS 5.01 » (révisions DDR5 en vente) et fiches techniques de Micron et de Nanya (existence).
+/// « Ultimate DDR3 Guide » 4.0.0 d'Eden, catalogue « KITS 5.01 » (révisions DDR5 en vente), fiches de Micron et de
+/// Nanya, codes de puces Micron (copie publiée par cturvey sur GitHub, « micronbgacodes ») et liste DDR3 d'i4memory (existence).
 /// Rien n'y est recopié mot à mot.
 /// La lettre « H » de la Hynix 8 Gbit est celle que les barrettes écrivent ; Igor's Lab doute que ce soit le vrai nom de la puce.
 /// </summary>
@@ -51,6 +52,7 @@ public static class DramChipCatalog
     private const string EdenGuide = "Ultimate DDR3 Guide (Eden)";
     private const string TomsHardware = "Tom's Hardware";
     private const string KitsCatalogue = "KITS 5.01";
+    private const string I4Memory = "i4memory";
     private const string MicronSheet = "Micron";
     private const string NanyaSheet = "Nanya";
 
@@ -133,6 +135,7 @@ public static class DramChipCatalog
         new("DDR4", "Nanya", 8, "H-die", DramGrade.Unrated, "", NanyaSheet),
         new("DDR4", "JHICC", 4, "A-die", DramGrade.Unrated, "DDR4-3066 16-18-18 (1.35 V)", OverclockingWiki),
         new("DDR4", "Powerchip", 4, "PSC", DramGrade.Unrated, "DDR4-3333 16-18-18 (1.4 V)", OverclockingWiki),
+        new("DDR4", "Micron", 8, "J-die", DramGrade.Unrated, "", MicronSheet),
 
         // DDR3
         new("DDR3", "Samsung", 2, "D-die", DramGrade.Excellent, "DDR3-2400 9-11-11, 2600 10-12-12 (1.65 V)", XtremeSystems),
@@ -198,7 +201,7 @@ public static class DramChipCatalog
         new("DDR3", "Micron", 4, "P-die (D9SGQ, D9SHB)", DramGrade.Modest, "DDR3-2200 12-12-9, 2400 14-14-10", EdenGuide),
         new("DDR3", "Micron", 2, "H-die", DramGrade.Modest, "DDR3-2000 12-12-10", EdenGuide),
         new("DDR3", "Micron", 4, "D-die (D9PCP)", DramGrade.Modest, "DDR3-2000 10-11-8 (1.6 V)", EdenGuide),
-        new("DDR3", "Micron", 1, "G-die", DramGrade.Modest, "DDR3-2000 CL10", EdenGuide),
+        new("DDR3", "Micron", 1, "G-die (D9MNL)", DramGrade.Modest, "DDR3-2000 CL10", EdenGuide),
         new("DDR3", "Nanya", 4, "C-die", DramGrade.Modest, "", EdenGuide),
         new("DDR3", "Nanya", 1, "A-die", DramGrade.Modest, "DDR3-2000 11-10-6", EdenGuide),
         new("DDR3", "Elpida", 2, "BASE", DramGrade.Modest, "", EdenGuide),
@@ -210,6 +213,16 @@ public static class DramChipCatalog
         new("DDR3", "Elpida", 4, "EASE, BASE, BABG", DramGrade.Poor, "DDR3-1333 8-7-6 (1.5 V)", XtremeSystems),
         new("DDR3", "Samsung", 4, "C-die", DramGrade.Unrated, "", XtremeSystems),
         new("DDR3", "ProMOS", 1, "", DramGrade.Unrated, "", OverclockingWiki),
+        new("DDR3", "SK Hynix", 1, "EFR", DramGrade.Unrated, "", EdenGuide),
+        new("DDR3", "SK Hynix", 4, "CFR", DramGrade.Unrated, "", EdenGuide),
+        new("DDR3", "SK Hynix", 4, "EFR", DramGrade.Unrated, "", EdenGuide),
+        new("DDR3", "Micron", 1, "C-die", DramGrade.Unrated, "", MicronSheet),
+        new("DDR3", "Micron", 1, "E-die", DramGrade.Unrated, "", MicronSheet),
+        new("DDR3", "Micron", 1, "J-die", DramGrade.Unrated, "", MicronSheet),
+        new("DDR3", "Micron", 2, "J-die", DramGrade.Unrated, "", MicronSheet),
+        new("DDR3", "Micron", 2, "N-die", DramGrade.Unrated, "", MicronSheet),
+        new("DDR3", "Micron", 4, "R-die", DramGrade.Unrated, "", MicronSheet),
+        new("DDR3", "Elpida", 2, "EDBG", DramGrade.Unrated, "", I4Memory),
     ];
 
     /// <summary>La puce de ce type, de ce fabricant, de cette taille et de cette révision ; <c>null</c> si elle n'est pas dans la liste.</summary>
