@@ -4,12 +4,14 @@ Les versions sont testées avec des simulations (faux registre, faux WMI, faux r
 
 Les versions 0.8.3, 0.7.1, 0.6.1, 0.6.0, 0.5.3, 0.5.1 et toutes celles d'avant n'ont pas été publiées seules : leur contenu est dans la version publiée suivante. La première version publiée sur GitHub est la 0.5.2 (02/10/2026) ; sa page et celle de la 0.6.2 ont été retirées depuis.
 
-## 1.0.2 — un guide pour régler la carte graphique
+## 1.0.2 — 01/01/2027 — un guide pour régler la carte graphique
 
 - **Régler sa carte graphique avec MSI Afterburner** : Atelier, « Mon PC », « Fiche du PC », sur la fiche de la carte. Un guide en six étapes, proposé à tous et lisible après avoir coché une case (« j'agis à mes risques »), pour les GeForce (GTX 900 à RTX 5000) et les Radeon : où prendre le logiciel, noter son point de départ, baisser d'abord la tension, avancer à petits pas, tester, revenir en arrière. Un bouton ouvre la page officielle de MSI. MAUS n'a aucun lien avec MSI, ne télécharge rien et ne règle rien lui-même. La fiche d'une puce graphique intégrée au processeur ne le montre pas.
 - **« Aller plus loin, à vos risques »** : une partie cachée explique ce que sont le BIOS de la carte (VBIOS, NVFlash) et MorePowerTool (MPT), pour quelles cartes, et leurs dangers. Elle ne se montre qu'après un second avertissement et une seconde case à cocher, à chaque fois. MAUS ne la conseille pas, et ne donne pour cela ni fichier, ni lien, ni mode d'emploi.
 
 ## 1.0.1 — la fiche Mémoire de nouveau visible par tous
+
+Pas publiée seule : tout ce qui suit est arrivé avec la 1.0.2, le 01/01/2027.
 
 - **La fiche Mémoire est de retour pour tout le monde** : Atelier, « Mon PC », « Mémoire ». Depuis la 0.8.8, il fallait cocher le mode technicien pour la voir. Elle montre la vitesse appliquée et la tension déclarée par le BIOS, les timings réels, les horloges de la mémoire et la puce de chaque barrette, avec la comparaison entre deux lectures. Pour tout voir, il faut toujours « Toutes les fonctionnalités » et le pilote libre PawnIO, que MAUS propose d'installer. Les autres outils de passionnés (test cœur par cœur, Curve Optimizer, charge combinée, tous les capteurs) restent dans le mode technicien.
 - **Un seul tableau pour tout voir** : le processeur, la carte mère, le BIOS et la version d'AGESA, puis les horloges, les réglages, les tensions et tous les timings en colonnes. Sur un Ryzen, trois valeurs s'ajoutent : la tension VDD MISC (Zen 4 et Zen 5 de bureau, Threadripper), et en DDR5 le mode Nitro et le mélange des banques (« Bank hashing », que ZenTimings appelle BGS). Comparées aux octets relevés le 23/12/2026 sur un Ryzen 9 9900X3D, elles sont les mêmes que dans ZenTimings. Survoler une ligne dit ce qu'elle mesure, et dix timings de plus ont leur explication.
