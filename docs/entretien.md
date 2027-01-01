@@ -45,13 +45,13 @@ Publier plus vite, avec l'accord de l'auteur : un défaut grave, une faille, ou 
 
 Pour lire le texte d'un mois sans toucher aux tickets : onglet « Actions », « Rappel du catalogue des pilotes », « Run workflow », champ « mois » (01 à 12). Il s'écrit dans le résumé du travail.
 
-## Les listes et leur dernière lecture (au 27/12/2026)
+## Les listes et leur dernière lecture (au 01/01/2027)
 
 Toutes sont dans `src/Maus.Core/Catalog`. Mets à jour ce tableau quand tu en relis une.
 
 | Fichier | Contenu | Dernière lecture |
 |---|---|---|
-| `m09-gpu-drivers.json` | Pilotes graphiques | 27/12/2026 (`checkedOn`) |
+| `m09-gpu-drivers.json` | Pilotes graphiques | 01/01/2027 (`checkedOn`) |
 | `m03-windows-lifecycle.json` | Fins de maintenance de Windows 11 | 22/12/2026 (`reviewed`) |
 | `m12-startup-catalog.json` | Programmes au démarrage | sources du 22/12/2026 |
 | `processes.json` | Processus connus | en partie, 22/12/2026 |
@@ -127,6 +127,8 @@ Attends la fiche du fabricant. Cinq endroits :
 3. Même fichier : `frameGenerationPattern`.
 4. `gpu-reference-power.json` : la puissance, avec l'adresse de la page et sa date.
 5. `GpuParsersTests` : le nom exact de la carte. Compare avec https://pci-ids.ucw.cz/v2.2/pci.ids.
+
+**Le guide de réglage** : `src/Maus.App/ViewModels/Workshop/GpuTuningViewModel.cs` (sources dans `THIRD-PARTY-NOTICES.md`). À relire quand une génération sort : les cartes citées (GTX 900 à RTX 5000, Radeon), et ce que la partie cachée dit du BIOS des cartes NVIDIA et de MorePowerTool. Une information sans source sûre s'écrit « MAUS n'a trouvé aucune information sûre ». Ne jamais y mettre de fichier, de lien ni de mode d'emploi pour changer un BIOS, et garder les deux cases à cocher.
 
 ## Une nouvelle version de Windows 11 (chaque automne)
 
